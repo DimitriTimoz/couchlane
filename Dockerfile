@@ -264,6 +264,7 @@ COPY scripts/run_kycontroller.sh /usr/local/bin/run_kycontroller.sh
 COPY scripts/switch_launcher.sh /usr/local/bin/switch_launcher.sh
 COPY scripts/kyber_console_hub.sh /usr/local/bin/kyber_console_hub.sh
 COPY scripts/launch_game_session.sh /usr/local/bin/launch_game_session.sh
+COPY scripts/install_steam_webview2.sh /usr/local/bin/install_steam_webview2.sh
 COPY scripts/kyber_control_service.py /usr/local/bin/kyber_control_service.py
 RUN ln -sf /usr/local/bin/kyber_control_service.py /usr/local/bin/resizer_service.py
 COPY scripts/install_nvidia_xorg.sh /usr/local/bin/install_nvidia_xorg.sh

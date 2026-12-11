@@ -393,6 +393,26 @@ Download the installer for your operating system from the repository's GitHub Re
 
 ## 8. Troubleshooting & Maintenance
 
+### Installing WebView2 for a Steam application
+
+Launch the shortcut with Proton once to create its prefix, then close the application.
+Run the following command using the shortcut's numeric Steam app ID:
+
+```bash
+docker exec --user gamer kyber-gaming install_steam_webview2.sh APP_ID
+```
+
+Non-Steam shortcuts also have an app ID. While the shortcut is running, its
+`STEAM_COMPAT_DATA_PATH` ends in that ID. The command defaults to Proton
+Experimental and `SteamLinuxRuntime_4`. For a shortcut using another version,
+pass its Proton and Steam Linux Runtime directory names as the second and third
+arguments.
+
+The command installs Microsoft's 64-bit Evergreen runtime only when needed.
+WebView2 stays in that shortcut's Proton prefix on the `kyber_games` volume.
+Keep the volume and the existing Steam shortcut when updating Kyber. A new
+shortcut or a deleted prefix can require a separate installation.
+
 ### Inspecting Running Services Inside the Container
 The container runs all components under `supervisor`:
 ```bash

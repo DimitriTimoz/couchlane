@@ -63,8 +63,8 @@ services:
 
     volumes:
       # 1. Dedicated Games Library (Steam, Heroic, ROMs, BIOS, Saves)
-      # All game downloads and ROMs are stored here. Decoupled from container image and configuration.
-      # Survives all updates, container recreations, and config resets without redownloading.
+      # Includes Steam's Proton prefixes under /games/steam/steamapps/compatdata.
+      # Keep this volume when recreating the container to retain installed Windows runtimes.
       - kyber_games:/games
       
       # Optional: Bind-mount host games directory or NAS directly:
