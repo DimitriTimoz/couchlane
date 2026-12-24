@@ -27,6 +27,9 @@ TICK = 0.25
 IDLE_TICK = 1.0
 
 
+LOGIN = re.compile(r"sign in to steam|se connecter|steam login", re.I)
+
+
 class Profile:
     """How one kind of application behaves."""
 
@@ -48,6 +51,10 @@ class Profile:
     def adjust(self, manager, windows):
         pass
 
+    def patience(self, app, names):
+        """Seconds without a window, given the names of the running processes."""
+        return self.windowless
+
     def accept(self, window):
         return not window.is_placeholder and window.kind in ("NORMAL", "DIALOG", "SPLASH")
 
@@ -55,10 +62,14 @@ class Profile:
 class Steam(Profile):
     windowless = 10
     stop_seconds = 15
-    game = re.compile(r"SteamLaunch AppId=|/pressure-vessel|/reaper ")
+    # Steam itself runs in pressure-vessel too, so that name says nothing about games.
+    game = re.compile(r"SteamLaunch AppId=|/reaper ")
 
     def command(self, argv):
         options = os.environ.get("STEAM_CEF_OPTS", "-no-cef-sandbox").split()
+        if os.environ.get("STEAM_GPU_WEBVIEWS", "auto").strip().lower() != "on":
+            # Big Picture is black without it, with NVIDIA and with software rendering.
+            options.append("-cef-disable-gpu-compositing")
         return ["/usr/local/bin/kyber-gaming", "run-steam", *argv, *(o for o in options if o not in argv)]
 
     def prepare(self, manager):
@@ -72,9 +83,22 @@ class Steam(Profile):
         popup = window.is_steam and re.search(r"special offers|notification|news", window.title, re.I)
         return super().accept(window) and not popup
 
+    def patience(self, app, names):
+        # Steam also has no window while it installs an update, restarts or signs in.
+        # Its web views only run once it is ready.
+        ready = app.settled and any("steamwebhelper" in name for name in names)
+        return self.windowless if ready else 180
+
+    def settle(self, manager, windows):
+        """Return whether the login window is shown, and note when Steam itself is."""
+        login = [w for w in windows if w.is_steam and LOGIN.search(w.title)]
+        if any("steamwebhelper" in w.wm_class and w.viewable and w not in login and self.accept(w) for w in windows):
+            manager.app.settled = True
+        return bool(login)
+
     def adjust(self, manager, windows):
         steam = [w for w in windows if w.is_steam]
-        login = any(re.search(r"sign in to steam|se connecter|steam login", w.title, re.I) for w in steam)
+        login = self.settle(manager, windows)
         for window in steam:
             if window.is_placeholder:
                 if login and window.viewable:
@@ -87,6 +111,7 @@ class BigPicture(Steam):
     fullscreen = True
 
     def adjust(self, manager, windows):
+        self.settle(manager, windows)
         if any(self.accept(w) and w.viewable for w in windows):
             for window in windows:
                 if window.is_placeholder and window.viewable:
@@ -159,6 +184,7 @@ class Session:
         self.window_seen = False
         self.windowless_since = None
         self.gone_since = None
+        self.settled = False
         self.stopping = None
         self.killed = False
         self.focus = None
@@ -438,11 +464,12 @@ class Manager:
                 print(f"[session] {app.app} is ready.")
                 self.show_app()
         elif app.window_seen and app.profile.windowless:
-            if any(app.profile.game.search(processes.name(pid)) for pid in alive):
+            names = [processes.name(pid) for pid in alive]
+            if any(app.profile.game.search(name) for name in names):
                 app.windowless_since = None
             elif app.windowless_since is None:
                 app.windowless_since = now
-            elif now - app.windowless_since > app.profile.windowless:
+            elif now - app.windowless_since > app.profile.patience(app, names):
                 print(f"[session] The windows of {app.app} were closed.")
                 self.stop_app()
         return None

@@ -23,6 +23,25 @@ class WatchTest(unittest.TestCase):
                 manager.watch_app([])
             self.assertEqual(manager.finish.called, finished, seconds)
 
+    def test_steam_is_not_closed_while_it_updates(self):
+        from kyber_gaming import session
+        steam, app = session.Steam(), Mock(settled=False)
+        self.assertGreater(steam.patience(app, ["steam"]), 60)
+        manager = Mock(app=app)
+
+        def window(title, wm_class="steamwebhelper steam"):
+            return Mock(title=title, wm_class=wm_class, is_steam=True, is_placeholder=False, kind="NORMAL",
+                        viewable=True)
+        steam.adjust(manager, [window("Sign in to Steam")])
+        steam.adjust(manager, [window("Steam", "steam steam")])
+        self.assertFalse(app.settled)
+        steam.adjust(manager, [window("Steam")])
+        self.assertTrue(app.settled)
+        self.assertEqual(steam.patience(app, ["steam", "/x/steamwebhelper -lang=en"]), 10)
+        self.assertGreater(steam.patience(app, ["steam"]), 60)
+        self.assertFalse(steam.game.search("/x/steam-runtime/pressure-vessel/bin/pv-adverb -- steam"))
+        self.assertTrue(steam.game.search("/x/reaper SteamLaunch AppId=70 -- hl.sh"))
+
 
 if __name__ == "__main__":
     unittest.main()
