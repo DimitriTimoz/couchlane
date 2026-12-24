@@ -1,1004 +1,298 @@
-use base64::prelude::*;
-use serde::{Deserialize, Serialize};
-use std::fs;
-use std::path::PathBuf;
-use std::sync::OnceLock;
-use std::time::Instant;
-use tauri::Manager;
+//! Commands called by the interface (ui/app.js).
 
-static HTTP_CLIENT_STRICT: OnceLock<reqwest::Client> = OnceLock::new();
-static HTTP_CLIENT_INSECURE: OnceLock<reqwest::Client> = OnceLock::new();
+mod config;
+mod net;
+mod player;
 
-fn build_http_client(accept_invalid_certs: bool) -> reqwest::Client {
-    reqwest::Client::builder()
-        .danger_accept_invalid_certs(accept_invalid_certs)
-        .tcp_nodelay(true)
-        .pool_max_idle_per_host(10)
-        .pool_idle_timeout(std::time::Duration::from_secs(90))
-        .timeout(std::time::Duration::from_secs(120))
-        .build()
-        .expect("Failed to create shared HTTP client")
+use config::{Config, Server, Settings};
+use net::{Connections, Failure};
+use reqwest::Method;
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+use std::sync::{atomic::{AtomicBool, Ordering}, Mutex};
+use std::time::Duration;
+use tauri::{ipc, AppHandle, Manager, State};
+
+struct App {
+    config: Mutex<Config>,
+    connections: Connections,
+    playing: AtomicBool,
 }
 
-fn get_http_client(tls_skip: bool) -> &'static reqwest::Client {
-    if tls_skip {
-        HTTP_CLIENT_INSECURE.get_or_init(|| build_http_client(true))
-    } else {
-        HTTP_CLIENT_STRICT.get_or_init(|| build_http_client(false))
+impl App {
+    fn server(&self, id: &str) -> Result<Server, Failure> {
+        self.config.lock().unwrap().servers.iter().find(|server| server.id == id).cloned()
+            .ok_or(Failure::Refused { message: "This server no longer exists.".into() })
+    }
+
+    /// Change the configuration, and keep the change only when it could be saved.
+    fn change<T>(&self, change: impl FnOnce(&mut Config) -> Result<T, String>) -> Result<T, String> {
+        let mut current = self.config.lock().unwrap();
+        let mut next = current.clone();
+        let result = change(&mut next)?;
+        config::save(&next)?;
+        *current = next;
+        Ok(result)
     }
 }
 
-fn get_configured_http_client() -> &'static reqwest::Client {
-    get_http_client(get_config().settings.tls_skip)
+fn refused(message: impl Into<String>) -> Failure {
+    Failure::Refused { message: message.into() }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ServerEntry {
-    pub id: String,
-    pub name: String,
-    pub host: String,
-    pub port: u16,
-    pub control_port: Option<u16>,
-    pub icon: Option<String>,
-    pub auth_user: Option<String>,
-    pub auth_password: Option<String>,
+/// What the interface may know. The password stays here.
+#[derive(Serialize)]
+struct ServerView {
+    id: String,
+    name: String,
+    address: String,
+    user: String,
+    has_password: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct StreamSettings {
-    pub resolution: String,
-    pub refresh_rate: String,
-    pub bitrate: String,
-    pub codec: String,
-    pub kymux_video: String,
-    pub kymux_audio: String,
-    pub audio_buffer: String,
-    pub tls_skip: bool,
-    pub force_xbox: bool,
-    pub keyboard_grab: bool,
-    pub player_mode: Option<String>,
-    pub hud_overlay: Option<bool>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AppConfig {
-    pub servers: Vec<ServerEntry>,
-    pub settings: StreamSettings,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-pub struct PingResult {
-    pub online: bool,
-    pub latency_ms: f64,
-}
-
-impl Default for AppConfig {
-    fn default() -> Self {
-        Self {
-            servers: Vec::new(),
-            settings: StreamSettings {
-                resolution: "native".into(),
-                refresh_rate: "60".into(),
-                bitrate: "40000000".into(),
-                codec: "h264".into(),
-                kymux_video: "gopstream".into(),
-                kymux_audio: "unreliable_fec".into(),
-                audio_buffer: "80".into(),
-                tls_skip: true,
-                force_xbox: true,
-                keyboard_grab: true,
-                player_mode: Some("auto".into()),
-                hud_overlay: Some(true),
-            },
-        }
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DiscoveredServer {
-    pub name: String,
-    pub host: String,
-    pub port: u16,
-    pub control_port: u16,
-    pub version: String,
-}
-
-fn get_config_path() -> PathBuf {
-    let mut dir = dirs::config_dir().unwrap_or_else(|| PathBuf::from("."));
-    dir.push("kyber");
-    let _ = fs::create_dir_all(&dir);
-    dir.push("config.json");
-    dir
+#[derive(Serialize)]
+struct Overview {
+    servers: Vec<ServerView>,
+    settings: Settings,
+    native: bool,
+    version: &'static str,
 }
 
 #[tauri::command]
-fn get_config() -> AppConfig {
-    let path = get_config_path();
-    if let Ok(content) = fs::read_to_string(&path) {
-        if let Ok(config) = serde_json::from_str(&content) {
-            return config;
-        }
-    }
-    AppConfig::default()
-}
-
-#[tauri::command]
-fn save_config(config: AppConfig) -> Result<(), String> {
-    let path = get_config_path();
-    let json = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
-    fs::write(&path, json).map_err(|e| e.to_string())?;
-    Ok(())
-}
-
-#[tauri::command]
-async fn ping_server(host: String, port: u16) -> Result<PingResult, String> {
-    let client = get_configured_http_client();
-
-    let url = format!("https://{}:{}/capabilities", host, port);
-    let start = Instant::now();
-
-    match client.get(&url).send().await {
-        Ok(res) if res.status().is_success() || res.status().is_redirection() || res.status().as_u16() == 401 => {
-            let latency_ms = start.elapsed().as_secs_f64() * 1000.0;
-            Ok(PingResult {
-                online: true,
-                latency_ms: (latency_ms * 10.0).round() / 10.0,
-            })
-        }
-        _ => {
-            // Fallback check on Kyber control port 8081
-            let fallback_url = format!("https://{}:8081/api/health", host);
-            let start2 = Instant::now();
-            match client.get(&fallback_url).send().await {
-                Ok(_) => {
-                    let latency_ms = start2.elapsed().as_secs_f64() * 1000.0;
-                    Ok(PingResult {
-                        online: true,
-                        latency_ms: (latency_ms * 10.0).round() / 10.0,
-                    })
-                }
-                Err(_) => Ok(PingResult {
-                    online: false,
-                    latency_ms: 0.0,
-                }),
-            }
-        }
-    }
-}
-
-#[tauri::command]
-async fn scan_local_servers() -> Result<Vec<DiscoveredServer>, String> {
-    tokio::task::spawn_blocking(|| {
-        let mut discovered: Vec<DiscoveredServer> = Vec::new();
-        let socket = std::net::UdpSocket::bind("0.0.0.0:0").map_err(|e| e.to_string())?;
-        let _ = socket.set_broadcast(true);
-        let _ = socket.set_read_timeout(Some(std::time::Duration::from_millis(1500)));
-
-        let msg = b"KYBER_DISCOVER";
-        let _ = socket.send_to(msg, "255.255.255.255:8082");
-
-        let mut buf = [0u8; 2048];
-        let start = Instant::now();
-        while start.elapsed() < std::time::Duration::from_millis(1500) {
-            if let Ok((len, addr)) = socket.recv_from(&mut buf) {
-                if let Ok(text) = std::str::from_utf8(&buf[..len]) {
-                    if let Ok(val) = serde_json::from_str::<serde_json::Value>(text) {
-                        if val.get("type").and_then(|t| t.as_str()) == Some("kyber_server_announce") {
-                            let ip = addr.ip().to_string();
-                            let name = val.get("name").and_then(|n| n.as_str()).unwrap_or("Kyber Host").to_string();
-                            let port = val.get("port").and_then(|p| p.as_u64()).unwrap_or(8080) as u16;
-                            let control_port = val.get("control_port").and_then(|p| p.as_u64()).unwrap_or(8081) as u16;
-                            let version = val.get("version").and_then(|v| v.as_str()).unwrap_or("1.0.0").to_string();
-
-                            if !discovered.iter().any(|s| s.host == ip && s.port == port) {
-                                discovered.push(DiscoveredServer {
-                                    name,
-                                    host: ip,
-                                    port,
-                                    control_port,
-                                    version,
-                                });
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        Ok(discovered)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-fn find_kyclient_binary(app_handle: Option<&tauri::AppHandle>) -> Option<PathBuf> {
-    let bin_name = if cfg!(windows) { "kyclient.exe" } else { "kyclient" };
-
-    // 1. Check in Tauri's resolved resource directory (bundled sidecar)
-    if let Some(app) = app_handle {
-        if let Ok(resource_dir) = app.path().resource_dir() {
-            let in_binaries = resource_dir.join("binaries").join(bin_name);
-            if in_binaries.is_file() {
-                return Some(in_binaries);
-            }
-            let direct = resource_dir.join(bin_name);
-            if direct.is_file() {
-                return Some(direct);
-            }
-        }
-    }
-
-    // 2. Check relative to current executable
-    if let Ok(mut exe) = std::env::current_exe() {
-        exe.pop();
-        let candidate = exe.join(bin_name);
-        if candidate.is_file() {
-            return Some(candidate);
-        }
-        let in_binaries = exe.join("binaries").join(bin_name);
-        if in_binaries.is_file() {
-            return Some(in_binaries);
-        }
-        let macos_resources = exe.join("../Resources/binaries").join(bin_name);
-        if macos_resources.is_file() {
-            return Some(macos_resources);
-        }
-    }
-
-    // 3. Common platform search paths
-    let paths: &[&str] = if cfg!(windows) {
-        &[
-            "kyclient.exe",
-            "C:\\Program Files\\Kyber\\kyclient.exe",
-            "C:\\Kyber\\kyclient.exe",
-        ]
-    } else if cfg!(target_os = "macos") {
-        &[
-            "/Applications/Kyber-Client.app/Contents/MacOS/kyclient",
-            "/usr/local/bin/kyclient",
-            "/opt/homebrew/bin/kyclient",
-            "kyclient",
-        ]
-    } else {
-        // Linux
-        &[
-            "/usr/bin/kyclient",
-            "/usr/local/bin/kyclient",
-            "~/.local/bin/kyclient",
-            "kyclient",
-        ]
+fn overview(app: AppHandle, state: State<App>) -> Overview {
+    let config = state.config.lock().unwrap();
+    let view = |server: &Server| ServerView {
+        id: server.id.clone(),
+        name: server.name.clone(),
+        address: format!("{}:{}", server.url_host(), server.port),
+        user: server.user.clone().unwrap_or_default(),
+        has_password: server.password.as_ref().is_some_and(|password| !password.is_empty()),
     };
-
-    for &p in paths {
-        let pb = PathBuf::from(p);
-        if pb.is_file() {
-            return Some(pb);
-        }
+    Overview {
+        servers: config.servers.iter().map(view).collect(),
+        settings: config.settings.clone(),
+        native: player::find_native(app.path().resource_dir().ok()).is_some(),
+        version: env!("CARGO_PKG_VERSION"),
     }
-
-    // 4. Fallback: check PATH via command lookup
-    Some(PathBuf::from(bin_name))
 }
 
 #[tauri::command]
-async fn launch_session(
-    server: ServerEntry,
-    settings: StreamSettings,
-    window: tauri::Window,
-    app: tauri::AppHandle,
-) -> Result<(), String> {
-    // 1. Send resolution update to host Kyber control plane API
-    let [w, h]: [&str; 2] = match settings.resolution.split('x').collect::<Vec<&str>>().as_slice() {
-        [w, h] if !w.is_empty() && !h.is_empty() && *w != "native" => [*w, *h],
-        _ => ["1920", "1080"],
-    };
-
-    let client = get_http_client(settings.tls_skip);
-    let u = server.auth_user.as_deref().unwrap_or("gamer");
-    let p = server.auth_password.as_deref().unwrap_or("kybergaming");
-    let control_port = server.control_port.unwrap_or(8081);
-    let resize_url = format!("https://{}:{}/api/resize", server.host, control_port);
-    let _ = client
-        .get(&resize_url)
-        .query(&[
-            ("width", w),
-            ("height", h),
-            ("rate", settings.refresh_rate.as_str()),
-        ])
-        .basic_auth(u, Some(p))
-        .send()
-        .await;
-
-    let build_stream_url = |u: &str, p: &str, hud: &str| -> Result<tauri::Url, String> {
-        let base = format!("https://{}:{}/webclient/", server.host, server.port);
-        let port_str = server.port.to_string();
-        tauri::Url::parse_with_params(
-            &base,
-            &[
-                ("auto_connect", "true"),
-                ("host", server.host.as_str()),
-                ("port", port_str.as_str()),
-                ("auth_user", u),
-                ("auth_pass", p),
-                ("res", settings.resolution.as_str()),
-                ("fps", settings.refresh_rate.as_str()),
-                ("bitrate", settings.bitrate.as_str()),
-                ("video_codec", settings.codec.as_str()),
-                ("hud", hud),
-                ("gamepad_force_xbox360", "true"),
-            ],
-        )
-        .map_err(|e| e.to_string())
-    };
-
-    // 2. Determine player mode: check if user requested in-app or if native kyclient is unavailable
-    let mode = settings.player_mode.as_deref().unwrap_or("auto");
-
-    if mode == "browser" {
-        println!("[kyber-desktop] Opening external browser streaming session for {}", server.name);
-        let u = server.auth_user.as_deref().unwrap_or("gamer");
-        let p = server.auth_password.as_deref().unwrap_or("kybergaming");
-        let hud = if settings.hud_overlay.unwrap_or(true) { "1" } else { "0" };
-        let stream_url = build_stream_url(u, p, hud)?.to_string();
-
-        #[cfg(target_os = "macos")]
-        {
-            let candidates = [
-                "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
-                "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-                "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-            ];
-            let mut launched = false;
-            for bin in candidates {
-                if std::path::Path::new(bin).exists() {
-                    let _ = std::process::Command::new(bin)
-                        .arg(format!("--app={}", stream_url))
-                        .spawn();
-                    launched = true;
-                    break;
-                }
-            }
-            if !launched {
-                let _ = std::process::Command::new("open").arg(&stream_url).spawn();
+fn save_server(state: State<App>, id: Option<String>, name: String, address: String, user: String, password: String) -> Result<String, String> {
+    let (host, port) = config::parse_address(&address)?;
+    let id = state.change(|config| {
+        let position = id.as_ref().and_then(|id| config.servers.iter().position(|server| &server.id == id));
+        let mut server = position.map(|i| config.servers[i].clone()).unwrap_or_default();
+        if (&server.host, server.port) != (&host, port) {
+            // Another machine: what was accepted for the previous one does not apply.
+            (server.fingerprint, server.public_key, server.control_port) = (None, None, None);
+            if password.is_empty() {
+                server.password = None;
             }
         }
-        #[cfg(target_os = "windows")]
-        let _ = std::process::Command::new("rundll32")
-            .args(["url.dll,FileProtocolHandler", &stream_url])
-            .spawn();
-        #[cfg(target_os = "linux")]
-        let _ = std::process::Command::new("xdg-open").arg(&stream_url).spawn();
-
-        return Ok(());
-    }
-
-    let is_native_usable = if mode == "in_app" {
-        false
-    } else {
-        match find_kyclient_binary(Some(&app)) {
-            Some(bin) => {
-                if let Ok(content) = fs::read(&bin) {
-                    !content.starts_with(b"#!") && content.len() > 1024
-                } else {
-                    false
-                }
-            }
-            None => false,
+        server.name = if name.trim().is_empty() { host.clone() } else { name.trim().to_string() };
+        (server.host, server.port) = (host, port);
+        server.user = Some(user.trim().to_string()).filter(|user| !user.is_empty());
+        if !password.is_empty() {
+            server.password = Some(password);
         }
-    };
-
-    if mode == "in_app" || (!is_native_usable && mode == "auto") {
-        println!("[kyber-desktop] Spawning in-app Webview streaming window for {}", server.name);
-        let u = server.auth_user.as_deref().unwrap_or("gamer");
-        let p = server.auth_password.as_deref().unwrap_or("kybergaming");
-        let hud = if settings.hud_overlay.unwrap_or(true) { "1" } else { "0" };
-        let parsed_url = build_stream_url(u, p, hud)?;
-        let window_label = "kyber-stream-player";
-
-        if let Some(existing) = app.get_webview_window(window_label) {
-            let _ = existing.navigate(parsed_url);
-            let _ = existing.show();
-            let _ = existing.set_focus();
-        } else {
-            tauri::WebviewWindowBuilder::new(
-                &app,
-                window_label,
-                tauri::WebviewUrl::External(parsed_url),
-            )
-            .title(format!("Kyber Stream - {}", server.name))
-            .inner_size(1280.0, 720.0)
-            .min_inner_size(800.0, 480.0)
-            .resizable(true)
-            .fullscreen(false)
-            .build()
-            .map_err(|e| e.to_string())?;
-        }
-
-        return Ok(());
-    }
-
-    // 3. Fallback to native kyclient process
-    let kyclient_bin = find_kyclient_binary(Some(&app)).ok_or_else(|| {
-        "Unable to locate kyclient executable on this system.".to_string()
-    })?;
-
-    // 4. Build command arguments
-    let mut args: Vec<String> = vec![
-        server.host.clone(),
-        "--port".into(),
-        server.port.to_string(),
-    ];
-
-    if let Some(user) = &server.auth_user {
-        if !user.is_empty() {
-            args.push("--auth-username".into());
-            args.push(user.clone());
-        }
-    }
-    if let Some(pass) = &server.auth_password {
-        if !pass.is_empty() {
-            args.push("--auth-password".into());
-            args.push(pass.clone());
-        }
-    }
-
-    if !settings.bitrate.is_empty() {
-        args.push("--bitrate".into());
-        args.push(settings.bitrate.clone());
-    }
-    if !settings.codec.is_empty() {
-        args.push("--video-codec".into());
-        args.push(settings.codec.clone());
-    }
-    if !settings.kymux_video.is_empty() {
-        args.push("--kymux-video".into());
-        args.push(settings.kymux_video.clone());
-    }
-    if !settings.kymux_audio.is_empty() {
-        args.push("--kymux-audio".into());
-        args.push(settings.kymux_audio.clone());
-    }
-    if !settings.audio_buffer.is_empty() {
-        args.push("--audio-buffer".into());
-        args.push(settings.audio_buffer.clone());
-    }
-    if settings.tls_skip {
-        args.push("--tls-skip-verification".into());
-    }
-    if settings.force_xbox {
-        args.push("--gamepad-force-xbox360".into());
-        args.push("true".into());
-    }
-    if settings.keyboard_grab {
-        args.push("--keyboard-grab".into());
-        args.push("true".into());
-    }
-
-    let mut command = std::process::Command::new(&kyclient_bin);
-    command.args(&args);
-    #[cfg(target_os = "linux")]
-    if let Some(runtime) = kyclient_bin.parent()
-        .map(|dir| dir.join("kyclient-runtime/lib"))
-        .filter(|dir| dir.is_dir())
-    {
-        let platform_libs = runtime.join("x86_64-linux-gnu");
-        // AppRun prepends its own library directory. Prefer the sidecar's
-        // VLC build so it finds the matching Kyber playback plugins.
-        let mut paths = vec![runtime, platform_libs.clone()];
-        if let Some(inherited) = std::env::var_os("LD_LIBRARY_PATH") {
-            paths.extend(std::env::split_paths(&inherited));
-        }
-        command.env("LD_LIBRARY_PATH", std::env::join_paths(paths).map_err(|e| e.to_string())?);
-        command.env("VLC_PLUGIN_PATH", platform_libs.join("vlc/plugins"));
-    }
-    println!("[kyber-desktop] Spawning {:?}", kyclient_bin);
-
-    // 4. Minimize launcher window while streaming
-    let _ = window.minimize();
-
-    // 5. Spawn streaming process in background thread
-    let win_clone = window.clone();
-    std::thread::spawn(move || {
-        let mut child = match command.spawn() {
-            Ok(c) => c,
-            Err(e) => {
-                eprintln!("[kyber-desktop] Failed to start kyclient: {:?}", e);
-                let _ = win_clone.unminimize();
-                let _ = win_clone.show();
-                let _ = win_clone.set_focus();
-                return;
+        let id = match position {
+            Some(i) => { config.servers[i] = server; config.servers[i].id.clone() }
+            None => {
+                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+                server.id = format!("server-{}", now.as_nanos());
+                config.servers.push(server);
+                config.servers[config.servers.len() - 1].id.clone()
             }
         };
+        Ok(id)
+    })?;
+    state.connections.forget(&id);
+    Ok(id)
+}
 
-        let _ = child.wait();
-
-        // 6. Restore launcher window once gaming session ends
-        let _ = win_clone.unminimize();
-        let _ = win_clone.show();
-        let _ = win_clone.set_focus();
-    });
-
+#[tauri::command]
+fn delete_server(state: State<App>, id: String) -> Result<(), String> {
+    state.change(|config| { config.servers.retain(|server| server.id != id); Ok(()) })?;
+    state.connections.forget(&id);
     Ok(())
 }
 
-fn clean_host(host: &str) -> String {
-    let mut h = host.trim();
-    if let Some(stripped) = h.strip_prefix("https://") {
-        h = stripped;
-    } else if let Some(stripped) = h.strip_prefix("http://") {
-        h = stripped;
-    }
-    if let Some(idx) = h.find('/') {
-        h = &h[..idx];
-    }
-    if let Some(idx) = h.rfind(':') {
-        if !h.starts_with('[') || h.contains("]:") {
-            h = &h[..idx];
-        }
-    }
-    h.to_string()
+#[tauri::command]
+fn save_settings(state: State<App>, settings: Settings) -> Result<(), String> {
+    state.change(|config| { config.settings = settings.cleaned(); Ok(()) })
 }
 
 #[tauri::command]
-async fn rom_browse(
-    host: String,
-    port: u16,
-    path: String,
-    auth_user: Option<String>,
-    auth_password: Option<String>,
-) -> Result<serde_json::Value, String> {
-    let host = clean_host(&host);
-    let client = get_configured_http_client();
+fn trust_certificate(state: State<App>, id: String, fingerprint: String, public_key: String) -> Result<(), String> {
+    state.change(|config| {
+        let server = config.servers.iter_mut().find(|server| server.id == id).ok_or("This server no longer exists.")?;
+        (server.fingerprint, server.public_key) = (Some(fingerprint), Some(public_key));
+        Ok(())
+    })
+}
 
-    let query = vec![("path", path)];
+/// Milliseconds the server needs to answer.
+#[tauri::command]
+async fn ping(state: State<'_, App>, id: String) -> Result<f64, Failure> {
+    let server = state.server(&id)?;
+    state.connections.get(&server).map_err(refused)?.ping().await
+}
 
-    let https_url = format!("https://{}:{}/api/roms/browse", host, port);
-    let mut req = client.get(&https_url).query(&query);
-    if let (Some(u), Some(p)) = (&auth_user, &auth_password) {
-        if !u.is_empty() && !p.is_empty() {
-            req = req.basic_auth(u, Some(p));
-        }
-    }
-
-    match req.send().await {
-        Ok(resp) => {
-            if resp.status().is_success() {
-                resp.json::<serde_json::Value>().await.map_err(|e| e.to_string())
-            } else {
-                Err(format!("HTTP error {}", resp.status()))
-            }
-        }
-        Err(_) => {
-            let http_url = format!("http://{}:{}/api/roms/browse", host, port);
-            let mut req2 = client.get(&http_url).query(&query);
-            if let (Some(u), Some(p)) = (&auth_user, &auth_password) {
-                if !u.is_empty() && !p.is_empty() {
-                    req2 = req2.basic_auth(u, Some(p));
-                }
-            }
-            let resp2 = req2.send().await.map_err(|e| e.to_string())?;
-            if resp2.status().is_success() {
-                resp2.json::<serde_json::Value>().await.map_err(|e| e.to_string())
-            } else {
-                Err(format!("HTTP error {}", resp2.status()))
-            }
-        }
-    }
+fn check_path(path: &str) -> Result<(), Failure> {
+    if path.starts_with("/api/") { Ok(()) } else { Err(refused("Invalid request")) }
 }
 
 #[tauri::command]
-async fn rom_create_folder(
-    host: String,
-    port: u16,
-    path: String,
-    folder_name: String,
-    auth_user: Option<String>,
-    auth_password: Option<String>,
-) -> Result<serde_json::Value, String> {
-    let host = clean_host(&host);
-    let client = get_configured_http_client();
+async fn api(state: State<'_, App>, id: String, method: String, path: String, body: Option<serde_json::Value>) -> Result<serde_json::Value, Failure> {
+    check_path(&path)?;
+    let server = state.server(&id)?;
+    let method = if method == "POST" { Method::POST } else { Method::GET };
+    let connection = state.connections.get(&server).map_err(refused)?;
+    // Extracting a large archive takes minutes without any data on the connection.
+    let limit = Duration::from_secs(if path.starts_with("/api/roms/extract") { 3600 } else { 60 });
+    let response = connection.request(&server, method, &path, |request| {
+        let request = request.timeout(limit);
+        match &body { Some(body) => request.json(body), None => request }
+    }).await?;
+    response.json().await.map_err(|_| Failure::Unreachable { message: "The answer of the server is incomplete.".into() })
+}
 
-    let query: Vec<(&str, String)> = Vec::new();
+/// The piece of the file is the raw body of the call, so it is not converted to text.
+#[tauri::command]
+async fn send_chunk(state: State<'_, App>, request: ipc::Request<'_>) -> Result<serde_json::Value, Failure> {
+    let header = |name: &str| request.headers().get(name).and_then(|value| value.to_str().ok()).unwrap_or_default().to_string();
+    let (id, query) = (header("server"), header("query"));
+    let ipc::InvokeBody::Raw(data) = request.body() else { return Err(refused("Invalid upload")) };
+    let data = bytes::Bytes::copy_from_slice(data);
+    let server = state.server(&id)?;
+    let path = format!("/api/roms/upload_chunk?{query}");
+    let connection = state.connections.get(&server).map_err(refused)?;
+    let response = connection.request(&server, Method::POST, &path, |request| {
+        request.header("Content-Type", "application/octet-stream").body(data.clone())
+    }).await?;
+    response.json().await.map_err(|_| Failure::Unreachable { message: "The answer of the server is incomplete.".into() })
+}
 
-    let payload = serde_json::json!({
-        "path": path,
-        "folder_name": folder_name
-    });
-
-    let https_url = format!("https://{}:{}/api/roms/create_folder", host, port);
-    let mut req = client.post(&https_url).query(&query).json(&payload);
-    if let (Some(u), Some(p)) = (&auth_user, &auth_password) {
-        if !u.is_empty() && !p.is_empty() {
-            req = req.basic_auth(u, Some(p));
-        }
-    }
-
-    match req.send().await {
-        Ok(resp) => {
-            if resp.status().is_success() {
-                resp.json::<serde_json::Value>().await.map_err(|e| e.to_string())
-            } else {
-                let status = resp.status();
-                let err_text = resp.text().await.unwrap_or_else(|_| "Unknown error".to_string());
-                Err(format!("Server returned HTTP {}: {}", status, err_text))
-            }
-        }
-        Err(_) => {
-            let http_url = format!("http://{}:{}/api/roms/create_folder", host, port);
-            let mut req2 = client.post(&http_url).query(&query).json(&payload);
-            if let (Some(u), Some(p)) = (&auth_user, &auth_password) {
-                if !u.is_empty() && !p.is_empty() {
-                    req2 = req2.basic_auth(u, Some(p));
-                }
-            }
-            let resp2 = req2.send().await.map_err(|e| e.to_string())?;
-            if resp2.status().is_success() {
-                resp2.json::<serde_json::Value>().await.map_err(|e| e.to_string())
-            } else {
-                let status2 = resp2.status();
-                let err_text2 = resp2.text().await.unwrap_or_else(|_| "Unknown error".to_string());
-                Err(format!("Server returned HTTP {}: {}", status2, err_text2))
-            }
-        }
-    }
+/// A name that is valid on every system and does not replace an existing file.
+fn free_path(folder: &Path, name: &str) -> PathBuf {
+    let clean: String = name.chars().map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { '_' } else { c }).collect();
+    let clean = clean.trim_matches([' ', '.']);
+    let clean = if clean.is_empty() { "download" } else { clean };
+    let (stem, extension) = clean.rsplit_once('.').map_or((clean, String::new()), |(stem, ext)| (stem, format!(".{ext}")));
+    (1..).map(|i| folder.join(if i == 1 { clean.to_string() } else { format!("{stem} ({i}){extension}") }))
+        .find(|path| !path.exists())
+        .unwrap_or_else(|| folder.join(clean))
 }
 
 #[tauri::command]
-async fn rom_delete(
-    host: String,
-    port: u16,
-    path: String,
-    auth_user: Option<String>,
-    auth_password: Option<String>,
-) -> Result<serde_json::Value, String> {
-    let host = clean_host(&host);
-    let client = get_configured_http_client();
+async fn download(state: State<'_, App>, id: String, path: String, name: String) -> Result<String, Failure> {
+    use tokio::io::AsyncWriteExt;
+    let server = state.server(&id)?;
+    let folder = dirs::download_dir().ok_or_else(|| refused("The downloads folder was not found"))?;
+    let target = free_path(&folder, &name);
+    let part = target.with_file_name(format!(".{}.kyber-part", target.file_name().unwrap_or_default().to_string_lossy()));
+    let connection = state.connections.get(&server).map_err(refused)?;
+    let mut response = connection.request(&server, Method::GET, "/api/roms/download", |request| request.query(&[("path", &path)])).await?;
+    let result = async {
+        let mut file = tokio::fs::File::create(&part).await.map_err(|e| e.to_string())?;
+        while let Some(chunk) = response.chunk().await.map_err(|_| "The download was interrupted.".to_string())? {
+            file.write_all(&chunk).await.map_err(|e| e.to_string())?;
+        }
+        file.sync_all().await.map_err(|e| e.to_string())?;
+        tokio::fs::rename(&part, &target).await.map_err(|e| e.to_string())
+    }.await;
+    if let Err(message) = result {
+        let _ = tokio::fs::remove_file(&part).await;
+        return Err(refused(message));
+    }
+    Ok(format!("Saved as {}", target.display()))
+}
 
-    let query = vec![("path", path.clone())];
+#[derive(Serialize)]
+struct Discovered {
+    name: String,
+    address: String,
+}
 
-    let payload = serde_json::json!({ "path": path });
-
-    let https_url = format!("https://{}:{}/api/roms/delete", host, port);
-    let mut req = client.post(&https_url).query(&query).json(&payload);
-    if let (Some(u), Some(p)) = (&auth_user, &auth_password) {
-        if !u.is_empty() && !p.is_empty() {
-            req = req.basic_auth(u, Some(p));
+/// Ask the local network which servers are there.
+#[tauri::command]
+async fn scan() -> Result<Vec<Discovered>, String> {
+    let socket = tokio::net::UdpSocket::bind("0.0.0.0:0").await.map_err(|e| e.to_string())?;
+    socket.set_broadcast(true).map_err(|e| e.to_string())?;
+    socket.send_to(b"KYBER_DISCOVER", "255.255.255.255:8082").await.map_err(|_| "This device is not connected to a network.")?;
+    let mut found: Vec<Discovered> = Vec::new();
+    let mut buffer = [0u8; 2048];
+    let end = tokio::time::Instant::now() + Duration::from_millis(1500);
+    while let Ok(Ok((length, from))) = tokio::time::timeout_at(end, socket.recv_from(&mut buffer)).await {
+        let Ok(answer) = serde_json::from_slice::<serde_json::Value>(&buffer[..length]) else { continue };
+        if answer["type"] != "kyber_server_announce" { continue }
+        let port = answer["port"].as_u64().and_then(|port| u16::try_from(port).ok()).unwrap_or(8080);
+        let address = format!("{}:{port}", from.ip());
+        if !found.iter().any(|server| server.address == address) {
+            let name = answer["name"].as_str().unwrap_or("Kyber Gaming").chars().take(60).collect();
+            found.push(Discovered { name, address });
         }
     }
+    Ok(found)
+}
 
-    match req.send().await {
-        Ok(resp) => {
-            if resp.status().is_success() {
-                resp.json::<serde_json::Value>().await.map_err(|e| e.to_string())
-            } else {
-                let status = resp.status();
-                let err_text = resp.text().await.unwrap_or_else(|_| "Unknown error".to_string());
-                Err(format!("Server returned HTTP {}: {}", status, err_text))
-            }
-        }
-        Err(_) => {
-            let http_url = format!("http://{}:{}/api/roms/delete", host, port);
-            let mut req2 = client.post(&http_url).query(&query).json(&payload);
-            if let (Some(u), Some(p)) = (&auth_user, &auth_password) {
-                if !u.is_empty() && !p.is_empty() {
-                    req2 = req2.basic_auth(u, Some(p));
-                }
-            }
-            let resp2 = req2.send().await.map_err(|e| e.to_string())?;
-            if resp2.status().is_success() {
-                resp2.json::<serde_json::Value>().await.map_err(|e| e.to_string())
-            } else {
-                let status2 = resp2.status();
-                let err_text2 = resp2.text().await.unwrap_or_else(|_| "Unknown error".to_string());
-                Err(format!("Server returned HTTP {}: {}", status2, err_text2))
-            }
-        }
+struct Playing<'a>(&'a AtomicBool);
+
+impl Drop for Playing<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
     }
 }
 
+/// Returns when the player is closed.
 #[tauri::command]
-async fn rom_cancel_upload(
-    host: String,
-    port: u16,
-    upload_id: String,
-    auth_user: Option<String>,
-    auth_password: Option<String>,
-) -> Result<serde_json::Value, String> {
-    let host = clean_host(&host);
-    let client = get_configured_http_client();
-
-    let query = vec![("upload_id", upload_id.clone())];
-
-    let payload = serde_json::json!({ "upload_id": upload_id });
-
-    let https_url = format!("https://{}:{}/api/roms/cancel_upload", host, port);
-    let mut req = client.post(&https_url).query(&query).json(&payload);
-    if let (Some(u), Some(p)) = (&auth_user, &auth_password) {
-        if !u.is_empty() && !p.is_empty() {
-            req = req.basic_auth(u, Some(p));
-        }
+async fn play(app: AppHandle, state: State<'_, App>, window: tauri::Window, id: String) -> Result<(), Failure> {
+    let server = state.server(&id)?;
+    if state.playing.swap(true, Ordering::SeqCst) {
+        return Err(refused("A stream is already open."));
     }
-
-    match req.send().await {
-        Ok(resp) => {
-            if resp.status().is_success() {
-                resp.json::<serde_json::Value>().await.map_err(|e| e.to_string())
-            } else {
-                let status = resp.status();
-                let err_text = resp.text().await.unwrap_or_else(|_| "Unknown error".to_string());
-                Err(format!("Server returned HTTP {}: {}", status, err_text))
-            }
-        }
-        Err(_) => {
-            let http_url = format!("http://{}:{}/api/roms/cancel_upload", host, port);
-            let mut req2 = client.post(&http_url).query(&query).json(&payload);
-            if let (Some(u), Some(p)) = (&auth_user, &auth_password) {
-                if !u.is_empty() && !p.is_empty() {
-                    req2 = req2.basic_auth(u, Some(p));
-                }
-            }
-            let resp2 = req2.send().await.map_err(|e| e.to_string())?;
-            if resp2.status().is_success() {
-                resp2.json::<serde_json::Value>().await.map_err(|e| e.to_string())
-            } else {
-                let status2 = resp2.status();
-                let err_text2 = resp2.text().await.unwrap_or_else(|_| "Unknown error".to_string());
-                Err(format!("Server returned HTTP {}: {}", status2, err_text2))
-            }
-        }
-    }
-}
-
-#[tauri::command]
-async fn rom_upload_chunk(
-    host: String,
-    port: u16,
-    upload_id: String,
-    filename: String,
-    target_path: String,
-    chunk_index: u32,
-    chunk_offset: u64,
-    total_chunks: u32,
-    total_size: u64,
-    chunk_base64: String,
-    auth_user: Option<String>,
-    auth_password: Option<String>,
-) -> Result<serde_json::Value, String> {
-    let host = clean_host(&host);
-    let client = get_configured_http_client();
-
-    let binary_data = BASE64_STANDARD
-        .decode(chunk_base64.trim())
-        .map_err(|e| format!("Base64 decode error: {}", e))?;
-
-    let max_retries = 3;
-    let mut last_err = String::from("Upload chunk failed");
-
-    for attempt in 0..max_retries {
-        if attempt > 0 {
-            tokio::time::sleep(std::time::Duration::from_millis(300 * (1 << (attempt - 1)))).await;
-        }
-
-        let full_query = vec![
-            ("upload_id", upload_id.clone()),
-            ("filename", filename.clone()),
-            ("target_path", target_path.clone()),
-            ("chunk_index", chunk_index.to_string()),
-            ("chunk_offset", chunk_offset.to_string()),
-            ("total_chunks", total_chunks.to_string()),
-            ("total_size", total_size.to_string()),
-        ];
-
-        let https_url = format!("https://{}:{}/api/roms/upload_chunk", host, port);
-        let mut req = client
-            .post(&https_url)
-            .query(&full_query)
-            .header("Content-Type", "application/octet-stream")
-            .body(binary_data.clone());
-        if let (Some(u), Some(p)) = (&auth_user, &auth_password) {
-            if !u.is_empty() && !p.is_empty() {
-                req = req.basic_auth(u, Some(p));
-            }
-        }
-
-        match req.send().await {
-            Ok(resp) => {
-                let status = resp.status();
-                if status.is_success() {
-                    return resp.json::<serde_json::Value>().await.map_err(|e| e.to_string());
-                } else if status.is_client_error() {
-                    let err_text = resp.text().await.unwrap_or_else(|_| "Client error".to_string());
-                    return Err(format!("Server returned HTTP {}: {}", status, err_text));
-                } else {
-                    last_err = format!("Server returned HTTP {}", status);
-                }
-            }
-            Err(e) => {
-                let http_url = format!("http://{}:{}/api/roms/upload_chunk", host, port);
-                let mut req2 = client
-                    .post(&http_url)
-                    .query(&full_query)
-                    .header("Content-Type", "application/octet-stream")
-                    .body(binary_data.clone());
-                if let (Some(u), Some(p)) = (&auth_user, &auth_password) {
-                    if !u.is_empty() && !p.is_empty() {
-                        req2 = req2.basic_auth(u, Some(p));
-                    }
-                }
-                match req2.send().await {
-                    Ok(resp2) => {
-                        let status2 = resp2.status();
-                        if status2.is_success() {
-                            return resp2.json::<serde_json::Value>().await.map_err(|e| e.to_string());
-                        } else if status2.is_client_error() {
-                            let err_text2 = resp2.text().await.unwrap_or_else(|_| "Client error".to_string());
-                            return Err(format!("Server returned HTTP {}: {}", status2, err_text2));
-                        } else {
-                            last_err = format!("Server returned HTTP {}", status2);
-                        }
-                    }
-                    Err(e2) => {
-                        last_err = format!("Network error: {} / {}", e, e2);
-                    }
-                }
-            }
-        }
-    }
-
-    Err(last_err)
-}
-
-#[tauri::command]
-async fn rom_download_file(
-    host: String,
-    port: u16,
-    path: String,
-    filename: String,
-    auth_user: Option<String>,
-    auth_password: Option<String>,
-) -> Result<String, String> {
-    let host = clean_host(&host);
-    let client = get_configured_http_client();
-
-    let raw_name = std::path::Path::new(&filename)
-        .file_name()
-        .and_then(|n| n.to_str())
-        .ok_or_else(|| "Invalid filename".to_string())?;
-    let safe_name = raw_name.replace("..", "").replace(['/', '\\'], "_");
-    if safe_name.is_empty() {
-        return Err("Invalid filename".to_string());
-    }
-
-    let download_dir = dirs::download_dir().unwrap_or_else(|| PathBuf::from("."));
-    let target_file_path = download_dir.join(&safe_name);
-
-    let query = vec![("path", path)];
-
-    let https_url = format!("https://{}:{}/api/roms/download", host, port);
-    let mut req = client.get(&https_url).query(&query);
-    if let (Some(u), Some(p)) = (&auth_user, &auth_password) {
-        if !u.is_empty() && !p.is_empty() {
-            req = req.basic_auth(u, Some(p));
-        }
-    }
-
-    let bytes = match req.send().await {
-        Ok(resp) => {
-            if resp.status().is_success() {
-                resp.bytes().await.map_err(|e| e.to_string())?
-            } else {
-                return Err(format!("Download failed with HTTP {}", resp.status()));
-            }
-        }
-        Err(_) => {
-            let http_url = format!("http://{}:{}/api/roms/download", host, port);
-            let mut req2 = client.get(&http_url).query(&query);
-            if let (Some(u), Some(p)) = (&auth_user, &auth_password) {
-                if !u.is_empty() && !p.is_empty() {
-                    req2 = req2.basic_auth(u, Some(p));
-                }
-            }
-            let resp2 = req2.send().await.map_err(|e| e.to_string())?;
-            if resp2.status().is_success() {
-                resp2.bytes().await.map_err(|e| e.to_string())?
-            } else {
-                return Err(format!("Download failed with HTTP {}", resp2.status()));
-            }
-        }
+    let _playing = Playing(&state.playing);
+    let settings = state.config.lock().unwrap().settings.clone();
+    let connection = state.connections.get(&server).map_err(refused)?;
+    // A new token, so the stream does not start with one about to expire.
+    let token = connection.login(&server).await?;
+    let size = match settings.resolution.as_str() {
+        "server" => None,
+        "screen" => window.current_monitor().ok().flatten().map(|monitor| (monitor.size().width & !1, monitor.size().height & !1)),
+        _ => settings.size(),
     };
-
-    fs::write(&target_file_path, bytes).map_err(|e| e.to_string())?;
-    Ok(target_file_path.to_string_lossy().to_string())
-}
-
-#[tauri::command]
-async fn rom_extract(
-    host: String,
-    port: u16,
-    path: String,
-    delete_archive: Option<bool>,
-    auth_user: Option<String>,
-    auth_password: Option<String>,
-) -> Result<serde_json::Value, String> {
-    let host = clean_host(&host);
-    let client = get_configured_http_client();
-
-    let mut query = vec![("path", path.clone())];
-    if delete_archive.unwrap_or(false) {
-        query.push(("delete_archive", "true".into()));
-    }
-
-    let payload = serde_json::json!({
-        "path": path,
-        "delete_archive": delete_archive.unwrap_or(false)
-    });
-
-    let https_url = format!("https://{}:{}/api/roms/extract", host, port);
-    let mut req = client.post(&https_url).query(&query).json(&payload);
-    if let (Some(u), Some(p)) = (&auth_user, &auth_password) {
-        if !u.is_empty() && !p.is_empty() {
-            req = req.basic_auth(u, Some(p));
+    if let Some((width, height)) = size {
+        let body = serde_json::json!({ "width": width, "height": height, "rate": settings.rate });
+        match connection.request(&server, Method::POST, "/api/resize", |request| request.json(&body)).await {
+            // The stream still works with the current size of the display.
+            Ok(_) | Err(Failure::Refused { .. }) => {}
+            Err(error) => return Err(error),
         }
     }
-
-    match req.send().await {
-        Ok(resp) => {
-            if resp.status().is_success() {
-                resp.json::<serde_json::Value>().await.map_err(|e| e.to_string())
-            } else {
-                let status = resp.status();
-                let err_text = resp.text().await.unwrap_or_else(|_| "Unknown error".to_string());
-                Err(format!("Server returned HTTP {}: {}", status, err_text))
-            }
-        }
-        Err(_) => {
-            let http_url = format!("http://{}:{}/api/roms/extract", host, port);
-            let mut req2 = client.post(&http_url).query(&query).json(&payload);
-            if let (Some(u), Some(p)) = (&auth_user, &auth_password) {
-                if !u.is_empty() && !p.is_empty() {
-                    req2 = req2.basic_auth(u, Some(p));
-                }
-            }
-            let resp2 = req2.send().await.map_err(|e| e.to_string())?;
-            if resp2.status().is_success() {
-                resp2.json::<serde_json::Value>().await.map_err(|e| e.to_string())
-            } else {
-                let status2 = resp2.status();
-                let err_text2 = resp2.text().await.unwrap_or_else(|_| "Unknown error".to_string());
-                Err(format!("Server returned HTTP {}: {}", status2, err_text2))
-            }
-        }
-    }
+    let native = if settings.player == "native" { player::find_native(app.path().resource_dir().ok()) } else { None };
+    let data = app.path().app_local_data_dir().map_err(|e| refused(e.to_string()))?;
+    std::fs::create_dir_all(&data).map_err(|e| refused(e.to_string()))?;
+    let command = match &native {
+        Some(client) => player::native_command(client, &server, &settings, &token),
+        None => player::browser_command(&server, &settings, &token, &data).map_err(refused)?,
+    };
+    let _ = window.hide();
+    let log = data.join("player.log");
+    let result = tauri::async_runtime::spawn_blocking(move || player::run(command, &log)).await;
+    let _ = window.show();
+    let _ = window.set_focus();
+    result.map_err(|e| refused(e.to_string()))?.map_err(refused)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .setup(|app| {
-            #[cfg(target_os = "macos")]
-            {
-                if let Ok(menu) = tauri::menu::Menu::default(app.handle()) {
-                    let _ = app.set_menu(menu);
-                }
-            }
-            Ok(())
-        })
+        .manage(App { config: Mutex::new(config::load()), connections: Default::default(), playing: Default::default() })
         .invoke_handler(tauri::generate_handler![
-            get_config,
-            save_config,
-            ping_server,
-            scan_local_servers,
-            launch_session,
-            rom_browse,
-            rom_create_folder,
-            rom_delete,
-            rom_cancel_upload,
-            rom_upload_chunk,
-            rom_download_file,
-            rom_extract
+            overview, save_server, delete_server, save_settings, trust_certificate, ping, api, send_chunk, download, scan, play
         ])
         .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .expect("the application could not start");
 }
 
 #[cfg(test)]
@@ -1006,75 +300,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_clean_host_variants() {
-        assert_eq!(clean_host("192.168.1.100"), "192.168.1.100");
-        assert_eq!(clean_host("http://192.168.1.100"), "192.168.1.100");
-        assert_eq!(clean_host("https://192.168.1.100"), "192.168.1.100");
-        assert_eq!(clean_host("https://192.168.1.100:8080"), "192.168.1.100");
-        assert_eq!(clean_host("https://192.168.1.100:8080/webclient"), "192.168.1.100");
-        assert_eq!(clean_host("gaming.local:8081"), "gaming.local");
-        assert_eq!(clean_host("  gaming.local  "), "gaming.local");
-        assert_eq!(clean_host("http://gaming.local/api/system"), "gaming.local");
-    }
-
-    #[test]
-    fn test_default_app_config() {
-        let config = AppConfig::default();
-        assert!(config.servers.is_empty());
-        assert_eq!(config.settings.resolution, "native");
-        assert_eq!(config.settings.refresh_rate, "60");
-        assert_eq!(config.settings.codec, "h264");
-        assert_eq!(config.settings.audio_buffer, "80");
-        assert!(config.settings.tls_skip);
-        assert!(config.settings.force_xbox);
-        assert!(config.settings.keyboard_grab);
-    }
-
-    #[test]
-    fn test_config_json_roundtrip() {
-        let mut config = AppConfig::default();
-        config.servers.push(ServerEntry {
-            id: "srv1".into(),
-            name: "Homelab Rig".into(),
-            host: "10.0.0.50".into(),
-            port: 8080,
-            control_port: Some(8081),
-            icon: None,
-            auth_user: Some("gamer".into()),
-            auth_password: Some("secret".into()),
-        });
-
-        let serialized = serde_json::to_string(&config).expect("serialization failed");
-        let deserialized: AppConfig = serde_json::from_str(&serialized).expect("deserialization failed");
-
-        assert_eq!(deserialized.servers.len(), 1);
-        assert_eq!(deserialized.servers[0].name, "Homelab Rig");
-        assert_eq!(deserialized.servers[0].host, "10.0.0.50");
-        assert_eq!(deserialized.servers[0].port, 8080);
-        assert_eq!(deserialized.servers[0].control_port, Some(8081));
-    }
-
-    #[test]
-    fn test_filename_sanitization_defense() {
-        let malicious_inputs = [
-            "../../etc/passwd",
-            "/etc/shadow",
-            "..\\..\\Windows\\System32\\calc.exe",
-            "../../../games/roms/secret.nsp",
-            "/absolute/path/game.xci",
-        ];
-
-        for input in malicious_inputs {
-            let raw_name = std::path::Path::new(input)
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("");
-            let safe_name = raw_name.replace("..", "").replace(['/', '\\'], "_");
-
-            assert!(!safe_name.contains("/"));
-            assert!(!safe_name.contains('\\'));
-            assert!(!safe_name.contains(".."));
-            assert!(!safe_name.is_empty());
+    fn downloads_get_a_safe_new_name() {
+        let folder = std::env::temp_dir().join(format!("kyber-download-test-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("game.nsp"), "x").unwrap();
+        for (name, expected) in [
+            ("game.nsp", "game (2).nsp"), ("../../etc/passwd", "_.._etc_passwd"), ("..", "download"),
+            ("C:\\a.exe", "C__a.exe"), ("a\nb", "a_b"),
+        ] {
+            assert_eq!(free_path(&folder, name), folder.join(expected), "{name}");
         }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn only_the_control_api_is_called() {
+        assert!(check_path("/api/system").is_ok());
+        assert!(check_path("@evil.example/api/").is_err());
     }
 }

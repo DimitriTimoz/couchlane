@@ -1,0 +1,11 @@
+*
+!VERSION
+!config
+!hub
+!patches
+!scripts
+!server
+!shared
+!webclient
+**/__pycache__
+**/.DS_Store

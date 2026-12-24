@@ -2,229 +2,67 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <!-- The session manager recognises this window by its title and class. -->
     <title>Kyber Console OS</title>
-    <!-- High-Performance Typography: Geist & Geist Mono -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700;800;900&family=Geist+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css">
-    <link rel="stylesheet" href="console.css">
+    <link rel="icon" href="/shared/favicon.svg">
+    <link rel="stylesheet" href="/shared/base.css">
+    <link rel="stylesheet" href="/shared/rom-manager.css">
+    <link rel="stylesheet" href="hub.css">
 </head>
-<body class="console-body">
-    <!-- Full-Bleed Reactive Volumetric Scenography -->
-    <div class="aurora" id="ambientBackdrop" aria-hidden="true">
-        <i class="blob b1"></i>
-        <i class="blob b2"></i>
-        <i class="blob b3"></i>
-    </div>
-    <div class="spotlight-cone" aria-hidden="true"></div>
-    <div class="stage-floor-glow" aria-hidden="true"></div>
-    <canvas id="ambientCanvas" class="ambient-canvas" aria-hidden="true"></canvas>
-    <div class="grid-floor" aria-hidden="true"></div>
-    <div class="vignette" aria-hidden="true"></div>
+<body>
+    <div class="glow" id="glowA" aria-hidden="true"></div>
+    <div class="glow" id="glowB" aria-hidden="true"></div>
+    <svg class="emblem" id="emblem" viewBox="0 0 24 24" aria-hidden="true"><path d=""/></svg>
 
-    <!-- Monumental 3D Counter-Parallax Watermark Typography & Emblem -->
-    <div class="hero-watermark" id="heroWatermark" aria-hidden="true">VALVE STEAM</div>
-    <div class="hero-icon" id="heroIcon" aria-hidden="true"></div>
-    <div class="launch-warp-ring" id="launchWarpRing" aria-hidden="true"></div>
-
-    <!-- Ambiance Notification Pill -->
-    <div class="amb-chip" id="ambChip"></div>
-
-    <!-- Floating Corner HUD (No Top Bar) -->
-    <div class="hud-corner-right">
-        <div class="status-pill running-app-pill" id="runningAppPill" style="display:none;" title="Resume active session">
-            <span class="pulse-dot"></span>
-            <span id="runningAppText">Running</span>
-            <button class="pill-kill-btn" id="btnKillRunningApp" title="Close application">&#x2715;</button>
+    <header>
+        <nav id="tabs" aria-label="Categories"></nav>
+        <div class="corner">
+            <span id="system"></span>
+            <span id="clock"></span>
         </div>
-        <button class="hud-pill-btn" id="btnHudAmbiance" title="Switch visual atmosphere (Key V)">
-            <span class="hud-dot"></span>
-            <span id="hudAmbLabel">Theater</span>
-        </button>
-        <div class="clock-status" id="clock">--:--</div>
-        <button class="power-btn" id="btnControlCenter" title="Control Center (Esc)">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M13 3h-2v10h2V3zm4.83 2.17l-1.42 1.42C17.99 7.86 19 9.81 19 12c0 3.87-3.13 7-7 7s-7-3.13-7-7c0-2.19 1.01-4.14 2.58-5.42L6.17 5.17C4.23 6.82 3 9.26 3 12c0 4.97 4.03 9 9 9s9-4.03 9-9c0-2.74-1.23-5.18-3.17-6.83z"/></svg>
-        </button>
+    </header>
+
+    <main>
+        <section class="hero">
+            <p class="tag" id="tag"></p>
+            <h1 id="title"></h1>
+            <p class="desc" id="desc"></p>
+            <div class="actions">
+                <button class="play" id="play" type="button" hidden></button>
+                <button class="k-btn" id="closeApp" type="button" hidden></button>
+            </div>
+        </section>
+        <div class="carousel" id="carousel" role="listbox" aria-label="Applications"></div>
+    </main>
+
+    <footer id="hints"></footer>
+
+    <div class="cover-screen" id="launch" role="status" hidden>
+        <div class="launch-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="launchIcon" d=""/></svg></div>
+        <h2 id="launchTitle"></h2>
+        <p id="launchText"></p>
+        <button class="k-btn" id="launchCancel" type="button">Cancel</button>
     </div>
 
-    <div class="console-viewport">
-        <main class="stage">
-            <div class="stage-header">
-                <div class="category-bar">
-                    <span class="cat-bumper-hint">Q / LB</span>
-                    <nav class="category-tabs" id="categoryTabs"></nav>
-                    <span class="cat-bumper-hint">E / RB</span>
-                </div>
-
-                <div class="header-topline">
-                    <span class="header-pretitle" id="headerTag">LOADING...</span>
-                    <span class="header-status-badge" id="headerStatus" style="display:none;"></span>
-                    <div class="header-specs" id="headerSpecs"></div>
-                </div>
-
-                <h1 class="header-title" id="headerTitle">KYBER</h1>
-                <p class="header-desc" id="headerDesc">Select a gaming platform to launch.</p>
-
-                <div class="hero-cta">
-                    <button class="cta-primary-btn" id="btnHeroLaunch">
-                        <span class="cta-pad-glyph">A</span>
-                        <span class="cta-btn-text">LAUNCH SESSION</span>
-                    </button>
-                    <button class="cta-secondary-btn" id="btnHeroOptions">
-                        <span class="cta-key">ESC</span>
-                        <span>Control Center</span>
-                    </button>
-                </div>
-            </div>
-
-            <div class="carousel-container" id="carouselContainer">
-                <div class="carousel-track" id="carouselTrack"></div>
-            </div>
-        </main>
-
-        <footer class="bottom-bar" id="bottomDock">
-            <div class="quick-actions">
-                <button class="btn-action" id="btnRestartSteam"><span>Reload Steam</span><span class="btn-badge">R</span></button>
-                <button class="btn-action" id="btnRomManager"><span>ROM Library</span><span class="btn-badge">M</span></button>
-                <button class="btn-action" id="btnDesktopMode"><span>Desktop Mode</span><span class="btn-badge">0</span></button>
-            </div>
-            <div class="nav-hints">
-                <div class="hint-item"><span class="pad-btn pad-a">A</span><span class="key-hint">Enter</span><span class="hint-label">Launch</span></div>
-                <div class="hint-item"><span class="pad-dpad">&#8249; &#8250;</span><span class="key-hint">&#8592; &#8594;</span><span class="hint-label">Navigate</span></div>
-                <div class="hint-item"><span class="pad-btn pad-bumper">Y</span><span class="key-hint">V</span><span class="hint-label">Atmosphere</span></div>
-                <div class="hint-item"><span class="pad-btn pad-b">B</span><span class="key-hint">Esc</span><span class="hint-label">Control</span></div>
-            </div>
-        </footer>
-    </div>
-
-    <!-- Control Center: always-available exit & session management -->
-    <div class="cc-scrim" id="ccScrim"></div>
-    <aside class="control-center" id="controlCenter" aria-hidden="true">
-        <div class="cc-title">CONTROL CENTER</div>
-        <div class="cc-info">
-            <div class="status-pill controller-status" id="controllerPill"><span class="status-dot"></span><span id="controllerText">Controller</span></div>
-            <div class="status-pill gpu-status" id="gpuPill"><span id="gpuText">GPU</span></div>
-            <div class="status-pill display-status" id="displayRes"><span>1080p 60Hz</span></div>
+    <div class="cover-screen library" id="library" hidden>
+        <div class="library-head">
+            <h2>ROM library</h2>
+            <button class="k-btn" id="libraryClose" type="button">Back</button>
         </div>
-        <button class="cc-item" data-cc="resume"><span class="cc-ico">&#9654;</span><span class="cc-txt">Resume Application<small id="ccResumeName"></small></span></button>
-        <button class="cc-item" data-cc="closeapp"><span class="cc-ico">&#10005;</span><span class="cc-txt">Close Running Application</span></button>
-        <button class="cc-item" data-cc="desktop"><span class="cc-ico">&#9707;</span><span class="cc-txt">Exit OS Mode<small>Switch to Linux Desktop (Press F1 to return)</small></span></button>
-        <button class="cc-item" data-cc="ambiance"><span class="cc-ico">&#9728;</span><span class="cc-txt">Visual Atmosphere<small id="ccAmbName">Theater</small></span></button>
-        <button class="cc-item" data-cc="sound"><span class="cc-ico">&#9835;</span><span class="cc-txt">Ambient Soundscape<small id="ccSoundName">Off</small></span></button>
-        <button class="cc-item" data-cc="rom"><span class="cc-ico">&#9636;</span><span class="cc-txt">ROM &amp; Key Library</span></button>
-        <button class="cc-item" data-cc="steam"><span class="cc-ico">&#8635;</span><span class="cc-txt">Clean Reload Steam</span></button>
-        <button class="cc-item" data-cc="reload"><span class="cc-ico">&#10227;</span><span class="cc-txt">Refresh Interface</span></button>
-        <button class="cc-item" data-cc="close"><span class="cc-ico">&#8592;</span><span class="cc-txt">Close Panel</span></button>
-    </aside>
-
-    <!-- Fullscreen Launching Splash Overlay -->
-    <div class="launch-overlay" id="launchOverlay">
-        <div class="launch-content">
-            <div class="launch-spinner">
-                <div class="spinner-ring" id="spinnerRing"></div>
-                <div class="spinner-logo" id="launchLogo"></div>
-            </div>
-            <div class="launch-title" id="launchTitle">LAUNCHING...</div>
-            <div class="launch-subtitle" id="launchSub">Preparing high-performance gaming session</div>
-            <div class="launch-progress">
-                <div class="progress-bar" id="progressBar"></div>
-            </div>
-            <div class="launch-step-status" id="launchStepStatus">Initializing fullscreen display surface...</div>
-            <button class="launch-cancel-btn" id="btnCancelLaunch" type="button">Cancel &amp; Return to Hub (ESC)</button>
-        </div>
+        <div id="roms"></div>
     </div>
 
-    <!-- Friendly Not Installed Toast Modal -->
-    <div class="toast-modal" id="toastModal">
-        <div class="toast-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg></div>
-        <div class="toast-body">
-            <div class="toast-title" id="toastTitle">Application Not Installed</div>
-            <div class="toast-desc" id="toastDesc">Install the corresponding package inside the container to enable this platform.</div>
-        </div>
+    <div class="cover-screen" id="blocked" hidden>
+        <h2 id="blockedTitle"></h2>
+        <p id="blockedText"></p>
     </div>
 
-    <!-- ROM & Game Manager Modal -->
-    <div class="rom-modal" id="romModal">
-        <div class="rom-modal-dialog">
-            <div class="rom-modal-header">
-                <div class="rom-modal-title-wrap">
-                    <span class="rom-modal-badge">STORAGE &amp; LIBRARY</span>
-                    <h2 class="rom-modal-title">ROM &amp; Switch Key Explorer</h2>
-                </div>
-                <button class="rom-modal-close" id="btnRomModalClose" title="Close (Esc)">&#x2715;</button>
-            </div>
+    <div class="notice" id="notice" role="alert" hidden></div>
 
-            <!-- Quick Preset Folders Bar -->
-            <div class="rom-systems-bar" id="romSystemsBar"></div>
-
-            <!-- Explorer Breadcrumbs & Action Toolbar -->
-            <div class="rom-toolbar">
-                <div class="rom-breadcrumbs" id="romBreadcrumbs"></div>
-                <div class="rom-toolbar-actions">
-                    <input type="text" id="romSearchInput" class="rom-search-input" placeholder="Filter files...">
-                    <button class="rom-action-btn" id="btnNewFolder" title="Create new folder">
-                        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M20 6h-8l-2-2H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V8c0-1.11-.89-2-2-2zm-1 8h-3v3h-2v-3h-3v-2h3V9h2v3h3v2z"/></svg>
-                        <span>New Folder</span>
-                    </button>
-                    <button class="rom-action-btn rom-action-primary" id="btnUploadFiles" title="Upload files">
-                        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z"/></svg>
-                        <span>Upload Files</span>
-                    </button>
-                    <input type="file" id="romFileInput" multiple style="display:none;">
-                </div>
-            </div>
-
-            <!-- Active Upload Progress & Telemetry Card -->
-            <div class="rom-upload-card" id="romUploadCard" style="display:none;">
-                <div class="rom-upload-card-header">
-                    <div class="rom-upload-card-title" id="romUploadCardTitle">Uploading 1 of 1...</div>
-                    <button class="rom-upload-cancel-btn" id="btnCancelUpload">Cancel</button>
-                </div>
-                <div class="rom-upload-card-progress">
-                    <div class="rom-upload-card-bar" id="romUploadCardBar"></div>
-                </div>
-                <div class="rom-upload-card-stats">
-                    <span id="romUploadStatProgress">0% (0 B / 0 B)</span>
-                    <span id="romUploadStatSpeed">0.0 MB/s</span>
-                    <span id="romUploadStatEta">Estimating...</span>
-                </div>
-            </div>
-
-            <!-- File Explorer Container (also acts as drag & drop target) -->
-            <div class="rom-inventory-container" id="romDropTarget">
-                <div class="rom-table-wrap">
-                    <table class="rom-table">
-                        <thead>
-                            <tr>
-                                <th style="width: 44%;">Name</th>
-                                <th style="width: 16%;">Type</th>
-                                <th style="width: 15%;">Size</th>
-                                <th style="width: 13%;">Modified</th>
-                                <th style="width: 12%; text-align:right;">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody id="romTableBody"></tbody>
-                    </table>
-                    <div class="rom-empty-state" id="romEmptyState" style="display:none;">
-                        <svg viewBox="0 0 24 24" width="40" height="40" fill="currentColor" style="opacity:0.3; margin-bottom:12px;"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>
-                        <div>This folder is empty. Drag and drop ROMs (.nsp, .xci, .iso) or prod.keys here to upload.</div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Modal Footer Hints -->
-            <div class="rom-modal-footer">
-                <div class="rom-footer-hint" id="romStorageHint">Storage root: /games/roms</div>
-                <div class="rom-footer-actions">
-                    <div class="rom-footer-hint"><kbd>Esc</kbd> Close</div>
-                    <div class="rom-footer-hint"><kbd>M</kbd> Toggle</div>
-                </div>
-            </div>
-        </div>
-    </div>
-
+    <script src="/shared/dialog.js"></script>
+    <script src="/shared/rom-manager.js"></script>
+    <script src="icons.js"></script>
     <script src="hub.js"></script>
 </body>
 </html>

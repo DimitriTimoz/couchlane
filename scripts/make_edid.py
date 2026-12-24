@@ -75,7 +75,8 @@ def create_edid(output_path="/etc/X11/edid.bin"):
     idx = 38
     for w, h, r in standard_timings:
         first = (w // 8) - 31
-        ratio = 0b11 if (w*9 == h*16) else 0b00 # 16:9 vs 16:10
+        ratio = {(16, 10): 0b00, (4, 3): 0b01, (5, 4): 0b10, (16, 9): 0b11}[
+            next(r for r in ((16, 10), (4, 3), (5, 4), (16, 9)) if w * r[1] == h * r[0])]
         second = (ratio << 6) | (max(0, r - 60) & 0x3F)
         edid[idx] = first & 0xFF
         edid[idx+1] = second & 0xFF

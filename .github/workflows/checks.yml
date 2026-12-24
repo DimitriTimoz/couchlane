@@ -1,0 +1,68 @@
+name: Checks
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  server-and-web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Versions are the same everywhere
+        run: |
+          version=$(cat VERSION)
+          grep -qx "version = \"$version\"" desktop-client/src-tauri/Cargo.toml
+          test "$(jq -r .version desktop-client/src-tauri/tauri.conf.json)" = "$version"
+          case "$GITHUB_REF" in refs/tags/v*) test "$GITHUB_REF_NAME" = "v$version" ;; esac
+
+      - name: Shell scripts
+        run: shellcheck -x scripts/*.sh scripts/kyber-gaming tests/*.sh tests/container/*.sh config/openbox/autostart
+
+      - name: Compose files and Caddyfile
+        env:
+          DOMAIN: gaming.example.com
+        run: |
+          docker compose config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.no-nvidia.yml config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.caddy.yml config --quiet
+          docker run --rm -e DOMAIN -v "$PWD/config/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine \
+            caddy validate --config /etc/caddy/Caddyfile
+
+      - name: Server tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-xlib p7zip-full
+          /usr/bin/python3 -m unittest discover -s tests
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Interface tests
+        run: node tests/ui.mjs screenshots
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: screenshots
+          path: screenshots
+          if-no-files-found: ignore
+
+  desktop:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: desktop-client/src-tauri
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev
+      - run: tests/desktop.sh

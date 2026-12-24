@@ -1,0 +1,17 @@
+diff --git a/kyavservice/src/txproto/video.rs b/kyavservice/src/txproto/video.rs
+index 5fc3509..2f85bc9 100644
+--- a/kyavservice/src/txproto/video.rs
++++ b/kyavservice/src/txproto/video.rs
+@@ -238,6 +238,12 @@ fn create_vaapi(
+         VideoCodec::HEVC | VideoCodec::AV1 => {}
+     };
+ 
++    // FFmpeg never picks the low-power entrypoint by itself, and it is the only one on
++    // recent Intel GPUs (Arc, Core Ultra).
++    if std::env::var("KYBER_VAAPI_LOW_POWER").is_ok_and(|v| v == "1") {
++        options.push(("low_power", 1).into());
++    }
++
+     if let Some(encoder_config) = &config.encoder_config {
+         options.extend(encoder_config_to_dict(encoder_config));
+     }

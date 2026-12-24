@@ -1,58 +1,31 @@
-# Contributing to Kyber Cloud Gaming
+## Tests
 
-Thank you for your interest in contributing to Kyber Cloud Gaming. This document outlines guidelines and development practices for submitting bug reports, feature requests, and pull requests.
-
----
-
-## Development Standards
-
-### 1. Language & Documentation
-- All code, comments, documentation, commit messages, and technical specifications must be written strictly in English.
-
-### 2. Zero Emoji Policy
-- Do not use emojis anywhere in the codebase.
-- No emojis in git commit messages, code comments, console output, UI templates, documentation, or chat responses.
-
-### 3. Architectural Principles
-- Decouple persistent game data (`/games`) from container images and configuration.
-- Prevent regressions across updates by using defensive defaults and self-healing startup routines.
-- Avoid hardcoding specific private IP addresses, personal credentials, or local environment paths in default configs.
-
----
-
-## Local Development & Testing
-
-### Running Python Control Service Tests
 ```bash
-python3 -m unittest discover -s tests -p "test_*.py" -v
+python3 -m unittest discover -s tests        # server
+CHROME=/path/to/chrome node tests/ui.mjs     # hub, web client and desktop interface, needs Node 22
+tests/desktop.sh                             # desktop client, needs Rust
+docker build -t kyber-gaming:test .
+tests/container/run.sh kyber-gaming:test     # the whole container, without a GPU
 ```
 
-### Building & Testing the Tauri Desktop Client
+The same tests run for every pull request. Work on the interfaces without a container with
+`python3 tests/dev_server.py`: it serves them with a real control API and simulated applications.
+
+To run the desktop client during development:
+
 ```bash
-cd desktop-client/src-tauri
-cargo test
-cargo check
+scripts/prepare_kyclient_sidecar.sh macos    # or linux, windows
+cd desktop-client && cargo tauri dev
 ```
 
-To run the desktop client with hot-reload in development:
-```bash
-cd desktop-client
-cargo tauri dev
-```
+## Releases
 
----
+Set the same version in `VERSION`, `desktop-client/src-tauri/Cargo.toml` and
+`desktop-client/src-tauri/tauri.conf.json`, then push the tag `v<version>`.
 
-## Submitting Pull Requests
+## Pull requests
 
-1. Fork the repository and create a descriptive feature branch:
-   ```bash
-   git checkout -b feat/your-feature-name
-   ```
-2. Verify that all existing unit tests pass:
-   ```bash
-   python3 -m unittest discover tests
-   cd desktop-client/src-tauri && cargo test
-   ```
-3. Commit your changes using conventional commit conventions (e.g. `feat: ...`, `fix: ...`, `docs: ...`, `refactor: ...`).
-4. Ensure no temporary build files, `.env` files, or TLS certificates are staged.
-5. Push your branch and open a Pull Request against `main`.
+1. Create a branch with a descriptive name.
+2. Run the tests that concern your change.
+3. Use conventional commits (`feat: ...`, `fix: ...`, `docs: ...`, `refactor: ...`).
+4. Never add `.env` files, certificates or build output.

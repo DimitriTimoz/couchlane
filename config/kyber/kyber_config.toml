@@ -1,11 +1,11 @@
-# Kyber Server Configuration for Cloud Gaming Headless
+# Template of the Kyber server configuration. The setup step fills in the encoder, the capture
+# backend, the ports, the certificate and the authentication, then writes the final file.
 
 [log]
 log_level = "info"
 
 [kyavserver]
 # Video encoder: nvenc (NVIDIA), vaapi (AMD/Intel), or x264 (Software CPU fallback)
-# Overridden dynamically at runtime by entrypoint if non-NVIDIA GPU is used
 encoder = "nvenc"
 
 # Capture backend: nvfbc (NVIDIA Quadro), drm (AMD/Intel VA-API), or xcb (GeForce / Generic X11)
@@ -17,8 +17,8 @@ intra_refresh = false
 # Clock type for PTS (ZeroedOrigin recommended for lowest latency)
 clock_type = "ZeroedOrigin"
 
-# Minimum bitrate (40 Mbps for crisp, crystal-clear 1080p60 on LAN)
-minimum_bitrate = 40000000
+# The client chooses the bitrate. Requests below this floor (in bits per second) are raised to it.
+minimum_bitrate = 3000000
 
 [kycontroller]
 # Port used for HTTP/HTTPS (TCP) and WebTransport / QUIC (UDP)
@@ -42,14 +42,6 @@ webclient = "/opt/kyber/webclient"
 # Allow connections from web browsers on LAN or remote domains
 trusted_origins = []
 same_site = false
-
-[kycontroller.auth.basic]
-enabled = true
-
-[[kycontroller.auth.basic.logins]]
-username = "gamer"
-password = "fa3134ea15f06868608ff2292a6e686040cd02bac6ac19d21ce12e4d6b87bf9f"
-
 
 [kynputserver]
 clipboard_allow_copy = true

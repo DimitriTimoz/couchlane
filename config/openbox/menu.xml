@@ -1,44 +1,49 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <openbox_menu xmlns="http://openbox.org/3.4/menu">
   <menu id="root-menu" label="Kyber Gaming">
-    <item label="Console OS Hub">
+    <item label="Hub">
       <action name="Execute">
-        <command>/usr/local/bin/switch_launcher.sh menu</command>
+        <command>kyber-gaming hub</command>
+      </action>
+    </item>
+    <item label="Back to the Running Application">
+      <action name="Execute">
+        <command>kyber-gaming resume</command>
       </action>
     </item>
     <separator label="Launchers" />
     <item label="Steam">
       <action name="Execute">
-        <command>/usr/local/bin/switch_launcher.sh steam</command>
+        <command>kyber-gaming launch steam</command>
       </action>
     </item>
     <item label="Steam Big Picture">
       <action name="Execute">
-        <command>/usr/local/bin/switch_launcher.sh steam-bigpicture</command>
+        <command>kyber-gaming launch steam-bigpicture</command>
       </action>
     </item>
     <item label="Heroic Games Launcher">
       <action name="Execute">
-        <command>/usr/local/bin/switch_launcher.sh heroic</command>
+        <command>kyber-gaming launch heroic</command>
       </action>
     </item>
     <item label="Eglantine (Switch / NX2)">
       <action name="Execute">
-        <command>/usr/local/bin/switch_launcher.sh eglantine</command>
+        <command>kyber-gaming launch eglantine</command>
       </action>
     </item>
     <item label="RetroArch (Multi-System Emulator)">
       <action name="Execute">
-        <command>/usr/local/bin/switch_launcher.sh retroarch</command>
+        <command>kyber-gaming launch retroarch</command>
       </action>
     </item>
     <item label="Web Browser (Google Chrome)">
       <action name="Execute">
-        <command>/usr/local/bin/switch_launcher.sh browser</command>
+        <command>kyber-gaming launch browser</command>
       </action>
     </item>
     <separator label="Desktop Tools" />
-    <item label="File Manager (Explorateur)">
+    <item label="File Manager">
       <action name="Execute">
         <command>pcmanfm</command>
       </action>
@@ -50,7 +55,7 @@
     </item>
     <item label="Desktop Mode (Panel + Icons)">
       <action name="Execute">
-        <command>/usr/local/bin/switch_launcher.sh desktop</command>
+        <command>kyber-gaming launch desktop</command>
       </action>
     </item>
     <separator label="Window Management" />
@@ -71,7 +76,7 @@
     </item>
     <item label="Restart Steam">
       <action name="Execute">
-        <command>/usr/local/bin/switch_launcher.sh restart-steam</command>
+        <command>kyber-gaming launch steam --restart</command>
       </action>
     </item>
   </menu>

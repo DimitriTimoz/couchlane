@@ -1,0 +1,43 @@
+diff --git a/src/iosys_xcb.c b/src/iosys_xcb.c
+index aa600db..05ed2f7 100644
+--- a/src/iosys_xcb.c
++++ b/src/iosys_xcb.c
+@@ -429,6 +429,29 @@ static AVRational get_monitor_rate(XCBCtx *ctx, xcb_window_t root,
+     /* Find output for the requested monitor.
+      * We handle only the case with only one output for now. */
+     int outputs = xcb_randr_monitor_info_outputs_length(mon);
++    if (outputs < 1) {
++        /* A virtual monitor has no mode. Kyber Gaming stores its rate on the root window. */
++        const char prop_name[] = "_KYBER_RATE";
++        xcb_intern_atom_reply_t *atom_r;
++        xcb_get_property_reply_t *prop_r = NULL;
++
++        atom_r = xcb_intern_atom_reply(ctx->con,
++                                       xcb_intern_atom(ctx->con, 1, sizeof(prop_name) - 1, prop_name),
++                                       NULL);
++        if (atom_r && atom_r->atom)
++            prop_r = xcb_get_property_reply(ctx->con,
++                                            xcb_get_property(ctx->con, 0, root, atom_r->atom,
++                                                             XCB_ATOM_CARDINAL, 0, 1),
++                                            NULL);
++        if (prop_r && prop_r->format == 32 && xcb_get_property_value_length(prop_r) == 4) {
++            uint32_t value = *(uint32_t *)xcb_get_property_value(prop_r);
++            if (value >= 1 && value <= 1000)
++                rate = av_make_q(value, 1);
++        }
++        free(prop_r);
++        free(atom_r);
++        goto end;
++    }
+     if (xcb_randr_monitor_info_outputs_length(mon) > 1) {
+         sp_log(ctx, SP_LOG_WARN, "Monitor '%s' has %d outputs. Only one is supported\n",
+                mon_name, outputs);
+@@ -527,7 +550,7 @@ static void iter_monitors(XCBCtx *ctx, xcb_screen_t *xscreen)
+ 
+     int monitors = xcb_randr_get_monitors_monitors_length(mon_r);
+     if (!monitors) {
+-        sp_bufferlist_free(&ctx->entries);
++        /* Happens for an instant while a virtual monitor is resized. */
+         free(mon_r);
+         return;
+     }

@@ -33,3 +33,6 @@ desktop-client/src-tauri/target/
 desktop-client/src-tauri/binaries/*
 !desktop-client/src-tauri/binaries/.gitkeep
 
+
+# Copied from shared/ by desktop-client/src-tauri/build.rs
+desktop-client/ui/shared/

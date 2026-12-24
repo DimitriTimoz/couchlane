@@ -1,33 +1,21 @@
 #!/usr/bin/env bash
-set -e
+# Start the Kyber stream server once the display is ready.
+set -euo pipefail
 
-export PATH="/opt/kyber/bin:/opt/kyber:/usr/local/bin:/usr/bin:/bin:$PATH"
-export LD_LIBRARY_PATH="/opt/kyber/lib:/opt/kyber/lib/x86_64-linux-gnu:/opt/kyber/lib64:$LD_LIBRARY_PATH"
-export DISPLAY="${DISPLAY_NUM:-:0}"
+export PATH="/opt/kyber/bin:$PATH"
+export LD_LIBRARY_PATH="/opt/kyber/lib:/opt/kyber/lib/x86_64-linux-gnu:/opt/kyber/lib64"
+export KYBER_CONFIG=/run/kyber/kyber_config.toml
 
-echo "[kyber] Waiting for X display on $DISPLAY..."
-while ! xdpyinfo >/dev/null 2>&1; do
-    sleep 1
-done
+until [ -s /run/kyber/display.json ] && xdpyinfo >/dev/null 2>&1; do sleep 0.5; done
+until pactl info >/dev/null 2>&1; do sleep 0.5; done
 
-echo "[kyber] Checking for Kyber executable..."
-KY_BIN=""
-if command -v kycontroller >/dev/null 2>&1; then
-    KY_BIN="kycontroller"
-elif [ -x /opt/kyber/bin/kycontroller ]; then
-    KY_BIN="/opt/kyber/bin/kycontroller"
-elif [ -x /opt/kyber/kycontroller ]; then
-    KY_BIN="/opt/kyber/kycontroller"
-fi
+# Driver selection found by 'kyber-gaming setup', for example LIBVA_DRIVER_NAME.
+while IFS= read -r assignment; do
+    export "${assignment?}"
+done < <(python3 -c '
+import json
+for name, value in json.load(open("/run/kyber/gpu.json")).get("encoder_env", {}).items():
+    print(f"{name}={value}")')
 
-if [ -z "$KY_BIN" ]; then
-    echo "[kyber] ERROR: kycontroller binary was not found in /opt/kyber/bin!"
-    echo "[kyber] Listing contents of /opt/kyber:"
-    ls -laR /opt/kyber 2>/dev/null || true
-    echo "[kyber] Sleeping to allow inspection..."
-    sleep infinity
-fi
-
-echo "[kyber] Starting Kyber controller using $KY_BIN..."
-cd /etc/kyber
-exec "$KY_BIN" "$@"
+cd /run/kyber
+exec kycontroller "$@"

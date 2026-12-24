@@ -7,10 +7,10 @@
 # libraries (libglxserver_nvidia, NvFBC, 32-bit GLX/Vulkan runtimes).
 # Automatically self-heals when host drivers are upgraded.
 # ==============================================================================
-set -e
+set -euo pipefail
 
 LOG_PREFIX="[nvidia-driver]"
-if [ -n "$NVIDIA_DRIVER_CACHE" ]; then
+if [ -n "${NVIDIA_DRIVER_CACHE:-}" ]; then
     CACHE_DIR="$NVIDIA_DRIVER_CACHE"
 elif [ -d /var/cache/nvidia-driver ] && grep -q "/var/cache/nvidia-driver" /proc/mounts 2>/dev/null; then
     CACHE_DIR="/var/cache/nvidia-driver"
@@ -21,16 +21,24 @@ XORG_EXT_DIR="/usr/lib/xorg/modules/extensions"
 LIB64_DIR="/usr/lib/x86_64-linux-gnu"
 LIB32_DIR="/usr/lib/i386-linux-gnu"
 
-# 1. Check if NVIDIA Xorg driver is mounted into the container
-if [ ! -f /usr/lib/xorg/modules/drivers/nvidia_drv.so ]; then
-    echo "$LOG_PREFIX nvidia_drv.so not mounted in container, skipping NVIDIA userspace setup."
-    exit 0
+XORG_DRV="/usr/lib/xorg/modules/drivers/nvidia_drv.so"
+if [ "$(uname -m)" != x86_64 ]; then
+    echo "$LOG_PREFIX Only x86_64 hosts are supported."
+    exit 1
 fi
+
+# 1. A file mounted by the NVIDIA Container Toolkit always matches the host. A copy
+# installed by this script records its version, so it can be replaced after an upgrade.
+is_mounted() { grep -qF " $1 " /proc/self/mountinfo; }
 
 # 2. Detect exact host kernel driver version
 VER=""
 if [ -r /proc/driver/nvidia/version ]; then
     VER=$(sed -n 's/.*Kernel Module[[:space:]]*\([0-9][0-9.]*\).*/\1/p' /proc/driver/nvidia/version | head -n 1)
+fi
+# The open kernel module writes "NVIDIA UNIX Open Kernel Module for x86_64  VERSION".
+if [ -z "$VER" ] && [ -r /proc/driver/nvidia/version ]; then
+    VER=$(sed -n 's/^NVRM.*x86_64[[:space:]]*\([0-9][0-9.]*\).*/\1/p' /proc/driver/nvidia/version | head -n 1)
 fi
 if [ -z "$VER" ] && command -v nvidia-smi >/dev/null 2>&1; then
     VER=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | head -n 1 | tr -d '[:space:]')
@@ -44,6 +52,11 @@ echo "$LOG_PREFIX Detected host NVIDIA driver version: $VER"
 
 # 3. Check existing installed versions to detect driver upgrades
 need_install=false
+
+if [ ! -f "$XORG_DRV" ] || { ! is_mounted "$XORG_DRV" && [ "$(cat "$XORG_DRV.version" 2>/dev/null)" != "$VER" ]; }; then
+    echo "$LOG_PREFIX The Xorg driver for $VER is missing."
+    need_install=true
+fi
 
 CURRENT_GLX_TARGET=$(readlink "$XORG_EXT_DIR/libglxserver_nvidia.so" 2>/dev/null || true)
 if [ "$CURRENT_GLX_TARGET" != "libglxserver_nvidia.so.$VER" ] || [ ! -f "$XORG_EXT_DIR/libglxserver_nvidia.so.$VER" ]; then
@@ -68,46 +81,67 @@ fi
 
 echo "$LOG_PREFIX Host driver upgrade or missing components detected. Installing userspace libraries for $VER..."
 
-# 4. Clean up older non-bind-mounted files to avoid library version conflicts
-rm -f "$XORG_EXT_DIR"/libglxserver_nvidia.so* 2>/dev/null || true
-rm -f "$LIB64_DIR"/libnvidia-fbc.so.* 2>/dev/null || true
-rm -f "$LIB32_DIR"/libnvidia* "$LIB32_DIR"/libGLX_nvidia* 2>/dev/null || true
-
-# 5. Acquire installer archive (cached across restarts via persistent volume)
+# 4. Acquire installer archive (cached across restarts via persistent volume)
 RUN_FILE="$CACHE_DIR/NVIDIA-Linux-x86_64-$VER.run"
 mkdir -p "$CACHE_DIR" "$XORG_EXT_DIR" "$LIB64_DIR" "$LIB32_DIR"
 
-if [ ! -s "$RUN_FILE" ]; then
-    PRIMARY_URL="https://download.nvidia.com/XFree86/Linux-x86_64/$VER/NVIDIA-Linux-x86_64-$VER.run"
-    MIRROR_URL="https://us.download.nvidia.com/XFree86/Linux-x86_64/$VER/NVIDIA-Linux-x86_64-$VER.run"
-    
-    echo "$LOG_PREFIX Downloading NVIDIA installer for $VER from primary source..."
-    if ! wget -q --timeout=30 -O "$RUN_FILE.part" "$PRIMARY_URL"; then
-        echo "$LOG_PREFIX Primary source failed, attempting mirror download..."
-        wget -q --timeout=30 -O "$RUN_FILE.part" "$MIRROR_URL"
+# The archive carries its own checksums. "--check" fails for a truncated download.
+if ! { [ -s "$RUN_FILE" ] && sh "$RUN_FILE" --check >/dev/null 2>&1; }; then
+    rm -f "$RUN_FILE"
+    for host in download.nvidia.com us.download.nvidia.com; do
+        for path in XFree86/Linux-x86_64 tesla; do
+            [ -s "$RUN_FILE" ] && break 2
+            echo "$LOG_PREFIX Downloading the NVIDIA installer from $host/$path..."
+            if curl -fsSL --retry 2 --connect-timeout 20 --speed-limit 10000 --speed-time 60 \
+                -o "$RUN_FILE.part" "https://$host/$path/$VER/NVIDIA-Linux-x86_64-$VER.run" &&
+                sh "$RUN_FILE.part" --check >/dev/null 2>&1; then
+                mv "$RUN_FILE.part" "$RUN_FILE"
+            else
+                rm -f "$RUN_FILE.part"
+            fi
+        done
+    done
+    if [ ! -s "$RUN_FILE" ]; then
+        echo "$LOG_PREFIX ERROR: the NVIDIA installer for $VER could not be downloaded."
+        exit 1
     fi
-    mv "$RUN_FILE.part" "$RUN_FILE"
 fi
+# Installers of previous driver versions are several hundred megabytes each.
+find "$CACHE_DIR" -maxdepth 1 -name 'NVIDIA-Linux-x86_64-*.run' ! -path "$RUN_FILE" -delete
 
-# 6. Extract userspace files (target directory must not exist prior to extraction)
+# Remove older copies only now that the new ones are available.
+for old in "$XORG_EXT_DIR"/libglxserver_nvidia.so* "$LIB64_DIR"/libnvidia-fbc.so.* \
+    "$LIB32_DIR"/libnvidia* "$LIB32_DIR"/libGLX_nvidia*; do
+    if [ -e "$old" ] || [ -L "$old" ]; then
+        is_mounted "$old" || rm -f "$old"
+    fi
+done
+
+# 5. Extract userspace files (target directory must not exist prior to extraction)
 EXTRACT_DIR="/tmp/nvidia-$VER"
 rm -rf "$EXTRACT_DIR"
 echo "$LOG_PREFIX Extracting userspace binaries from installer..."
 sh "$RUN_FILE" --extract-only --target "$EXTRACT_DIR" >/dev/null
 
-# 7. Install 64-bit Xorg & GLX acceleration modules
-echo "$LOG_PREFIX Installing 64-bit acceleration libraries..."
-if [ -f "$EXTRACT_DIR/libglxserver_nvidia.so.$VER" ]; then
-    install -m 0755 "$EXTRACT_DIR/libglxserver_nvidia.so.$VER" "$XORG_EXT_DIR/libglxserver_nvidia.so.$VER"
-    ln -sf "libglxserver_nvidia.so.$VER" "$XORG_EXT_DIR/libglxserver_nvidia.so"
+if ! is_mounted "$XORG_DRV"; then
+    install -D -m 0755 "$EXTRACT_DIR/nvidia_drv.so" "$XORG_DRV"
+    echo "$VER" > "$XORG_DRV.version"
 fi
 
-# Install NvFBC (64-bit)
-if [ -f "$EXTRACT_DIR/libnvidia-fbc.so.$VER" ]; then
-    install -m 0755 "$EXTRACT_DIR/libnvidia-fbc.so.$VER" "$LIB64_DIR/"
-    ln -sf "libnvidia-fbc.so.$VER" "$LIB64_DIR/libnvidia-fbc.so.1"
-    ln -sf "libnvidia-fbc.so.1" "$LIB64_DIR/libnvidia-fbc.so"
+# 6. Install 64-bit Xorg & GLX acceleration modules
+echo "$LOG_PREFIX Installing 64-bit acceleration libraries..."
+# The links are always written: the files can be mounted while the links were removed above.
+if ! is_mounted "$XORG_EXT_DIR/libglxserver_nvidia.so.$VER"; then
+    install -m 0755 "$EXTRACT_DIR/libglxserver_nvidia.so.$VER" "$XORG_EXT_DIR/libglxserver_nvidia.so.$VER"
 fi
+ln -sf "libglxserver_nvidia.so.$VER" "$XORG_EXT_DIR/libglxserver_nvidia.so"
+
+# Install NvFBC (64-bit)
+if ! is_mounted "$LIB64_DIR/libnvidia-fbc.so.$VER"; then
+    install -m 0755 "$EXTRACT_DIR/libnvidia-fbc.so.$VER" "$LIB64_DIR/"
+fi
+ln -sf "libnvidia-fbc.so.$VER" "$LIB64_DIR/libnvidia-fbc.so.1"
+ln -sf "libnvidia-fbc.so.1" "$LIB64_DIR/libnvidia-fbc.so"
 
 # Install other 64-bit components only if not already bind-mounted by Container Toolkit
 for lib in libnvidia-glcore libnvidia-gpucomp libnvidia-glvkspirv libnvidia-glsi libnvidia-eglcore; do
@@ -116,10 +150,11 @@ for lib in libnvidia-glcore libnvidia-gpucomp libnvidia-glvkspirv libnvidia-glsi
     fi
 done
 
-# 8. Install 32-bit acceleration libraries (essential for Steam, Wine, Proton 32-bit DirectX games)
+# 7. Install 32-bit acceleration libraries (essential for Steam, Wine, Proton 32-bit DirectX games)
 if [ -d "$EXTRACT_DIR/32" ]; then
     echo "$LOG_PREFIX Installing 32-bit OpenGL / Vulkan / CUDA runtime libraries..."
-    for lib32 in "$EXTRACT_DIR/32"/*.so.*; do
+    # The archive also holds the vendor-neutral libraries, which must stay those of Ubuntu.
+    for lib32 in "$EXTRACT_DIR/32"/*.so."$VER"; do
         if [ -f "$lib32" ]; then
             install -m 0755 "$lib32" "$LIB32_DIR/" || true
         fi
@@ -165,19 +200,19 @@ if [ -d "$EXTRACT_DIR/32" ]; then
     fi
 fi
 
-# 9. Configure 32-bit Vulkan ICD manifest for NVIDIA
-mkdir -p /etc/vulkan/icd.d /usr/share/vulkan/icd.d
-cat << 'EOF' > /etc/vulkan/icd.d/nvidia_icd.i686.json
-{
-    "file_format_version" : "1.0.0",
-    "ICD": {
-        "library_path": "/usr/lib/i386-linux-gnu/libGLX_nvidia.so.0",
-        "api_version" : "1.3.277"
-    }
+# 8. Vulkan manifests. The container toolkit normally provides the 64-bit one.
+mkdir -p /etc/vulkan/icd.d
+api=$(sed -n 's/.*"api_version"[^"]*"\([0-9.]*\)".*/\1/p' "$EXTRACT_DIR"/nvidia_icd.json* 2>/dev/null | head -n 1)
+write_icd() {
+    printf '{\n  "file_format_version": "1.0.0",\n  "ICD": {"library_path": "%s", "api_version": "%s"}\n}\n' \
+        "$1" "${api:-1.3.277}" > "$2"
 }
-EOF
+write_icd "$LIB32_DIR/libGLX_nvidia.so.0" /etc/vulkan/icd.d/nvidia_icd.i686.json
+if [ ! -e /etc/vulkan/icd.d/nvidia_icd.json ] && [ ! -e /usr/share/vulkan/icd.d/nvidia_icd.json ]; then
+    write_icd libGLX_nvidia.so.0 /etc/vulkan/icd.d/nvidia_icd.json
+fi
 
-# 10. Update dynamic linker cache and clean up
+# 9. Update dynamic linker cache and clean up
 ldconfig
 rm -rf "$EXTRACT_DIR"
 

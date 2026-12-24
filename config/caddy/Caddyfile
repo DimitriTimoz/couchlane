@@ -1,38 +1,29 @@
-# Kyber Gaming Production Reverse Proxy (Caddy with HTTP/3 & QUIC)
-{
-    servers {
-        protocol {
-            experimental_http3
-        }
-    }
-}
+# Reverse proxy with an automatic certificate. HTTP/3 is on by default.
 
-{$DOMAIN:gaming.example.com} {
-    # Security headers
-    header {
-        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
-        X-Content-Type-Options "nosniff"
-        X-Frame-Options "SAMEORIGIN"
-        Referrer-Policy "no-referrer-when-downgrade"
-    }
+{$DOMAIN} {
+	encode zstd gzip
 
-    # Reverse proxy Kyber Control Plane (API, display resizer & ROM manager)
-    handle /api/* {
-        reverse_proxy 127.0.0.1:8081
-    }
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options SAMEORIGIN
+		Referrer-Policy same-origin
+	}
 
-    # Reverse proxy Hub kiosk static files
-    handle /hub/* {
-        reverse_proxy 127.0.0.1:8081
-    }
+	redir / /webclient/index.html
 
-    # Reverse proxy Kyber unified WebTransport stream, WebClient & signaling
-    handle {
-        reverse_proxy https://127.0.0.1:8080 {
-            transport http {
-                versions h1 h2 h3
-                tls_insecure_skip_verify
-            }
-        }
-    }
+	# Control API: sessions, resolution and ROM library.
+	handle /api/* {
+		reverse_proxy 127.0.0.1:{$KYBER_CONTROL_PORT:8081}
+	}
+
+	# Web client, stream signaling and the WebSocket stream.
+	handle {
+		reverse_proxy https://127.0.0.1:{$KYBER_PORT:8080} {
+			transport http {
+				# The certificate behind the proxy is self-signed.
+				tls_insecure_skip_verify
+			}
+		}
+	}
 }

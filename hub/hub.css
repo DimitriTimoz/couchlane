@@ -1,0 +1,202 @@
+/*
+ * Everything that moves uses transform and opacity only, so the page stays smooth while
+ * the same GPU encodes the stream. No blur filter: it costs most without a real GPU.
+ */
+html { font-size: clamp(14px, 1.48vh, 32px); }
+
+body {
+    --accent: #38bdf8;
+    height: 100vh;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: #05070a;
+    color: var(--k-text);
+    font-family: var(--k-font);
+    user-select: none;
+}
+
+.glow {
+    position: fixed;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 0.6s;
+    background:
+        radial-gradient(70% 90% at 78% 8%, color-mix(in srgb, var(--glow, #000) 34%, transparent), transparent 70%),
+        radial-gradient(50% 45% at 50% 104%, color-mix(in srgb, var(--glow, #000) 22%, transparent), transparent 70%);
+}
+
+.glow.on { opacity: 1; }
+
+.emblem {
+    position: fixed;
+    right: 3vw;
+    top: 7vh;
+    width: 46vh;
+    height: 46vh;
+    fill: #fff;
+    opacity: 0.055;
+}
+
+header, footer, main { position: relative; }
+
+header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 3.4vh 4vw 0;
+}
+
+#tabs { display: flex; gap: 0.4rem; }
+
+#tabs button {
+    padding: 0.55rem 1.2rem;
+    border: 0;
+    border-radius: 99px;
+    background: none;
+    color: var(--k-muted);
+    font-size: 1.05rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+#tabs button[aria-pressed="true"] { background: rgb(255 255 255 / 0.12); color: #fff; }
+
+.corner { display: flex; align-items: baseline; gap: 1.6rem; color: var(--k-muted); font-size: 0.95rem; }
+#clock { color: #fff; font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+.hero { padding: 4.5vh 4vw 0; min-height: 36vh; }
+.tag { margin: 0; color: var(--accent); font-size: 1.15rem; font-weight: 650; }
+
+h1 {
+    margin: 0.2rem 0 0.8rem;
+    font-size: clamp(3rem, 12vh, 11rem);
+    line-height: 0.98;
+    letter-spacing: -0.045em;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.desc { max-width: 42rem; margin: 0; color: #c3cbd6; font-size: 1.25rem; line-height: 1.5; min-height: 3em; }
+.actions { display: flex; align-items: center; gap: 0.9rem; margin-top: 1.5rem; min-height: 3.4rem; }
+
+.play {
+    min-height: 3.4rem;
+    padding: 0 2.2rem;
+    border: 0;
+    border-radius: 99px;
+    background: #fff;
+    color: #080b10;
+    font-size: 1.2rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.actions .k-btn, .cover-screen > .k-btn { min-height: 3.4rem; padding: 0 1.8rem; border-radius: 99px; font-size: 1.1rem; }
+
+.carousel { position: relative; flex: 1; min-height: 0; perspective: 1500px; }
+
+.card {
+    --card: min(30vh, 19vw);
+    position: absolute;
+    left: calc(50% - var(--card) / 2);
+    top: 4vh;
+    width: var(--card);
+    height: calc(var(--card) * 1.24);
+    padding: 0;
+    border: 1px solid rgb(255 255 255 / 0.12);
+    border-radius: 1.3rem;
+    background: linear-gradient(155deg, color-mix(in srgb, var(--color) 14%, #0a0d13), color-mix(in srgb, var(--color) 62%, #0a0d13));
+    color: #fff;
+    cursor: pointer;
+    transition: transform 0.32s cubic-bezier(0.22, 0.8, 0.3, 1), opacity 0.32s;
+    will-change: transform, opacity;
+}
+
+.card:focus-visible { outline: none; }
+.card[aria-selected="true"] { border: 3px solid #fff; }
+.card svg { width: 44%; margin-top: -10%; fill: currentColor; }
+
+.card .name {
+    position: absolute;
+    left: 1.2rem;
+    right: 1.2rem;
+    bottom: 1.1rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem;
+    font-size: 1.15rem;
+    font-weight: 700;
+    text-align: left;
+}
+
+.card .state { font-size: 0.85rem; font-weight: 600; opacity: 0.85; white-space: nowrap; }
+.card.missing { background: #12161d; color: #6f7a8a; }
+
+footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 2rem;
+    padding: 0 4vw 3vh;
+    min-height: 2rem;
+    color: var(--k-muted);
+    font-size: 1rem;
+}
+
+footer kbd {
+    display: inline-block;
+    min-width: 1.9rem;
+    margin-right: 0.5rem;
+    padding: 0.15rem 0.5rem;
+    border: 1px solid #3a4454;
+    border-radius: 0.4rem;
+    color: #fff;
+    font: 600 0.9rem var(--k-font);
+    text-align: center;
+}
+
+.cover-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: #05070a;
+    text-align: center;
+}
+
+.cover-screen h2 { margin: 1.6rem 0 0.4rem; font-size: 2.6rem; letter-spacing: -0.02em; }
+.cover-screen p { max-width: 40rem; margin: 0 0 2rem; color: var(--k-muted); font-size: 1.2rem; line-height: 1.5; }
+.launch-icon svg { width: 9rem; fill: var(--accent); animation: breathe 1.6s ease-in-out infinite alternate; }
+
+@keyframes breathe { from { opacity: 0.35; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+
+.library { align-items: stretch; padding: 4vh 5vw; text-align: left; }
+.library-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.4rem; }
+.library-head h2 { margin: 0; }
+#roms { flex: 1; }
+
+.notice {
+    position: fixed;
+    left: 50%;
+    bottom: 9vh;
+    z-index: 60;
+    max-width: min(46rem, 90vw);
+    transform: translateX(-50%);
+    padding: 1rem 1.6rem;
+    border: 1px solid var(--k-line);
+    border-radius: 0.9rem;
+    background: var(--k-raised);
+    font-size: 1.1rem;
+    line-height: 1.45;
+}
+
+/* Turned on by hub.js when the machine cannot draw the page fast enough. */
+.lite .card, .lite .glow { transition: none; }
+.lite .launch-icon svg { animation: none; }

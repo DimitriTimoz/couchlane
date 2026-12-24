@@ -1,0 +1,8 @@
+# AMD, Intel or no GPU. Add this line to .env, then use "docker compose" as usual:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.no-nvidia.yml
+
+services:
+  kyber-gaming:
+    # The container is privileged, so it already sees the GPU in /dev/dri.
+    deploy: !reset null
+    environment: !reset null

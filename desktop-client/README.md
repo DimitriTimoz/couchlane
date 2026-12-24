@@ -1,68 +1,46 @@
-# Kyber Gaming Desktop Client
+# Kyber Gaming desktop client
 
-Cross-platform native desktop client (Windows, macOS, Linux) built with Rust and Tauri v2 for orchestrating low-latency game streaming with Kyber.
+A small application for macOS, Windows and Linux: your servers, their ROM library, and the native Kyber player.
+It is written in Rust with Tauri 2.
 
----
+## Using it
 
-## Features
+- **Servers**: servers on the local network are listed by themselves. Others are added by address. The
+  application asks for the login once and stores it in a file that only your user can read.
+- **Certificate**: at the first connection, the application shows the fingerprint of the server. Compare it with
+  `docker exec kyber-gaming kyber-gaming doctor`. The connection is refused if it changes later.
+- **Play**: the display of the server takes the size of your screen, then the native player opens.
+  `Ctrl+Q` (`Cmd+Q` on a Mac) closes it, and the application comes back.
+- **Browser player**: used when there is no native player (Mac with an Intel processor), or when you choose it in
+  the settings. It is a window with only the stream. It needs Chrome, Edge or Brave.
 
-- Server Registry: Save and manage remote Kyber hosts (LAN, Tailscale IP, or public endpoints) with real-time asynchronous ping latency monitoring (<1 ms).
-- Dynamic Screen Resolution & Viewport Adjustment:
-  - 1080p, 1440p (2K), 4K UHD, or auto-detected display dimensions matching your physical screen.
-  - Automatically notifies the server's X11 virtual display via the `/api/resize` REST API before session start.
-- Stream Quality & Peripherals Configuration:
-  - Framerate: 60, 120 (ProMotion / high-refresh), 144 FPS.
-  - Bitrate: 20 to 80 Mbps.
-  - Video Codecs: H.264, HEVC / H.265, AV1.
-  - Audio Buffer: 50 ms to 120 ms with buffer-underrun protection.
-  - Controller Emulation: Automatic Xbox 360 virtual device injection (`--gamepad-force-xbox360 true`).
-- ROM & Emulator Game Manager:
-  - Dedicated storage interface to view, upload, and delete ROMs and firmware BIOS files on the connected server.
-  - Direct file drag-and-drop with console system auto-detection.
-- Standardized Operating System Persistence:
-  - Linux: `~/.config/kyber/config.json`
-  - Windows: `%APPDATA%\kyber\config.json`
-  - macOS: `~/Library/Application Support/kyber/config.json`
-- Session Lifecycle Management:
-  - Launches `kyclient` with specified display and network parameters.
-  - Minimizes client window during gameplay and restores upon exit.
-  - Clean exit shortcut: use `Ctrl+Q` (or `Cmd+Q` on macOS) to quit streaming and return to the launcher.
+### Controllers on a Mac
 
----
+macOS supports Xbox controllers over Bluetooth and some of them over USB. For the others, such as the first Xbox One
+controllers and many made by third parties, the player talks to the controller over USB by itself. Plug it in before or
+during the game. Nothing has to be installed. This relies on SDL 3, see [KYCLIENT.md](KYCLIENT.md).
 
-## Building & Development
+If a controller is not seen, quit other applications that use it, such as Chrome or Steam: only one can hold it.
 
-### Prerequisites
+### Files
 
-1. Rust toolchain: [rustup.rs](https://rustup.rs) (stable).
-2. Tauri CLI v2:
-   ```bash
-   cargo install tauri-cli --version "^2.0.0" --locked
-   ```
+| System | Folder |
+| :--- | :--- |
+| Linux | `~/.config/kyber` |
+| macOS | `~/Library/Application Support/kyber` |
+| Windows | `%APPDATA%\kyber` |
 
-### Run in Development Mode
+`config.json` holds the servers and settings, and the log of the last game is next to it. The file `web-cert-pins.json`
+of older versions is no longer used: accepted certificates are remembered with the server.
+
+## Building it
+
+Install Rust and the Tauri command (`cargo install tauri-cli --version "^2" --locked`), then:
 
 ```bash
+scripts/prepare_kyclient_sidecar.sh macos   # or linux, windows
 cd desktop-client
-cargo tauri dev
+cargo tauri dev                             # or: cargo tauri build
 ```
 
-### Build Production Packages Locally
-
-```bash
-cd desktop-client
-cargo tauri build
-```
-
-Bundle output locations:
-- macOS: `src-tauri/target/release/bundle/dmg/*.dmg` (or universal binary with `--target universal-apple-darwin`)
-- Linux: `src-tauri/target/release/bundle/deb/*.deb` and `appimage/*.AppImage`
-- Windows: `src-tauri/target/release/bundle/msi/*.msi` and `nsis/*.exe`
-
----
-
-## Automated CI Packaging
-
-Binaries are automatically compiled and published through GitHub Actions workflows:
-- Matrix compilation for macOS, Linux, and Windows: `.github/workflows/desktop.yml`
-- Tagged releases with SHA256 checksums: `.github/workflows/release.yml`
+On a Mac, the first command also compiles SDL and needs Xcode and CMake. Tests: `tests/desktop.sh`.

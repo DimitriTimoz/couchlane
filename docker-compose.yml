@@ -1,58 +1,33 @@
+# Kyber Gaming on a server with an NVIDIA GPU.
+#
+# AMD, Intel or no GPU:  add docker-compose.no-nvidia.yml (see .env.example).
+# HTTPS with a domain:   use docker-compose.caddy.yml.
+# Every setting goes in .env. Docker Compose 2.24 or newer is required.
+
 services:
   kyber-gaming:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: kyber-gaming:latest
+    image: ${KYBER_IMAGE:-ghcr.io/dimitritimoz/kyber-gaming:latest}
+    # Only used by "docker compose build".
+    build: .
     container_name: kyber-gaming
     restart: unless-stopped
+    # Gives Steam up to 15 seconds to save and close.
+    stop_grace_period: 30s
+
+    # Ports on the host: 8080 TCP and UDP (stream), 8081 TCP (control API), 8082 UDP (discovery).
     network_mode: host
+
+    # Needed for the display, virtual controllers that appear while playing, and the
+    # sandbox that Steam creates for every game.
     privileged: true
-
-    # Unified WebTransport & HTTP ports, plus dynamic resolution API
-    # (Exposed directly on host via network_mode: host: 8080 TCP/UDP, 8081 TCP)
-    # ports:
-    #   - "8080:8080/tcp"
-    #   - "8080:8080/udp"
-    #   - "8081:8081/tcp"
-
-    environment:
-      - PUID=1000
-      - PGID=1000
-      - RESOLUTION=1920x1080    # 1920x1080, 2560x1440, 3840x2160
-      - REFRESH_RATE=60        # 60, 120, 144
-      - LAUNCHER=menu           # Options: menu (default), steam, steam-bigpicture, heroic, browser, desktop
-      - STEAM_CEF_OPTS=${STEAM_CEF_OPTS:--no-cef-sandbox}
-      
-      # Authentication (secures streaming controller & Kyber Control Plane API)
-      - AUTH_USER=${AUTH_USER:-gamer}
-      - AUTH_PASSWORD=${AUTH_PASSWORD:-kybergaming}
-      
-      # NVIDIA Container Toolkit flags
-      - NVIDIA_VISIBLE_DEVICES=all
-      - NVIDIA_DRIVER_CAPABILITIES=all
-
-    # Privileges required for virtual controllers and real-time audio
-    cap_add:
-      - SYS_ADMIN
-      - SYS_NICE
-
-    # Required for Steam pressure-vessel / bubblewrap user namespaces
-    security_opt:
-      - seccomp:unconfined
-      - apparmor:unconfined
-
-    # Device passthrough for virtual and physical inputs
-    devices:
-      - /dev/uinput:/dev/uinput
-      # Uncomment for AMD / Intel GPU passthrough:
-      # - /dev/dri:/dev/dri
-
-    # Essential for high framerate games and low-latency buffer sharing
     shm_size: "4gb"
-    ipc: host
 
-    # GPU acceleration reservation (NVIDIA)
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: all
     deploy:
       resources:
         reservations:
@@ -62,35 +37,17 @@ services:
               capabilities: [gpu, video, display]
 
     volumes:
-      # 1. Dedicated Games Library (Steam, Heroic, ROMs, BIOS, Saves)
-      # Includes Steam's Proton prefixes under /games/steam/steamapps/compatdata.
-      # Keep this volume when recreating the container to retain installed Windows runtimes.
+      # Games, ROMs, BIOS files and Proton prefixes. A folder works too: /mnt/games:/games
       - kyber_games:/games
-      
-      # Optional: Bind-mount host games directory or NAS directly:
-      # - /mnt/games:/games
-      # - /mnt/nas/roms:/games/roms
-
-      # 2. Persistent User Configuration (Steam login session, Heroic tokens, emulator settings)
+      # Logins, launcher settings and saves of the user.
       - kyber_config:/home/gamer
-      
-      # 3. TLS certificates for WebTransport / HTTPS (auto-generated if missing)
+      # Certificate, created when missing.
       - ./kyber_tls:/etc/kyber/tls
-      
-      # 4. Customizable Launchers & Emulators list for homelab configuration
+      # The list of applications shown in the hub.
       - ./config/launchers.json:/etc/kyber/launchers.json:ro
-      
-      # Direct access to host controllers if plugged into the host
+      # Virtual controllers are created on the host and announced by its udev.
       - /dev/input:/dev/input
-      # Udev data so Xorg discovers virtual uinput devices created by kynput
       - /run/udev:/run/udev:ro
-
-    healthcheck:
-      test: ["CMD-SHELL", "curl -k -f https://127.0.0.1:8081/api/health >/dev/null 2>&1 || exit 1"]
-      interval: 15s
-      timeout: 5s
-      retries: 3
-      start_period: 25s
 
 volumes:
   kyber_games:

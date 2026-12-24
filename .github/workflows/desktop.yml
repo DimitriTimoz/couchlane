@@ -1,58 +1,52 @@
-name: Package Desktop Clients
+name: Desktop client
 
 on:
   push:
-    branches: [ main ]
-    paths:
-      - 'desktop-client/**'
-      - 'scripts/prepare_kyclient_sidecar.sh'
-      - '.github/workflows/desktop.yml'
+    branches: [main]
+    paths: &paths
+      - desktop-client/**
+      - shared/**
+      - scripts/prepare_kyclient_sidecar.sh
+      - scripts/build_sdl_macos.sh
+      - .github/workflows/desktop.yml
   pull_request:
-    branches: [ main ]
-    paths:
-      - 'desktop-client/**'
-      - 'scripts/prepare_kyclient_sidecar.sh'
+    branches: [main]
+    paths: *paths
   workflow_dispatch:
+  workflow_call:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: desktop-${{ github.ref }}
-  cancel-in-progress: true
+  group: desktop-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 jobs:
-  build-client:
-    name: Build Desktop Client (${{ matrix.platform }})
+  package:
+    name: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - platform: 'macos-latest'
-            os: macos
-            args: '--target universal-apple-darwin'
-            bundle_path: 'desktop-client/src-tauri/target/universal-apple-darwin/release/bundle'
-          - platform: 'ubuntu-24.04'
-            os: linux
-            args: '--verbose'
-            bundle_path: 'desktop-client/src-tauri/target/release/bundle'
-          - platform: 'windows-latest'
-            os: windows
-            args: ''
-            bundle_path: 'desktop-client/src-tauri/target/release/bundle'
-
-    runs-on: ${{ matrix.platform }}
+          - os: macos
+            runner: macos-latest
+            args: --target universal-apple-darwin
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+          - os: linux
+            runner: ubuntu-24.04
+          - os: windows
+            runner: windows-latest
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-
-      - name: Rust Cache
-        uses: swatinem/rust-cache@v2
+          targets: ${{ matrix.targets }}
+      - uses: swatinem/rust-cache@v2
         with:
           workspaces: desktop-client/src-tauri
 
@@ -60,67 +54,31 @@ jobs:
         if: matrix.os == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev libinput10 libva2 libva-drm2 libva-wayland2 libva-x11-2 libvdpau1 libxcb-shape0
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf \
+            libinput10 libva2 libva-drm2 libva-wayland2 libva-x11-2 libvdpau1 libxcb-shape0
 
-      - name: Install pre-built Tauri CLI via cargo-binstall
-        run: |
-          curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
-          cargo binstall --no-confirm tauri-cli@^2.0.0
+      - name: Prepare the native Kyber client
+        run: scripts/prepare_kyclient_sidecar.sh ${{ matrix.os }}
 
-      - name: Prepare bundled kyclient sidecar binary
-        shell: bash
-        run: bash scripts/prepare_kyclient_sidecar.sh ${{ matrix.os }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
 
-      - name: Build Tauri Desktop Client
+      - name: Package
         working-directory: desktop-client
-        run: cargo tauri build ${{ matrix.args }}
+        run: npx --yes @tauri-apps/cli@2 build ${{ matrix.args }}
 
-      - name: Upload Desktop Artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: kyber-desktop-${{ matrix.os }}
-          path: ${{ matrix.bundle_path }}/**
-          retention-days: 30
-
-  publish-desktop-release:
-    name: Publish Desktop Clients to GitHub Releases
-    needs: [build-client]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Download all desktop artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: client-artifacts
-          pattern: kyber-desktop-*
-          merge-multiple: true
-
-      - name: Stage client installers
-        shell: bash
+      - name: Collect the packages
         run: |
-          mkdir -p release-files
-          find client-artifacts -type f \( -name "*.dmg" -o -name "*.deb" -o -name "*.AppImage" -o -name "*.rpm" -o -name "*.msi" -o -name "*setup.exe" \) -exec cp {} release-files/ \;
-          cd release-files
-          sha256sum * > SHA256SUMS.txt
-          ls -la
+          mkdir packages
+          find desktop-client/src-tauri/target -path '*/release/bundle/*' -type f \
+            \( -name '*.dmg' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.msi' -o -name '*-setup.exe' \) \
+            -exec cp {} packages/ \;
+          ls -l packages
 
-      - name: Create or update Rolling Desktop Release
-        uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@v7
         with:
-          tag_name: continuous
-          name: "Kyber Desktop Client (Rolling Release)"
-          body: |
-            Automated rolling release containing the latest cross-platform Kyber Gaming desktop client installers built from the `main` branch.
-
-            ### Client Installers:
-            - **macOS (Universal Apple Silicon & Intel)**: `Kyber Gaming_*_universal.dmg`
-            - **Linux (Debian / Ubuntu)**: `Kyber Gaming_*_amd64.deb`
-            - **Linux (Standalone AppImage)**: `Kyber Gaming_*_amd64.AppImage`
-            - **Linux (Fedora / RHEL)**: `Kyber Gaming-*-1.x86_64.rpm`
-            - **Windows (x64 Setup)**: `Kyber Gaming_*_x64-setup.exe`
-            - **Windows (x64 MSI)**: `Kyber Gaming_*_x64_en-US.msi`
-
-            Linux packages include native `kyclient`. See the [bundled client notice and source instructions](https://github.com/${{ github.repository }}/blob/${{ github.sha }}/desktop-client/KYCLIENT.md).
-          files: release-files/*
-          prerelease: true
-          draft: false
+          name: desktop-${{ matrix.os }}
+          path: packages/*
+          if-no-files-found: error
+          retention-days: 14

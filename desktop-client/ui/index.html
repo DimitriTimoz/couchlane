@@ -2,577 +2,94 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>Kyber Desktop</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" href="shared/favicon.svg">
+    <title>Kyber Gaming</title>
+    <link rel="stylesheet" href="shared/base.css">
+    <link rel="stylesheet" href="shared/rom-manager.css">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div class="app-layout">
-        <!-- Sidebar Navigation -->
-        <aside class="sidebar">
-            <div class="sidebar-header">
-                <div class="app-brand">
-                    <div class="brand-tag">KYBER</div>
-                    <div class="brand-sub">DESKTOP v1.0</div>
-                </div>
+    <main id="home">
+        <header>
+            <h1>Servers</h1>
+            <button class="k-btn" id="openSettings" type="button">Settings</button>
+            <button class="k-btn primary" id="addServer" type="button">Add a server</button>
+        </header>
+        <div id="servers"></div>
+        <section id="nearby" hidden>
+            <h2>On this network</h2>
+            <div id="found"></div>
+        </section>
+        <footer><span id="status" role="status"></span><span id="version"></span></footer>
+    </main>
+
+    <main id="libraryView" hidden>
+        <header>
+            <button class="k-btn" id="libraryBack" type="button">Back</button>
+            <h1 id="libraryTitle"></h1>
+        </header>
+        <div id="roms"></div>
+    </main>
+
+    <dialog class="k-dialog" id="serverDialog">
+        <form method="dialog" id="serverForm">
+            <h2 id="serverHeading"></h2>
+            <label class="k-field">Address <input id="address" placeholder="192.168.1.50 or gaming.example.com" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
+            <label class="k-field">Name <input id="name" placeholder="Optional"></label>
+            <label class="k-field">User <input id="user" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
+            <label class="k-field">Password <input id="password" type="password"></label>
+            <p class="k-error" id="serverError" role="alert"></p>
+            <div class="k-dialog-buttons">
+                <button class="k-btn danger" id="serverDelete" type="button">Delete</button>
+                <span class="space"></span>
+                <button class="k-btn" id="serverCancel" type="button">Cancel</button>
+                <button class="k-btn primary">Save</button>
             </div>
+        </form>
+    </dialog>
 
-            <nav class="sidebar-nav">
-                <button class="nav-item active" data-view="servers">
-                    <span class="nav-code">01</span>
-                    <span>SERVERS</span>
-                </button>
-                <button class="nav-item" data-view="roms">
-                    <span class="nav-code">02</span>
-                    <span>ROMS & GAMES</span>
-                </button>
-                <button class="nav-item" data-view="gamepads">
-                    <span class="nav-code">03</span>
-                    <span>GAMEPADS</span>
-                </button>
-                <button class="nav-item" data-view="settings">
-                    <span class="nav-code">04</span>
-                    <span>SETTINGS</span>
-                </button>
-                <button class="nav-item" data-view="about">
-                    <span class="nav-code">05</span>
-                    <span>SYSTEM</span>
-                </button>
-            </nav>
-
-            <div class="sidebar-footer">
-                <div class="quick-status">
-                    <span class="status-dot"></span>
-                    <span id="quickServerCount">0 servers</span>
-                </div>
+    <dialog class="k-dialog" id="settingsDialog">
+        <form method="dialog" id="settingsForm">
+            <h2>Settings</h2>
+            <label class="k-field">Resolution
+                <select name="resolution">
+                    <option value="screen">This screen</option>
+                    <option>1280x720</option><option>1280x800</option><option>1920x1080</option><option>1920x1200</option>
+                    <option>2560x1080</option><option>2560x1440</option><option>2560x1600</option><option>3440x1440</option><option>3840x2160</option>
+                    <option value="server">Keep the size of the server</option>
+                </select>
+            </label>
+            <label class="k-field">Frame rate
+                <select name="rate"><option>30</option><option>60</option><option>90</option><option>120</option><option>144</option></select>
+            </label>
+            <label class="k-field">Bitrate
+                <select name="bitrate">
+                    <option value="10000000">10 Mbps, slow connection</option>
+                    <option value="20000000">20 Mbps, home internet</option>
+                    <option value="40000000">40 Mbps, local network</option>
+                    <option value="80000000">80 Mbps, wired network</option>
+                </select>
+            </label>
+            <label class="k-field">Video format
+                <select name="codec"><option value="h264">H.264, works everywhere</option><option value="hevc">HEVC, sharper</option></select>
+            </label>
+            <label class="k-field">Connection
+                <select name="transport"><option value="quic">QUIC, lowest delay</option><option value="websocket">WebSocket, when UDP is blocked</option></select>
+            </label>
+            <label class="k-field" id="playerField">Player
+                <select name="player"><option value="native">Kyber player, lowest delay</option><option value="browser">Browser window</option></select>
+            </label>
+            <p id="noNative" hidden>This computer has no native Kyber player, so games open in a browser window.</p>
+            <div class="k-dialog-buttons">
+                <button class="k-btn" id="settingsCancel" type="button">Cancel</button>
+                <button class="k-btn primary">Save</button>
             </div>
-        </aside>
+        </form>
+    </dialog>
 
-        <!-- Main Workspace -->
-        <main class="content-area">
-            <!-- SERVERS VIEW -->
-            <section class="view-panel active" id="viewServers">
-                <div class="panel-header">
-                    <div>
-                        <h1 class="panel-title">Remote Servers</h1>
-                        <p class="panel-desc">Machines available for low-latency game streaming.</p>
-                    </div>
-                    <div class="header-actions">
-                        <button class="btn btn-secondary" id="btnScanServers" title="Auto-discover Kyber servers on local network">
-                            Scan Network
-                        </button>
-                        <button class="btn btn-secondary" id="btnRefreshPings" title="Refresh server ping status">
-                            Refresh
-                        </button>
-                        <button class="btn btn-primary" id="btnAddServer">
-                            Add Server
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Auto-Discovered Servers Banner -->
-                <div id="discoveredBanner" style="display:none; margin-bottom: 1.5rem; padding: 1rem 1.25rem; background: rgba(59, 130, 246, 0.06); border: 1px solid rgba(59, 130, 246, 0.25); border-radius: 8px;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
-                        <div style="font-family:var(--font-mono); font-size:0.78rem; font-weight:600; color:var(--text-primary); text-transform:uppercase; letter-spacing:0.05em;">
-                            Discovered Local Servers
-                        </div>
-                        <span id="discoveredCount" style="font-family:var(--font-mono); font-size:0.72rem; color:var(--text-muted);">0 found</span>
-                    </div>
-                    <div id="discoveredList" style="display:flex; flex-direction:column; gap:0.5rem;"></div>
-                </div>
-
-                <div class="servers-grid" id="serversGrid"></div>
-
-                <div class="session-quit-banner">
-                    <div class="quit-banner-title">Streaming Session Exit Shortcut:</div>
-                    <div class="quit-banner-text">
-                        In a native <code>kyclient</code> session, use <kbd>Ctrl+Q</kbd> (or <kbd>Cmd+Q</kbd> on macOS) or close the streaming window to return to this manager.
-                    </div>
-                </div>
-            </section>
-
-            <!-- ROMS & EMULATOR GAMES VIEW -->
-            <section class="view-panel" id="viewRoms">
-                <div class="panel-header">
-                    <div>
-                        <h1 class="panel-title">ROM & Game Library Explorer</h1>
-                        <p class="panel-desc">Manage console emulator ROMs, DLC, update patches, and firmware keys on the active server.</p>
-                    </div>
-                    <div class="header-actions">
-                        <select id="romServerSelect" class="form-control" style="width: 220px; padding: 6px 12px;"></select>
-                        <button class="btn btn-secondary" id="btnRefreshRoms">Refresh</button>
-                    </div>
-                </div>
-
-                <!-- Systems Preset Selector Bar -->
-                <div class="rom-systems-bar" id="desktopRomSystemsBar">
-                    <!-- Populated dynamically: Switch Games, Updates, DLC, Keys, Firmware, Saves, All -->
-                </div>
-
-                <!-- Explorer Breadcrumbs & Action Toolbar -->
-                <div class="rom-toolbar" style="margin: 12px 0 16px 0;">
-                    <div class="rom-breadcrumbs" id="desktopRomBreadcrumbs">
-                        <!-- Populated dynamically -->
-                    </div>
-                    <div class="rom-toolbar-actions">
-                        <input type="text" id="desktopRomSearchInput" class="form-control" placeholder="Filter files..." style="width: 180px; padding: 5px 10px; font-size: 0.78rem;">
-                        <button class="btn btn-secondary" id="btnDesktopNewFolder" style="padding: 5px 12px; font-size: 0.78rem; display: flex; align-items: center; gap: 6px;">
-                            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M20 6h-8l-2-2H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V8c0-1.11-.89-2-2-2zm-1 8h-3v3h-2v-3h-3v-2h3V9h2v3h3v2z"/></svg>
-                            <span>New Folder</span>
-                        </button>
-                        <button class="btn btn-primary" id="btnDesktopUploadFiles" style="padding: 5px 12px; font-size: 0.78rem; display: flex; align-items: center; gap: 6px;">
-                            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z"/></svg>
-                            <span>Upload Files</span>
-                        </button>
-                        <input type="file" id="desktopRomFileInput" multiple style="display:none;">
-                    </div>
-                </div>
-
-                <!-- Active Upload Progress & Telemetry Card -->
-                <div class="rom-upload-card" id="desktopRomUploadCard" style="display:none; margin-bottom: 16px;">
-                    <div class="rom-upload-card-header">
-                        <div class="rom-upload-card-title" id="desktopRomUploadTitle">Uploading...</div>
-                        <button class="rom-upload-cancel-btn" id="btnDesktopCancelUpload">Cancel</button>
-                    </div>
-                    <div class="rom-upload-card-progress">
-                        <div class="rom-upload-card-bar" id="desktopRomUploadBar"></div>
-                    </div>
-                    <div class="rom-upload-card-stats">
-                        <span id="desktopRomUploadStatProgress">0% (0 B / 0 B)</span>
-                        <span id="desktopRomUploadStatSpeed">0.0 MB/s</span>
-                        <span id="desktopRomUploadStatEta">Estimating...</span>
-                    </div>
-                </div>
-
-                <!-- ROMs List & Storage Info -->
-                <div class="settings-card" id="desktopRomDropTarget" style="padding: 0; overflow: hidden;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px 18px; border-bottom: 1px solid var(--border-color); background: rgba(255,255,255,0.02);">
-                        <div id="desktopRomCount" style="font-family: var(--font-mono); font-size: 0.8rem; font-weight: 600;">0 items</div>
-                        <div id="desktopRomPath" style="font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-muted);">Storage: /games/roms</div>
-                    </div>
-
-                    <div style="max-height: 480px; overflow-y: auto;">
-                        <table class="rom-table" style="width: 100%; border-collapse: collapse;">
-                            <thead>
-                                <tr>
-                                    <th style="padding: 10px 18px; text-align: left; font-size: 0.72rem; color: var(--text-muted); font-family: var(--font-mono); width: 44%;">NAME</th>
-                                    <th style="padding: 10px 18px; text-align: left; font-size: 0.72rem; color: var(--text-muted); font-family: var(--font-mono); width: 14%;">TYPE</th>
-                                    <th style="padding: 10px 18px; text-align: left; font-size: 0.72rem; color: var(--text-muted); font-family: var(--font-mono); width: 15%;">SIZE</th>
-                                    <th style="padding: 10px 18px; text-align: left; font-size: 0.72rem; color: var(--text-muted); font-family: var(--font-mono); width: 15%;">MODIFIED</th>
-                                    <th style="padding: 10px 18px; text-align: right; font-size: 0.72rem; color: var(--text-muted); font-family: var(--font-mono); width: 12%;">ACTIONS</th>
-                                </tr>
-                            </thead>
-                            <tbody id="desktopRomTableBody"></tbody>
-                        </table>
-                        <div id="desktopRomEmpty" style="padding: 40px; text-align: center; color: var(--text-muted); font-size: 0.85rem; display: none;">
-                            This folder is empty. Drag and drop ROMs, keys, or updates here to upload.
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- GAMEPADS VIEW -->
-            <section class="view-panel" id="viewGamepads">
-                <div class="panel-header">
-                    <div>
-                        <h1 class="panel-title">Gamepad Diagnostic & Calibration</h1>
-                        <p class="panel-desc">Real-time input telemetry, analog stick calibration, and haptic feedback testing.</p>
-                    </div>
-                    <div class="header-actions">
-                        <button class="btn btn-secondary" id="btnTestRumble" title="Test dual-motor vibration">
-                            Test Vibration
-                        </button>
-                    </div>
-                </div>
-
-                <div class="settings-container">
-                    <div class="settings-card">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-                            <h2 class="settings-card-title" style="margin: 0;">Connected Controller</h2>
-                            <span id="gamepadStatusBadge" class="server-status-pill status-offline">
-                                <span class="status-dot"></span>
-                                <span id="gamepadStatusLabel" class="status-label">No Controller Detected</span>
-                            </span>
-                        </div>
-                        <div class="form-group">
-                            <label for="gamepadSelect">Active Gamepad Device</label>
-                            <select id="gamepadSelect" class="form-control">
-                                <option value="">Press any button on your controller to activate...</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    <!-- Visual Gamepad Telemetry -->
-                    <div class="settings-card" id="gamepadTelemetryCard" style="opacity: 0.5;">
-                        <h2 class="settings-card-title">Analog Sticks & Triggers</h2>
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem;">
-                            <!-- Left Stick -->
-                            <div style="display: flex; flex-direction: column; align-items: center; padding: 1.25rem; background: rgba(0,0,0,0.25); border: 1px solid var(--border-color); border-radius: 6px;">
-                                <div style="font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.75rem; text-transform: uppercase;">Left Analog Stick (LS)</div>
-                                <div style="position: relative; width: 120px; height: 120px; border-radius: 50%; border: 2px solid var(--border-color); background: rgba(255,255,255,0.02); display: flex; align-items: center; justify-content: center;">
-                                    <div style="position: absolute; width: 100%; height: 1px; background: rgba(255,255,255,0.1);"></div>
-                                    <div style="position: absolute; width: 1px; height: 100%; background: rgba(255,255,255,0.1);"></div>
-                                    <div id="lsDeadzoneCircle" style="position: absolute; width: 24px; height: 24px; border-radius: 50%; border: 1px dashed rgba(255,255,255,0.2);"></div>
-                                    <div id="lsIndicator" style="position: absolute; width: 20px; height: 20px; border-radius: 50%; background: var(--text-primary); transition: transform 0.05s ease-out;"></div>
-                                </div>
-                                <div id="lsCoordText" style="font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-secondary); margin-top: 0.75rem;">X: 0.00 | Y: 0.00</div>
-                            </div>
-
-                            <!-- Right Stick -->
-                            <div style="display: flex; flex-direction: column; align-items: center; padding: 1.25rem; background: rgba(0,0,0,0.25); border: 1px solid var(--border-color); border-radius: 6px;">
-                                <div style="font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.75rem; text-transform: uppercase;">Right Analog Stick (RS)</div>
-                                <div style="position: relative; width: 120px; height: 120px; border-radius: 50%; border: 2px solid var(--border-color); background: rgba(255,255,255,0.02); display: flex; align-items: center; justify-content: center;">
-                                    <div style="position: absolute; width: 100%; height: 1px; background: rgba(255,255,255,0.1);"></div>
-                                    <div style="position: absolute; width: 1px; height: 100%; background: rgba(255,255,255,0.1);"></div>
-                                    <div id="rsDeadzoneCircle" style="position: absolute; width: 24px; height: 24px; border-radius: 50%; border: 1px dashed rgba(255,255,255,0.2);"></div>
-                                    <div id="rsIndicator" style="position: absolute; width: 20px; height: 20px; border-radius: 50%; background: var(--text-primary); transition: transform 0.05s ease-out;"></div>
-                                </div>
-                                <div id="rsCoordText" style="font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-secondary); margin-top: 0.75rem;">X: 0.00 | Y: 0.00</div>
-                            </div>
-                        </div>
-
-                        <!-- Triggers LT & RT -->
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem;">
-                            <div>
-                                <div style="display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 0.75rem; margin-bottom: 0.35rem;">
-                                    <span style="color: var(--text-muted);">LEFT TRIGGER (LT)</span>
-                                    <span id="ltValText" style="color: var(--text-secondary);">0%</span>
-                                </div>
-                                <div style="height: 8px; background: rgba(255,255,255,0.08); border-radius: 4px; overflow: hidden;">
-                                    <div id="ltBar" style="width: 0%; height: 100%; background: var(--text-primary); transition: width 0.05s;"></div>
-                                </div>
-                            </div>
-                            <div>
-                                <div style="display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 0.75rem; margin-bottom: 0.35rem;">
-                                    <span style="color: var(--text-muted);">RIGHT TRIGGER (RT)</span>
-                                    <span id="rtValText" style="color: var(--text-secondary);">0%</span>
-                                </div>
-                                <div style="height: 8px; background: rgba(255,255,255,0.08); border-radius: 4px; overflow: hidden;">
-                                    <div id="rtBar" style="width: 0%; height: 100%; background: var(--text-primary); transition: width 0.05s;"></div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Buttons Grid -->
-                        <h2 class="settings-card-title">Digital Buttons</h2>
-                        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 0.5rem;" id="gamepadButtonsGrid"></div>
-                    </div>
-
-                    <!-- Deadzone Calibration Slider -->
-                    <div class="settings-card">
-                        <h2 class="settings-card-title">Deadzone Calibration</h2>
-                        <div class="form-group">
-                            <div style="display: flex; justify-content: space-between; margin-bottom: 0.35rem;">
-                                <label for="deadzoneSlider">Analog Deadzone</label>
-                                <span id="deadzoneValText" style="font-family: var(--font-mono); font-size: 0.8rem; color: var(--text-secondary);">8%</span>
-                            </div>
-                            <input type="range" id="deadzoneSlider" min="0" max="30" value="8" style="width: 100%;">
-                            <p style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.35rem;">
-                                Prevents uncommanded camera pan or character drift from worn joystick potentiometers.
-                            </p>
-                        </div>
-                    </div>
-
-                    <!-- macOS Controller Architecture & Troubleshooting Guide -->
-                    <div class="settings-card" id="macOSControllerGuide">
-                        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-subtle); padding-bottom: 0.4rem;">
-                            <h2 class="settings-card-title" style="border-bottom: none; padding-bottom: 0; margin: 0;">macOS Controller Compatibility &amp; Setup Guide</h2>
-                            <span class="server-status-pill status-online" id="macOSBadge" style="display: none;">macOS Environment</span>
-                        </div>
-                        
-                        <div style="font-size: 0.8rem; color: var(--text-secondary); line-height: 1.5; display: flex; flex-direction: column; gap: 0.85rem;">
-                            <div style="background: rgba(0,0,0,0.25); border: 1px solid var(--border-color); border-radius: 4px; padding: 0.85rem 1rem;">
-                                <div style="font-family: var(--font-mono); font-size: 0.74rem; font-weight: 700; color: #fff; margin-bottom: 0.35rem; text-transform: uppercase;">Architecture &amp; How Controllers Function on macOS</div>
-                                <p style="margin: 0 0 0.5rem 0; color: var(--text-muted);">
-                                    macOS manages game controllers through Apple's native Game Controller framework. Bluetooth controllers (Xbox Wireless Controller Model 1708/1914, PlayStation DualShock 4 / DualSense, Nintendo Switch Pro) communicate via standard Bluetooth HID and work automatically once paired.
-                                </p>
-                                <p style="margin: 0; color: var(--text-muted);">
-                                    Wired USB Xbox controllers (Xbox One and Series X|S) use Microsoft's proprietary GIP protocol rather than standard USB HID. Because Apple does not include a GIP driver and has deprecated third-party kernel extensions (kexts), wired Xbox controllers will illuminate their power LED but will not register in Apple's Game Controller framework or Safari / WKWebView.
-                                </p>
-                            </div>
-
-                            <div style="background: rgba(0,0,0,0.25); border: 1px solid var(--border-color); border-radius: 4px; padding: 0.85rem 1rem;">
-                                <div style="font-family: var(--font-mono); font-size: 0.74rem; font-weight: 700; color: #fff; margin-bottom: 0.45rem; text-transform: uppercase;">Troubleshooting &amp; Configuration by Scenario</div>
-                                <div style="display: flex; flex-direction: column; gap: 0.75rem; margin-top: 0.5rem;">
-                                    <div style="border-left: 2px solid var(--accent-blue); padding-left: 0.75rem;">
-                                        <div style="color: #fff; font-size: 0.78rem; font-weight: 600;">Scenario A: Wired Xbox One / Series Controller Connected via USB</div>
-                                        <p style="margin: 0.2rem 0 0 0; color: var(--text-muted);">
-                                            Go to <strong>Settings &gt; Stream Settings &gt; Player Mode</strong> and select <strong>Dedicated Game Window (Brave / Chrome App)</strong>. Chromium includes a built-in user-space IOKit driver that communicates directly with wired Xbox controllers without requiring system kernel extensions.
-                                        </p>
-                                    </div>
-                                    <div style="border-left: 2px solid var(--accent-blue); padding-left: 0.75rem;">
-                                        <div style="color: #fff; font-size: 0.78rem; font-weight: 600;">Scenario B: Bluetooth Controller Paired in macOS but Not Showing in Kyber</div>
-                                        <p style="margin: 0.2rem 0 0 0; color: var(--text-muted);">
-                                            Browser engines require physical user interaction before exposing gamepad telemetry. Click anywhere inside the Kyber window and press <strong>A, B, X, or Y</strong> on your controller to wake the Gamepad API. If it still does not respond, toggle Bluetooth off and on in <strong>System Settings &gt; Bluetooth</strong>.
-                                        </p>
-                                    </div>
-                                    <div style="border-left: 2px solid var(--accent-blue); padding-left: 0.75rem;">
-                                        <div style="color: #fff; font-size: 0.78rem; font-weight: 600;">Scenario C: Controller Detected Locally but Remote Linux Games Ignore Input</div>
-                                        <p style="margin: 0.2rem 0 0 0; color: var(--text-muted);">
-                                            Go to <strong>Settings &gt; Virtual Hardware</strong> and ensure <strong>Force Xbox 360 Controller Emulation</strong> is checked. Kyber translates all incoming controller packets into an emulated Xbox 360 device via Linux uinput on the host, ensuring seamless compatibility with Steam, Heroic, and emulators.
-                                        </p>
-                                    </div>
-                                    <div style="border-left: 2px solid var(--accent-blue); padding-left: 0.75rem;">
-                                        <div style="color: #fff; font-size: 0.78rem; font-weight: 600;">Scenario D: PlayStation DualSense / DualShock 4 or Nintendo Switch Pro</div>
-                                        <p style="margin: 0.2rem 0 0 0; color: var(--text-muted);">
-                                            PlayStation controllers use standard HID and work natively in both wired (USB-C) and wireless modes. To pair wirelessly, hold <strong>PS + Create/Share</strong> until the light bar flashes. For Switch Pro, hold the top sync button until the lower LEDs cycle, then connect via Bluetooth.
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- SETTINGS VIEW -->
-            <section class="view-panel" id="viewSettings">
-                <div class="panel-header">
-                    <div>
-                        <h1 class="panel-title">Stream Settings</h1>
-                        <p class="panel-desc">Video, audio, and input peripheral configuration.</p>
-                    </div>
-                    <button class="btn btn-primary" id="btnSaveSettings">
-                        Save
-                    </button>
-                </div>
-
-                <div class="settings-container">
-                    <div class="settings-card">
-                        <h2 class="settings-card-title">Streaming Engine & Player Mode</h2>
-                        <div class="form-grid">
-                            <div class="form-group">
-                                <label for="settingPlayerMode">Streaming Player</label>
-                                <select id="settingPlayerMode" class="form-control">
-                                    <option value="auto" selected>Auto (Native kyclient or In-App Webview)</option>
-                                    <option value="in_app">In-App Webview (Embedded zero-dependency player)</option>
-                                    <option value="browser">Dedicated Game Window (Brave / Chrome App - Full Wired & Wireless Gamepad)</option>
-                                    <option value="native">Native Binary (kyclient subprocess)</option>
-                                </select>
-                            </div>
-
-                            <div class="form-group">
-                                <label for="settingHudOverlay">In-Game Performance HUD</label>
-                                <select id="settingHudOverlay" class="form-control">
-                                    <option value="true" selected>Enabled (Toggle with Ctrl+Shift+S or F10)</option>
-                                    <option value="false">Disabled</option>
-                                </select>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="settings-card">
-                        <h2 class="settings-card-title">Resolution & Display</h2>
-                        <div class="form-grid">
-                            <div class="form-group">
-                                <label for="settingResolution">Target Resolution</label>
-                                <select id="settingResolution" class="form-control"></select>
-                            </div>
-
-                            <div class="form-group">
-                                <label for="settingRefreshRate">Refresh Rate (FPS)</label>
-                                <select id="settingRefreshRate" class="form-control">
-                                    <option value="60" selected>60 FPS</option>
-                                    <option value="120">120 FPS</option>
-                                    <option value="144">144 FPS</option>
-                                </select>
-                            </div>
-                        </div>
-
-                        <div class="custom-res-row" id="settingCustomResRow" style="display:none; margin-top:0.5rem; gap:0.5rem;">
-                            <input type="number" class="form-control" id="customInputW" placeholder="Width (e.g. 2560)" style="flex:1;">
-                            <span style="color:var(--text-muted); align-self:center;">&times;</span>
-                            <input type="number" class="form-control" id="customInputH" placeholder="Height (e.g. 1600)" style="flex:1;">
-                        </div>
-                    </div>
-
-                    <div class="settings-card">
-                        <h2 class="settings-card-title">Video Quality & Network</h2>
-                        <div class="form-grid">
-                            <div class="form-group">
-                                <label for="settingBitrate">Bitrate</label>
-                                <select id="settingBitrate" class="form-control">
-                                    <option value="20000000">20 Mbps (Standard)</option>
-                                    <option value="40000000" selected>40 Mbps (Recommended)</option>
-                                    <option value="60000000">60 Mbps (High Fidelity)</option>
-                                    <option value="80000000">80 Mbps (Raw LAN)</option>
-                                </select>
-                            </div>
-
-                            <div class="form-group">
-                                <label for="settingCodec">Video Codec</label>
-                                <select id="settingCodec" class="form-control">
-                                    <option value="h264" selected>H.264 (Universal Low Latency)</option>
-                                    <option value="hevc">HEVC / H.265 (Higher Fidelity)</option>
-                                    <option value="av1">AV1</option>
-                                </select>
-                            </div>
-
-                            <div class="form-group">
-                                <label for="settingKymuxVideo">Video Protocol</label>
-                                <select id="settingKymuxVideo" class="form-control">
-                                    <option value="gopstream" selected>GOP Stream (Ultra-Low Latency)</option>
-                                    <option value="reliable">Reliable</option>
-                                    <option value="unreliable_fec">Unreliable FEC</option>
-                                </select>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="settings-card">
-                        <h2 class="settings-card-title">Audio & Peripherals</h2>
-                        <div class="form-grid">
-                            <div class="form-group">
-                                <label for="settingKymuxAudio">Audio Protocol</label>
-                                <select id="settingKymuxAudio" class="form-control">
-                                    <option value="unreliable_fec" selected>Unreliable FEC (Smooth playback)</option>
-                                    <option value="reliable">Reliable</option>
-                                </select>
-                            </div>
-
-                            <div class="form-group">
-                                <label for="settingAudioBuffer">Audio Buffer</label>
-                                <select id="settingAudioBuffer" class="form-control">
-                                    <option value="50">50 ms (Low latency)</option>
-                                    <option value="80" selected>80 ms (Balanced)</option>
-                                    <option value="120">120 ms (Drop Protection)</option>
-                                </select>
-                            </div>
-                        </div>
-
-                        <div class="checkbox-list" style="margin-top: 1rem;">
-                            <label class="checkbox-item">
-                                <input type="checkbox" id="settingTlsSkip" checked>
-                                <div>
-                                    <div class="checkbox-title">Skip TLS Verification (--tls-skip-verification)</div>
-                                    <div class="checkbox-desc">Required for direct LAN IP connections (192.168.x.x).</div>
-                                </div>
-                            </label>
-
-                            <label class="checkbox-item">
-                                <input type="checkbox" id="settingForceXbox" checked>
-                                <div>
-                                    <div class="checkbox-title">Emulate Gamepads as Xbox 360 (--gamepad-force-xbox360)</div>
-                                    <div class="checkbox-desc">Universal compatibility with Proton and Steam.</div>
-                                </div>
-                            </label>
-
-                            <label class="checkbox-item">
-                                <input type="checkbox" id="settingKeyboardGrab" checked>
-                                <div>
-                                    <div class="checkbox-title">Exclusive Keyboard Grab (--keyboard-grab)</div>
-                                    <div class="checkbox-desc">Prevents system hotkeys from exiting the game window.</div>
-                                </div>
-                            </label>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- ABOUT VIEW -->
-            <section class="view-panel" id="viewAbout">
-                <div class="panel-header">
-                    <div>
-                        <h1 class="panel-title">System Information</h1>
-                        <p class="panel-desc">Technical details for the native Kyber client.</p>
-                    </div>
-                </div>
-
-                <div class="settings-card">
-                    <h2 class="settings-card-title">Architecture</h2>
-                    <p style="color:var(--text-secondary); line-height: 1.6; font-size: 0.85rem; font-family:var(--font-mono);">
-                        Cross-platform native client (Rust + Tauri v2) orchestrating QUIC / WebTransport kyclient streaming with dynamic server display adjustment via REST API.
-                    </p>
-                </div>
-            </section>
-        </main>
-    </div>
-
-    <!-- Modal: Add / Edit Server -->
-    <div class="modal-overlay" id="serverModal">
-        <div class="modal-box">
-            <div class="modal-header">
-                <h3 class="modal-title" id="modalTitle">Add Server</h3>
-                <button class="modal-close" id="btnModalClose">&times;</button>
-            </div>
-            <div class="modal-body">
-                <div class="form-group">
-                    <label for="serverNameInput">Server Name</label>
-                    <input type="text" id="serverNameInput" class="form-control" placeholder="e.g. Homelab Gaming">
-                </div>
-                <div class="form-grid">
-                    <div class="form-group">
-                        <label for="serverHostInput">Host or IP</label>
-                        <input type="text" id="serverHostInput" class="form-control" placeholder="e.g. 192.168.1.50 or gaming-pc.local">
-                    </div>
-                    <div class="form-group">
-                        <label for="serverPortInput">Port</label>
-                        <input type="number" id="serverPortInput" class="form-control" value="8080">
-                    </div>
-                </div>
-                <div class="form-grid">
-                    <div class="form-group">
-                        <label for="serverUserInput">Username</label>
-                        <input type="text" id="serverUserInput" class="form-control" placeholder="e.g. gamer" autocomplete="username">
-                    </div>
-                    <div class="form-group">
-                        <label for="serverPassInput">Password</label>
-                        <div style="position: relative; display: flex; align-items: center; width: 100%;">
-                            <input type="password" id="serverPassInput" class="form-control" placeholder="Password" autocomplete="current-password" style="padding-right: 4.5rem; width: 100%;">
-                            <button type="button" id="btnToggleServerPass" class="btn-pass-toggle" style="position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: #1a202c; border: 1px solid var(--border-color); color: var(--text-secondary); padding: 4px 8px; font-size: 0.72rem; border-radius: 3px; cursor: pointer;">Show</button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button class="btn btn-secondary" id="btnModalCancel">Cancel</button>
-                <button class="btn btn-primary" id="btnModalSave">Save</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Generic Confirmation Modal -->
-    <div class="modal-overlay" id="confirmModal">
-        <div class="modal-box">
-            <div class="modal-header">
-                <h3 class="modal-title" id="confirmModalTitle">Confirm Action</h3>
-                <button class="modal-close" id="btnConfirmClose">&times;</button>
-            </div>
-            <div class="modal-body">
-                <p id="confirmModalMessage" style="color: var(--text-color); font-size: 0.9rem; line-height: 1.5; margin: 0;"></p>
-            </div>
-            <div class="modal-footer">
-                <button class="btn btn-secondary" id="btnConfirmCancel">Cancel</button>
-                <button class="btn btn-danger" id="btnConfirmOk" style="background:#ef4444; color:#fff; border:none; padding:8px 16px; border-radius:4px; font-weight:600; cursor:pointer;">Confirm</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Generic Prompt Modal -->
-    <div class="modal-overlay" id="promptModal">
-        <div class="modal-box">
-            <div class="modal-header">
-                <h3 class="modal-title" id="promptModalTitle">Input</h3>
-                <button class="modal-close" id="btnPromptClose">&times;</button>
-            </div>
-            <div class="modal-body">
-                <p id="promptModalMessage" style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 12px;"></p>
-                <div class="form-group" style="margin: 0;">
-                    <input type="text" id="promptModalInput" class="form-control" placeholder="" autocomplete="off">
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button class="btn btn-secondary" id="btnPromptCancel">Cancel</button>
-                <button class="btn btn-primary" id="btnPromptOk">Create</button>
-            </div>
-        </div>
-    </div>
-
-    <div class="toast" id="toast">Notification</div>
-
+    <script src="shared/dialog.js"></script>
+    <script src="shared/rom-manager.js"></script>
     <script src="app.js"></script>
 </body>
 </html>

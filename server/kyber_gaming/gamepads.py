@@ -1,0 +1,90 @@
+"""Leave an application with a controller: hold Select and Start.
+
+The native client has no menu of its own, so without this a player who only has a
+controller could not go back to the hub."""
+
+import os
+import re
+import time
+
+try:
+    import fcntl
+except ImportError:  # Not on Linux.
+    fcntl = None
+
+HOLD_SECONDS = 1.5
+RESCAN_SECONDS = 3
+BTN_SELECT, BTN_START = 0x13A, 0x13B
+KEY_BYTES = 96
+EVIOCGKEY = (2 << 30) | (KEY_BYTES << 16) | (ord("E") << 8) | 0x18
+
+
+def find(text):
+    """Event devices of the controllers listed in /proc/bus/input/devices."""
+    found = []
+    for block in text.split("\n\n"):
+        handlers = re.search(r"^H: Handlers=(.*)$", block, re.M)
+        keys = re.search(r"^B: KEY=([0-9a-f ]+)$", block, re.M)
+        if not handlers or not keys:
+            continue
+        # 64-bit words in hexadecimal, the highest first.
+        bits = 0
+        for word in keys[1].split():
+            bits = bits << 64 | int(word, 16)
+        if bits >> BTN_SELECT & 1 and bits >> BTN_START & 1:
+            found += re.findall(r"\bevent\d+", handlers[1])
+    return found
+
+
+def is_down(keys, code):
+    return bool(keys[code // 8] >> (code % 8) & 1)
+
+
+class HomeCombo:
+    def __init__(self):
+        self.devices = {}
+        self.scanned = None
+        self.since = None
+
+    def scan(self, now):
+        if self.scanned is not None and now - self.scanned < RESCAN_SECONDS:
+            return
+        self.scanned = now
+        try:
+            with open("/proc/bus/input/devices", encoding="utf-8", errors="replace") as f:
+                names = set(find(f.read()))
+        except OSError:
+            names = set()
+        for name in set(self.devices) - names:
+            os.close(self.devices.pop(name))
+        for name in names - set(self.devices):
+            try:
+                self.devices[name] = os.open(f"/dev/input/{name}", os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+            except OSError:
+                pass
+
+    def pressed(self):
+        for name, fd in list(self.devices.items()):
+            keys = bytearray(KEY_BYTES)
+            try:
+                fcntl.ioctl(fd, EVIOCGKEY, keys)
+            except OSError:
+                # Unplugged. The number can belong to another device later.
+                os.close(self.devices.pop(name))
+                continue
+            if is_down(keys, BTN_SELECT) and is_down(keys, BTN_START):
+                return True
+        return False
+
+    def triggered(self, now=None):
+        """True once, when both buttons have been held long enough."""
+        now = time.monotonic() if now is None else now
+        self.scan(now)
+        if not self.pressed():
+            self.since = None
+        elif self.since is None:
+            self.since = now
+        elif self.since >= 0 and now - self.since >= HOLD_SECONDS:
+            self.since = -1
+            return True
+        return False

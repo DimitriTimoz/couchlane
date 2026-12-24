@@ -1,0 +1,256 @@
+// Browser tests of the hub and the web client. Needs Node 22 and a Chromium browser:
+//   CHROME=/path/to/chrome node tests/ui.mjs [folder for screenshots]
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import assert from 'node:assert/strict';
+
+const chrome = process.env.CHROME || ['/usr/bin/google-chrome', '/usr/bin/chromium',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser'].find((path) => existsSync(path));
+if (!chrome || !existsSync(chrome)) throw new Error('No Chromium browser found. Set CHROME to the path of one.');
+const shots = process.argv[2];
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const server = spawn('python3', [join(import.meta.dirname, 'dev_server.py')], { stdio: ['ignore', 'pipe', 'inherit'] });
+process.once('exit', () => server.kill());
+const info = await new Promise((resolve, reject) => {
+    server.stdout.once('data', (data) => resolve(JSON.parse(String(data).split('\n')[0])));
+    server.once('exit', () => reject(new Error('The dev server stopped')));
+});
+const profile = mkdtempSync(join(tmpdir(), 'kyber-ui-'));
+const browser = spawn(chrome, ['--headless=new', '--no-sandbox', '--no-first-run', '--window-size=1920,1080',
+    '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+
+async function connect() {
+    const file = join(profile, 'DevToolsActivePort');
+    for (let i = 0; i < 100 && !existsSync(file); i += 1) await sleep(100);
+    const port = readFileSync(file, 'utf8').split('\n')[0];
+    return `http://127.0.0.1:${port}`;
+}
+const devtools = await connect();
+
+async function open(url, setup = '') {
+    const target = await (await fetch(`${devtools}/json/new?about:blank`, { method: 'PUT' })).json();
+    const socket = new WebSocket(target.webSocketDebuggerUrl);
+    await new Promise((resolve) => { socket.onopen = resolve; });
+    let id = 0;
+    const waiting = new Map();
+    const errors = [];
+    socket.onmessage = ({ data }) => {
+        const message = JSON.parse(data);
+        if (message.id) waiting.get(message.id)(message.result || message.error);
+        else if (message.method === 'Runtime.exceptionThrown') errors.push(JSON.stringify(message.params.exceptionDetails).slice(0, 400));
+        else if (message.method === 'Log.entryAdded' && message.params.entry.level === 'error') errors.push(`${message.params.entry.text} ${message.params.entry.url || ''}`);
+    };
+    const send = (method, params = {}) => new Promise((resolve) => {
+        id += 1;
+        waiting.set(id, resolve);
+        socket.send(JSON.stringify({ id, method, params }));
+    });
+    const page = {
+        errors, send,
+        async eval(expression) {
+            const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true });
+            if (exceptionDetails) throw new Error(exceptionDetails.exception?.description || exceptionDetails.text);
+            return result.value;
+        },
+        async until(expression, text = expression) {
+            for (let i = 0; i < 60; i += 1) {
+                // The page may still be loading.
+                if (await page.eval(expression).catch(() => false)) return;
+                await sleep(100);
+            }
+            throw new Error(`Timed out: ${text}`);
+        },
+        async key(key, code = key) {
+            const keyCode = { Enter: 13, Escape: 27, ArrowLeft: 37, ArrowRight: 39, Tab: 9, Delete: 46, F10: 121 }[key] || 0;
+            const event = { key, code, windowsVirtualKeyCode: keyCode, ...(key === 'Enter' ? { text: '\r' } : {}) };
+            await send('Input.dispatchKeyEvent', { type: 'keyDown', ...event });
+            await send('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
+            await sleep(60);
+        },
+        async shot(name) {
+            if (!shots) return;
+            await sleep(700);
+            writeFileSync(join(shots, `${name}.png`), Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
+        },
+    };
+    for (const domain of ['Runtime', 'Page', 'Log']) await send(`${domain}.enable`);
+    if (setup) await send('Page.addScriptToEvaluateOnNewDocument', { source: setup });
+    await send('Page.navigate', { url });
+    return page;
+}
+
+const PAD = `(() => {
+    const pad = { index: 0, id: 'Test pad (Vendor: 045e)', connected: true, mapping: 'standard', axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0, touched: false })), timestamp: 0 };
+    navigator.getGamepads = () => [pad, null, null, null];
+    window.press = async (i, ms = 60) => { pad.buttons[i].pressed = true; await new Promise((r) => setTimeout(r, ms)); pad.buttons[i].pressed = false; await new Promise((r) => setTimeout(r, 60)); };
+})()`;
+
+const tests = {
+    async 'hub: choose, launch, resume and close'() {
+        const page = await open(info.hub, PAD);
+        await page.until('document.querySelector("h1").textContent === "Steam"');
+        assert.equal(await page.eval('location.hash'), '', 'the token must leave the address');
+        assert.ok(await page.eval('document.fonts.ready.then(() => document.fonts.check("16px Geist"))'));
+        await page.shot('hub');
+        await page.key('ArrowRight');
+        assert.equal(await page.eval('document.querySelector("h1").textContent'), 'Big Picture');
+        await page.key('ArrowLeft');
+        await page.key('Enter');
+        await page.until('!document.querySelector("#launch").hidden');
+        await page.shot('hub-launch');
+        await page.until('document.querySelector("#launch").hidden', 'the launch screen closes');
+        assert.equal(await page.eval('document.querySelector("#play").textContent'), 'Resume');
+        await page.shot('hub-running');
+        await page.key('ArrowRight');
+        await page.key('Enter');
+        await page.until('document.querySelector("dialog[open]")', 'asks before closing the running game');
+        await page.shot('hub-confirm');
+        await page.key('Escape');
+        await page.until('!document.querySelector("dialog")');
+        await page.key('Delete');
+        await page.until('document.querySelector("dialog[open]")');
+        await page.eval('document.querySelector("dialog .danger").click()');
+        await page.until('document.querySelector("#closeApp").hidden', 'the application closes');
+        assert.deepEqual(page.errors, []);
+    },
+    async 'hub: controller, errors and missing applications'() {
+        const page = await open(info.hub, PAD);
+        await page.until('document.querySelector("h1").textContent === "Steam"');
+        await sleep(100);
+        await page.eval('press(15)');
+        await page.eval('press(15)');
+        assert.equal(await page.eval('document.querySelector("h1").textContent'), 'Heroic');
+        await page.eval('press(0)');
+        await page.until('document.querySelector("#notice").textContent.includes("closed before")', 'a failed start is explained');
+        await page.eval('press(5)');
+        await page.eval('press(5)');
+        assert.equal(await page.eval('document.querySelector("h1").textContent'), 'Eglantine');
+        await page.eval('press(15)');
+        await page.eval('press(0)');
+        assert.match(await page.eval('document.querySelector("#notice").textContent'), /RetroArch is not installed/);
+        await page.eval('press(15)');
+        await page.eval('press(0)');
+        await page.until('document.querySelectorAll(".roms-row").length === 3', 'the library opens');
+        assert.equal(await page.eval('[...document.querySelectorAll("#roms button")].some((b) => b.textContent === "Upload")'), false);
+        await page.shot('hub-library');
+        await page.eval('press(1)');
+        assert.equal(await page.eval('document.querySelector("#library").hidden'), true);
+        assert.deepEqual(page.errors, []);
+    },
+    async 'hub: refuses a visitor without the token'() {
+        const page = await open(info.hub.split('#')[0]);
+        await page.until('!document.querySelector("#blocked").hidden');
+        assert.match(await page.eval('document.querySelector("#blockedText").textContent'), /web client/);
+    },
+    async 'web: login, settings and library'() {
+        const page = await open(info.web);
+        await page.until('!document.querySelector("#login").hidden');
+        await page.shot('web-login');
+        const login = (password) => page.eval(`document.querySelector('#user').value='${info.user}';document.querySelector('#password').value='${password}';document.querySelector('#loginForm').requestSubmit()`);
+        await login('wrong');
+        await page.until('document.querySelector("#loginError").textContent.includes("Wrong")');
+        await login(info.password);
+        await page.until('document.querySelector("#serverName").textContent === "Living room"');
+        assert.equal(await page.eval('JSON.stringify({...localStorage}).includes("test-password")'), false, 'the password is never stored');
+        await page.shot('web-lobby');
+        await page.eval('document.querySelector("#openLibrary").click()');
+        await page.until('document.querySelectorAll(".roms-row").length === 3');
+        assert.equal(await page.eval('document.querySelectorAll(".roms-row b").length'), 0, 'file names are not HTML');
+        await page.eval(`(() => {
+            const data = new DataTransfer();
+            data.items.add(new File([new Uint8Array(40 * 1024 * 1024).fill(7)], 'big.nsp'));
+            const input = document.querySelector('#roms input[type=file]');
+            input.files = data.files;
+            input.dispatchEvent(new Event('change'));
+        })()`);
+        await page.until('document.querySelector(".roms-status").textContent.includes("Uploaded big.nsp")');
+        const stored = readFileSync(join(info.roms, 'eglantine/games/big.nsp'));
+        assert.ok(stored.length === 40 * 1024 * 1024 && stored.every((byte) => byte === 7));
+        await page.shot('web-library');
+        assert.deepEqual(page.errors.filter((text) => !text.includes('401')), []);
+    },
+    async 'web: a failed stream returns to the settings'() {
+        const page = await open(info.web);
+        await page.until('!document.querySelector("#lobby").hidden');
+        await page.eval('document.querySelector("#connect").click()');
+        await page.until('!document.querySelector("#stage").hidden');
+        await page.shot('web-connecting');
+        await page.eval('document.querySelector("#coverCancel").click()');
+        await page.until('!document.querySelector("#lobby").hidden && document.querySelector("#stage").hidden');
+        assert.deepEqual(page.errors.filter((text) => text.includes('exceptionId')), []);
+    },
+    async 'web: opened by the desktop client, only the player is shown'() {
+        const page = await open(`${info.web}&player=1&token=invalid`);
+        await page.until('!document.querySelector("#stage").hidden || !document.querySelector("#over").hidden');
+        assert.equal(await page.eval('document.querySelector("#login").hidden && document.querySelector("#lobby").hidden'), true);
+        assert.equal(await page.eval('location.hash'), '');
+        assert.equal(await page.eval('JSON.stringify({...localStorage, ...sessionStorage}).includes("invalid")'), false);
+        await page.until('!document.querySelector("#over").hidden');
+        await page.shot('web-player-ended');
+    },
+};
+
+const TAURI = `(() => {
+    const servers = [{ id: 'a', name: 'Living room', address: '192.0.2.5:8080', user: 'gamer', has_password: true },
+        { id: 'b', name: 'New rig', address: 'rig.lan:8080', user: 'gamer', has_password: false }];
+    let trusted = false;
+    window.calls = [];
+    window.__TAURI__ = { core: { async invoke(command, args = {}) {
+        window.calls.push([command, args]);
+        const untrusted = { kind: 'untrusted', changed: false, certificate: { fingerprint: 'AA:BB', public_key: 'key' } };
+        if (command === 'overview') return { servers, native: true, version: '9.9.9', settings: { resolution: 'screen', rate: 60, bitrate: 40000000, codec: 'h264', transport: 'quic', player: 'native', stats: false } };
+        if (command === 'scan') return [{ name: 'Office', address: '192.0.2.9:8080' }];
+        if (command === 'trust_certificate') { trusted = true; return null; }
+        if (command === 'ping') { if (!trusted) throw untrusted; return 3.2; }
+        if (command === 'play') { if (!trusted) throw untrusted; await new Promise((r) => setTimeout(r, 400)); return null; }
+        if (command === 'api') return { breadcrumbs: [{ name: 'ROMs', path: '' }], folders: [], files: [], free_formatted: '1 GB' };
+        return null;
+    } } };
+})()`;
+
+tests['desktop: trust, play, settings and library'] = async () => {
+    const page = await open(info.desktop, TAURI);
+    await page.until('document.querySelectorAll("#servers .server").length === 2');
+    await page.until('!document.querySelector("#nearby").hidden');
+    await page.shot('desktop');
+    const click = (server, label) => page.eval(`[...document.querySelectorAll('#servers .server')][${server}].querySelectorAll('button').forEach((b) => { if (b.textContent === '${label}') b.click(); })`);
+    await click(1, 'Play');
+    await page.until('document.querySelector("#serverDialog").open', 'a missing password is asked');
+    await page.shot('desktop-server');
+    await page.eval('document.querySelector("#serverCancel").click()');
+    await click(0, 'Play');
+    await page.until('document.querySelector("dialog[open] p")?.textContent.includes("AA:BB")', 'the certificate is shown');
+    await page.shot('desktop-trust');
+    await page.eval('document.querySelector("dialog[open] .primary").click()');
+    await page.until('calls.filter(([c]) => c === "play").length === 2', 'plays after the certificate was accepted');
+    assert.equal(await page.eval('[...document.querySelectorAll("#servers .primary")].every((b) => b.disabled)'), true, 'one stream at a time');
+    await page.until('[...document.querySelectorAll("#servers .primary")].every((b) => !b.disabled)');
+    await page.eval('document.querySelector("#openSettings").click()');
+    await page.shot('desktop-settings');
+    await page.eval('document.querySelector("#settingsForm").elements.rate.value = "120"; document.querySelector("#settingsForm").requestSubmit()');
+    await page.until('calls.some(([c, a]) => c === "save_settings" && a.settings.rate === "120" && a.settings.bitrate === "40000000")');
+    await click(0, 'ROMs');
+    await page.until('document.querySelector("#roms .roms-message")');
+    assert.deepEqual(page.errors, []);
+};
+
+let failed = 0;
+for (const [name, test] of Object.entries(tests)) {
+    try {
+        await test();
+        console.log(`ok    ${name}`);
+    } catch (error) {
+        failed += 1;
+        console.log(`FAIL  ${name}\n      ${error.stack}`);
+    }
+}
+browser.kill();
+server.kill();
+await sleep(500);
+rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+process.exit(failed ? 1 : 0);

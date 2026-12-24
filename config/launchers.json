@@ -2,19 +2,19 @@
   "categories": [
     {
       "id": "all",
-      "name": "All Experiences"
+      "name": "All"
     },
     {
       "id": "launchers",
-      "name": "PC Platforms"
+      "name": "PC games"
     },
     {
       "id": "emulators",
-      "name": "Emulators & ROMs"
+      "name": "Emulators"
     },
     {
       "id": "system",
-      "name": "System & Desktop"
+      "name": "System"
     }
   ],
   "items": [
@@ -22,129 +22,81 @@
       "id": "steam",
       "category": "launchers",
       "name": "Steam",
-      "watermark": "VALVE STEAM",
-      "tag": "PC PLATFORM & STORE",
-      "specs": ["VULKAN", "PROTON GE", "CLOUD SAVES"],
-      "desc": "Full PC gaming catalog, official store, friends list, voice chat, and high-performance Proton compatibility.",
-      "command": "steam -no-cef-sandbox",
+      "tag": "PC games",
+      "desc": "Your Steam library, the store and your friends. Windows games run through Proton.",
+      "command": "steam",
       "icon": "steam",
-      "color": "#38bdf8",
-      "color_secondary": "#1d4ed8",
-      "color_glow": "rgba(56, 189, 248, 0.48)",
-      "badge_key": "1",
-      "badge_pad": "A"
+      "color": "#38bdf8"
     },
     {
       "id": "steam-bigpicture",
       "category": "launchers",
       "name": "Big Picture",
-      "watermark": "STEAM DECK OS",
-      "tag": "LIVING ROOM CONSOLE UI",
-      "specs": ["100% CONTROLLER", "STEAM DECK UI", "60 FPS"],
-      "desc": "Official SteamOS console interface built for large displays and complete gamepad navigation.",
-      "command": "steam -bigpicture -no-cef-sandbox",
+      "tag": "Steam for the couch",
+      "desc": "The same Steam library in full screen, made for a controller.",
+      "command": "steam -bigpicture",
       "icon": "bigpicture",
-      "color": "#a855f7",
-      "color_secondary": "#4338ca",
-      "color_glow": "rgba(168, 85, 247, 0.48)",
-      "badge_key": "2",
-      "badge_pad": "Y"
+      "color": "#a855f7"
     },
     {
       "id": "heroic",
       "category": "launchers",
-      "name": "Heroic Games",
-      "watermark": "EPIC & GOG",
-      "tag": "EPIC GAMES, GOG & AMAZON",
-      "specs": ["LEGENDARY", "WINE-GE", "ANTI-CHEAT"],
-      "desc": "Access your Epic Games Store, GOG, and Amazon Prime Gaming libraries with cloud save synchronization.",
-      "command": "heroic --no-sandbox",
+      "name": "Heroic",
+      "tag": "Epic, GOG and Amazon",
+      "desc": "Install and play your Epic Games, GOG and Amazon Prime libraries.",
+      "command": "heroic",
       "icon": "heroic",
-      "color": "#10b981",
-      "color_secondary": "#047857",
-      "color_glow": "rgba(16, 185, 129, 0.48)",
-      "badge_key": "3",
-      "badge_pad": "X"
+      "color": "#10b981"
     },
     {
       "id": "eglantine",
       "category": "emulators",
-      "name": "Eglantine NX2",
-      "watermark": "NINTENDO NX2",
-      "tag": "SWITCH & SWITCH 2 EMULATOR",
-      "specs": ["VULKAN 1.3", "NVDEC GPU", "4K SCALING"],
-      "desc": "High-fidelity Nintendo Switch and Switch 2 (NX2) emulator with hardware Vulkan acceleration and multi-controller support.",
+      "name": "Eglantine",
+      "tag": "Nintendo Switch",
+      "desc": "Plays the Switch games of your ROM library. Needs your own keys and firmware.",
       "command": "eglantine",
       "icon": "switch",
-      "color": "#f43f5e",
-      "color_secondary": "#9f1239",
-      "color_glow": "rgba(244, 63, 94, 0.52)",
-      "badge_key": "5",
-      "badge_pad": "RT"
+      "color": "#f43f5e"
     },
     {
       "id": "retroarch",
       "category": "emulators",
       "name": "RetroArch",
-      "watermark": "RETROARCH",
-      "tag": "MULTI-SYSTEM RETRO CONSOLE",
-      "specs": ["PS1/PS2", "N64/GC", "SHADERS"],
-      "desc": "Universal emulation frontend supporting PlayStation 1 & 2, Nintendo 64, GameCube, SNES, GBA, and Arcade with Vulkan shaders and netplay.",
+      "tag": "Retro consoles",
+      "desc": "One interface for many older consoles. Download the core of each system from its Online Updater menu.",
       "command": "retroarch",
       "icon": "retroarch",
-      "color": "#6366f1",
-      "color_secondary": "#4338ca",
-      "color_glow": "rgba(99, 102, 241, 0.52)",
-      "badge_key": "6",
-      "badge_pad": "LT"
+      "color": "#818cf8"
     },
     {
       "id": "rom-manager",
       "category": "emulators",
-      "name": "ROM Library",
-      "watermark": "ROM STORAGE",
-      "tag": "GAME & KEY MANAGER",
-      "specs": ["NSP / XCI / ISO", "7Z EXTRACT", "FIRMWARE"],
-      "desc": "Upload, organize, and extract your game images (.nsp, .xci, .iso), title updates, DLC packs, and prod.keys.",
-      "command": "rom-manager",
+      "name": "ROM library",
+      "tag": "Games, keys and firmware",
+      "desc": "Browse, extract and delete game files. Uploads are done from the web client or the desktop client.",
+      "command": "",
       "icon": "rom",
-      "color": "#c084fc",
-      "color_secondary": "#6d28d9",
-      "color_glow": "rgba(192, 132, 252, 0.48)",
-      "badge_key": "M",
-      "badge_pad": "SEL"
+      "color": "#c084fc"
     },
     {
       "id": "browser",
       "category": "system",
-      "name": "Google Chrome",
-      "watermark": "WEB STREAM",
-      "tag": "MULTIMEDIA BROWSER",
-      "specs": ["GPU ACCELERATED", "4K STREAMING", "WEBGL 2"],
-      "desc": "High-speed web browsing, game wikis, mod downloads, YouTube, Twitch, and cloud gaming services.",
-      "command": "google-chrome",
+      "name": "Browser",
+      "tag": "Google Chrome",
+      "desc": "Browse the web on the server.",
+      "command": "google-chrome-stable",
       "icon": "browser",
-      "color": "#3b82f6",
-      "color_secondary": "#1d4ed8",
-      "color_glow": "rgba(59, 130, 246, 0.48)",
-      "badge_key": "4",
-      "badge_pad": "LB"
+      "color": "#60a5fa"
     },
     {
       "id": "desktop",
       "category": "system",
-      "name": "Desktop Mode",
-      "watermark": "LINUX DESKTOP",
-      "tag": "FULL DESKTOP ENVIRONMENT",
-      "specs": ["OPENBOX WM", "FILE MANAGER", "TERMINAL"],
-      "desc": "Switch to the full Linux desktop environment with taskbar, multi-window management, and file explorer.",
-      "command": "desktop",
+      "name": "Desktop",
+      "tag": "Files and settings",
+      "desc": "A plain desktop with a file manager and a terminal.",
+      "command": "",
       "icon": "desktop",
-      "color": "#94a3b8",
-      "color_secondary": "#334155",
-      "color_glow": "rgba(148, 163, 184, 0.4)",
-      "badge_key": "0",
-      "badge_pad": "START"
+      "color": "#94a3b8"
     }
   ]
 }

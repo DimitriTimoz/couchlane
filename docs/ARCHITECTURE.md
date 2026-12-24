@@ -1,0 +1,73 @@
+# Architecture
+
+One container runs the display, the applications and the stream. Two clients talk to it.
+
+```text
+ Browser: webclient/          Desktop client: desktop-client/
+          |                             |
+          |  8080 TCP and UDP: video, sound, inputs (Kyber)
+          |  8081 TCP: control API (sessions, resolution, ROM library)
+          |  8082 UDP: discovery on the local network
+          v                             v
+ +---------------- container ------------------------------------+
+ |  kycontroller (stream)          control (server/kyber_gaming) |
+ |     captures the X display         |                          |
+ |     creates virtual inputs         | unix socket              |
+ |                                    v                          |
+ |  X server  <---  openbox  <---  session manager               |
+ |                                    |-- hub (Chrome kiosk)     |
+ |                                    `-- one application        |
+ +---------------------------------------------------------------+
+   /games: games, ROMs, saves     /home/gamer: logins, settings
+```
+
+## Startup
+
+1. `scripts/entrypoint.sh` sets the user, then runs `kyber-gaming setup` as root.
+2. `setup` repairs the volumes, detects the GPU, installs matching NVIDIA libraries when they are
+   missing, creates the certificate and the login, and writes `/run/kyber`.
+3. Supervisor starts the services as the `gamer` user. Only the display server runs as root.
+
+Setup runs at every start and never overwrites user data. Files that cannot be moved stay where
+they are, and conflicts are kept in a separate folder.
+
+## Server modules (`server/kyber_gaming`)
+
+| Module | Role |
+| :--- | :--- |
+| `gpu` | Finds GPUs, chooses the encoder, the display and the Chrome flags |
+| `xserver`, `display` | Starts the X server with fallbacks, changes the resolution |
+| `inputs` | Passes the keyboard and mouse of the client to the X server |
+| `session`, `windows`, `processes`, `gamepads` | Hub and applications, one at a time |
+| `http_api`, `auth`, `ipc` | Control API, logins, link to the session manager |
+| `storage`, `uploads`, `archives` | ROM library |
+| `setup`, `migrate`, `credentials`, `streamconf`, `tls`, `launchers_setup` | Startup |
+| `doctor`, `telemetry`, `discovery` | Diagnostics, statistics, local network |
+
+It uses the Python standard library and `python3-xlib`, nothing else.
+
+## Hardware
+
+| GPU | Encoder | Display, in order |
+| :--- | :--- | :--- |
+| NVIDIA | NVENC | nvidia, nvidia-headless (when the host itself uses the GPU for a desktop), dummy |
+| AMD, Intel | VA-API | xvnc (modesetting first when a monitor is connected), dummy |
+| none | x264 | dummy |
+
+The encoder is tested before it is used. `kyber-gaming doctor` shows what was chosen and why.
+
+## Security
+
+- The login is `AUTH_USER` and `AUTH_PASSWORD`, or a generated password. It gives a token signed with
+  a secret of this server, which both the control API and Kyber accept.
+- Kyber accepts tokens signed with a public development key unless another key is configured. The
+  generated configuration always sets one, and a test checks it.
+- Failed logins are limited per address. File paths are resolved and must stay in the library.
+- The hub gets its own token, valid until the container restarts, through the address fragment.
+- The desktop client pins the certificate that the user accepted.
+
+## Clients
+
+Only one client shows the stream at a time. The desktop client starts the native Kyber player, or, when
+there is none or when the user prefers it, a browser window that contains only the stream: no login, no
+second lobby and no second settings page. `shared/` holds what the hub and both clients have in common.

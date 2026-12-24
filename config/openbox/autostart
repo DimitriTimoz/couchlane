@@ -1,28 +1,16 @@
 #!/usr/bin/env bash
+# Runs once when the window manager starts.
 
-# Disable screen blanking and power saving
-xset s off
-xset s noblank
-xset -dpms
+# The display must never turn off while streaming.
+xset s off -dpms 2>/dev/null
 
-# Consistent cursor size for every application (prevents oversized cursors on 4K)
+# One cursor size everywhere, otherwise some applications draw a huge one in 4K.
 export XCURSOR_SIZE=24
-echo "Xcursor.size: 24" | xrdb -merge 2>/dev/null || true
-xsetroot -cursor_name left_ptr 2>/dev/null || true
-mkdir -p "$HOME/.config/gtk-3.0"
-printf '[Settings]\ngtk-cursor-theme-size=24\ngtk-application-prefer-dark-theme=1\n' > "$HOME/.config/gtk-3.0/settings.ini"
+echo "Xcursor.size: 24" | xrdb -merge 2>/dev/null
+xsetroot -cursor_name left_ptr -solid "#101216" 2>/dev/null
 
-# Dark background
-xsetroot -solid "#101216"
-
-# Apply initial resolution and refresh rate on the active output
-RES="${RESOLUTION:-1920x1080}"
-RATE="${REFRESH_RATE:-60}"
-ACTIVE_OUT=$(xrandr --current 2>/dev/null | awk '/ connected primary/{p=$1} / connected/{if(!f) f=$1} END{print (p ? p : f)}')
-if [ -n "$ACTIVE_OUT" ]; then
-    xrandr --output "$ACTIVE_OUT" --mode "$RES" -r "$RATE" 2>/dev/null || xrandr --output "$ACTIVE_OUT" --auto 2>/dev/null || xrandr -s "$RES" 2>/dev/null || true
-else
-    xrandr --output DFP-0 --mode "$RES" -r "$RATE" 2>/dev/null || xrandr --output HDMI-0 --mode "$RES" -r "$RATE" 2>/dev/null || xrandr --output default --mode "$RES" -r "$RATE" 2>/dev/null || xrandr -s "$RES" 2>/dev/null || true
+if [ ! -e "$HOME/.config/gtk-3.0/settings.ini" ]; then
+    mkdir -p "$HOME/.config/gtk-3.0"
+    printf '[Settings]\ngtk-cursor-theme-size=24\ngtk-application-prefer-dark-theme=1\n' \
+        > "$HOME/.config/gtk-3.0/settings.ini"
 fi
-
-echo "[openbox] Graphical environment initialized."

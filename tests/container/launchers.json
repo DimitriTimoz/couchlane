@@ -1,0 +1,13 @@
+{
+  "categories": [{"id": "all", "name": "All"}],
+  "items": [
+    {"id": "one", "name": "One", "command": "/opt/kyber-tests/window.py one"},
+    {"id": "two", "name": "Two", "command": "/opt/kyber-tests/window.py two"},
+    {"id": "stubborn", "name": "Stubborn", "command": "/opt/kyber-tests/window.py stubborn --ignore-term"},
+    {"id": "broken", "name": "Broken", "command": "/bin/false"},
+    {"id": "absent", "name": "Absent", "command": "no-such-program"},
+    {"id": "browser", "name": "Web", "command": "google-chrome-stable about:blank"},
+    {"id": "retroarch", "name": "RetroArch", "command": "retroarch"},
+    {"id": "desktop", "name": "Desktop", "command": "desktop"}
+  ]
+}

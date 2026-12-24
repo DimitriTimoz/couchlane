@@ -86,20 +86,20 @@
       </action>
     </keybind>
 
-    <!-- Quick Return to Console Hub -->
-    <keybind key="F1">
+    <!-- Back to the hub. F1 and other single keys are left to the games. -->
+    <keybind key="C-A-Home">
       <action name="Execute">
-        <command>/usr/local/bin/switch_launcher.sh menu</command>
+        <command>kyber-gaming hub</command>
       </action>
     </keybind>
     <keybind key="W-space">
       <action name="Execute">
-        <command>/usr/local/bin/switch_launcher.sh menu</command>
+        <command>kyber-gaming hub</command>
       </action>
     </keybind>
     <keybind key="W-Home">
       <action name="Execute">
-        <command>/usr/local/bin/switch_launcher.sh menu</command>
+        <command>kyber-gaming hub</command>
       </action>
     </keybind>
 
@@ -107,7 +107,7 @@
     <keybind key="A-F11">
       <action name="ToggleDecorations"/>
     </keybind>
-    <keybind key="F11">
+    <keybind key="W-F11">
       <action name="ToggleFullscreen"/>
     </keybind>
 
@@ -125,17 +125,6 @@
       <action name="ToggleShowDesktop"/>
     </keybind>
 
-    <!-- Kyber Launchers & Console OS Navigation -->
-    <keybind key="W-space">
-      <action name="Execute">
-        <command>/usr/local/bin/switch_launcher.sh menu</command>
-      </action>
-    </keybind>
-    <keybind key="W-Home">
-      <action name="Execute">
-        <command>/usr/local/bin/switch_launcher.sh menu</command>
-      </action>
-    </keybind>
     <keybind key="W-t">
       <action name="Execute">
         <command>xfce4-terminal</command>
