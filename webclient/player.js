@@ -5,6 +5,11 @@ import init, { AudioResumeState, AuthCredentials, Client, StreamingConfigBuilder
 const ready = init();
 const CANVAS = 'stream';
 
+// An automatic bitrate starts here and follows the delay of the network.
+const START = 25_000_000;
+const LOWEST = 4_000_000;
+const HIGHEST = 80_000_000;
+
 const FAILURES = {
     network_error: 'The stream server cannot be reached. Check that port 8080 is open for TCP and UDP.',
     timeout: 'The stream server did not answer in time.',
@@ -52,11 +57,14 @@ export class Player {
         Object.assign(builder, {
             protocol: settings.transport === 'websocket' ? 'websocket' : 'kymux',
             kymux_video: 'gopstream', kymux_audio: 'unreliable_fec',
-            bitrate: settings.bitrate, codec: settings.codec, audio_buffer: 80,
+            bitrate: settings.bitrate || START, codec: settings.codec, audio_buffer: 80,
             gamepad_force_xbox360: true, clipboard: true, inputs: true, audio: true,
         });
         this.config = builder.build();
+        this.bitrate = settings.bitrate || START;
+        this.automatic = !settings.bitrate;
         this.volume = volume;
+        this.adapter = setInterval(() => this.adapt(), 1000);
         this.resizer.observe(this.container);
         const client = await Client.new(
             host, port, AuthCredentials.jwt(token), (name, event) => this.handle(name, event),
@@ -162,6 +170,39 @@ export class Player {
         this.client?.audio_set_volume(volume).catch(() => {});
     }
 
+    /** Change the bitrate of the running stream. 0 follows the connection. */
+    setBitrate(bitrate) {
+        this.automatic = !bitrate;
+        this.calm = 0;
+        if (bitrate) this.apply(bitrate);
+    }
+
+    apply(bitrate) {
+        this.bitrate = Math.round(Math.min(HIGHEST, Math.max(LOWEST, bitrate)));
+        this.client?.set_bitrate(this.bitrate).catch(() => {});
+    }
+
+    /*
+     * A connection that is too slow fills the buffers on the way, so frames travel longer
+     * before any is lost. Going down is quick, going up again is slow.
+     */
+    adapt() {
+        if (!this.automatic || !this.client) return;
+        const { network, fps } = this.stats();
+        if (network === null || fps < 10) return;
+        this.delays = [...(this.delays || []).slice(-29), network];
+        const usual = Math.min(...this.delays);
+        this.calm = (this.calm || 0) + 1;
+        if (network > usual * 1.5 + 12) {
+            // A new bitrate needs a moment before its effect is visible.
+            if (this.calm > 2) this.apply(this.bitrate * 0.7);
+            this.calm = 0;
+        } else if (this.calm >= 8 && this.bitrate < HIGHEST) {
+            this.apply(this.bitrate * 1.15);
+            this.calm = 3;
+        }
+    }
+
     /** Release every key held on the server. Kyber does it when the window loses the focus. */
     releaseKeys() { window.dispatchEvent(new Event('blur')); }
 
@@ -184,7 +225,7 @@ export class Player {
         return {
             fps: Math.round(frames.length / 2), size: this.size,
             total: average('acquired', 'shown'), encode: average('acquired', 'sent'),
-            network: average('sent', 'received'), decode: average('received', 'shown'),
+            bitrate: this.bitrate, network: average('sent', 'received'), decode: average('received', 'shown'),
         };
     }
 
@@ -193,6 +234,7 @@ export class Player {
     finish(message, kind = 'error') {
         if (this.closed) return;
         this.closed = true;
+        clearInterval(this.adapter);
         this.resizer.disconnect();
         const client = this.client;
         this.client = null;
