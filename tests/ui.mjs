@@ -26,9 +26,15 @@ const browser = spawn(chrome, ['--headless=new', '--no-sandbox', '--no-first-run
 
 async function connect() {
     const file = join(profile, 'DevToolsActivePort');
-    for (let i = 0; i < 100 && !existsSync(file); i += 1) await sleep(100);
-    const port = readFileSync(file, 'utf8').split('\n')[0];
-    return `http://127.0.0.1:${port}`;
+    // The first start of Chrome can take long on a busy machine.
+    for (let i = 0; i < 600; i += 1) {
+        const port = existsSync(file) && readFileSync(file, 'utf8').split('\n')[0];
+        if (port) return `http://127.0.0.1:${port}`;
+        if (browser.exitCode !== null) throw new Error(`The browser stopped with code ${browser.exitCode}`);
+        await sleep(100);
+    }
+    browser.kill();
+    throw new Error('The browser did not start within 60 seconds');
 }
 const devtools = await connect();
 
