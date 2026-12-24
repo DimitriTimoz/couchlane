@@ -177,6 +177,105 @@ def test_keyboard_and_mouse():
     until(lambda: state() == "idle", "The application did not stop")
 
 
+def test_minimized_application():
+    session("launch", app="one")
+    until(lambda: in_front("one"), "The application is not in front")
+    desktop.minimize(windows("one")[0])
+    until(lambda: in_front(HUB_CLASS), "The screen stays empty after the last window is minimized", 10)
+    reply = api("/api/session")[1]
+    assert reply["state"] == "running" and reply["background"] and reply["windows"][0]["minimized"], reply
+    session("resume")
+    until(lambda: in_front("one") and hub_minimized(), "The minimized window did not come back", 10)
+    session("stop")
+    until(lambda: state() == "idle", "The application did not stop")
+
+
+def test_several_windows():
+    session("launch", app="panels")
+    until(lambda: windows("panel panel"), "The panel did not open")
+    time.sleep(2)
+    panel = windows("panel panel")[0]
+    assert (panel.x, panel.y, panel.width, panel.height) == (200, 150, 300, 200), \
+        (panel.x, panel.y, panel.width, panel.height)
+    assert desktop.list()[-1].id == panel.id, "The game in full screen hides its panel"
+    listed = api("/api/session")[1]["windows"]
+    assert len(listed) == 2, listed
+    session("resume", window=windows("panels")[0].id)
+    until(lambda: in_front("panels"), "The chosen window is not in front")
+    session("next-window")
+    until(lambda: in_front("panel panel"), "The next window is not in front")
+    session("hub")
+    until(lambda: in_front(HUB_CLASS), "The hub did not come back")
+    assert api("/api/session")[1]["preview"], "There is no preview"
+    session("stop")
+    until(lambda: state() == "idle", "The application did not stop")
+
+
+def test_menu_text_and_screenshot():
+    session("launch", app="one")
+    until(lambda: in_front("one"), "The application is not in front")
+    session("menu")
+    until(lambda: in_front(HUB_CLASS), "The quick menu is not shown")
+    assert api("/api/session")[1]["menu"]
+    # Asked from the menu, both act on the application behind it.
+    code, reply = api("/api/text", {"text": "aB\u00e9"})
+    assert code == 200, reply
+    until(lambda: in_front("one"), "Typing did not go back to the application")
+    time.sleep(0.5)
+    with open("/tmp/kyber-test-events", encoding="utf-8") as f:
+        pressed = [line for line in f if line.startswith("key+")]
+    assert len(pressed) >= 4, pressed
+    assert not any(desktop.display.query_keymap()), "A key stayed pressed"
+    session("menu")
+    until(lambda: in_front(HUB_CLASS), "The quick menu is not shown again")
+    code, reply = api("/api/captures", {})
+    assert code == 200 and reply["name"].startswith("one_"), reply
+    until(lambda: in_front(HUB_CLASS), "The quick menu did not come back after the screenshot")
+    assert api("/api/captures/delete", {"name": reply["name"]})[0] == 200
+    session("resume")
+    until(lambda: in_front("one"), "The application did not come back")
+    session("stop")
+    until(lambda: state() == "idle", "The application did not stop")
+
+
+def test_pause_without_a_client():
+    def frozen():
+        with open(f"/proc/{processes_of('one')[0]}/stat", encoding="ascii") as f:
+            return f.read().rpartition(")")[2].split()[0] == "T"
+
+    assert api("/api/settings", {"pause": True})[0] == 200
+    session("launch", app="one")
+    until(lambda: api("/api/session")[1]["paused"] and frozen(), "The application was not paused", 75)
+    assert api("/api/settings", {"pause": False})[0] == 200
+    until(lambda: not api("/api/session")[1]["paused"] and not frozen(), "The application stays paused", 10)
+    session("stop")
+    until(lambda: state() == "idle", "The application did not stop")
+
+
+def test_saves():
+    code, reply = api("/api/saves")
+    assert code == 200 and reply["available"], reply
+    # A backup starts by itself after each application. The list of games is downloaded once.
+    until(lambda: not api("/api/saves")[1]["running"], "The backup does not end", 180)
+    folder = os.path.join(config.GAMES_DIR, "retroarch/saves")
+    os.makedirs(folder, exist_ok=True)
+    save = os.path.join(folder, "kyber-test.srm")
+    with open(save, "w", encoding="ascii") as f:
+        f.write("first")
+    assert api("/api/saves/backup", {})[0] == 200
+    until(lambda: not api("/api/saves")[1]["running"], "The backup does not end", 180)
+    reply = api("/api/saves")[1]
+    entry = next((g for g in reply["saves"] if g["game"] == "RetroArch"), None)
+    assert entry, reply
+    with open(save, "w", encoding="ascii") as f:
+        f.write("lost")
+    code, reply = api("/api/saves/restore", {"game": "RetroArch", "id": entry["backups"][0]["id"]})
+    assert code == 200, reply
+    with open(save, encoding="ascii") as f:
+        assert f.read() == "first", "The save was not restored"
+    os.unlink(save)
+
+
 def test_switch():
     session("launch", app="one")
     until(lambda: in_front("one"), "The first application is not in front")

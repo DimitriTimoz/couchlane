@@ -16,7 +16,10 @@ def main():
     launch.add_argument("app", help="identifier from launchers.json, or 'desktop'")
     launch.add_argument("--restart", action="store_true", help="close it first when it is running")
     commands.add_parser("hub", help="show the hub and keep the application running")
+    commands.add_parser("menu", help="show the quick menu over the running application")
+    commands.add_parser("screenshot", help="save a picture of the screen")
     commands.add_parser("resume", help="go back to the running application")
+    commands.add_parser("next-window", help="show the next window of the running application")
     commands.add_parser("stop", help="close the running application")
     commands.add_parser("close-window", help="close the active window")
     commands.add_parser("setup", help="prepare the container (runs at start, as root)")
@@ -47,6 +50,10 @@ def main():
         return steam_bootstrap.run(args.argv)
 
     from . import ipc
+    if args.command == "screenshot":
+        from . import captures
+        print(captures.take(ipc.status().get("app"))["name"])
+        return 0
     try:
         if args.command == "launch":
             reply = ipc.request("launch", app=args.app, restart=args.restart)

@@ -9,14 +9,16 @@ import ssl
 import subprocess
 import sys
 import threading
+import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
-from . import (archives, auth, config, discovery, display, gpu, ipc, launchers, storage,
-               telemetry, tls, uploads)
+from . import (archives, auth, captures, config, discovery, display, gpu, ipc, keyboard, launchers,
+               library, records, saves, storage, telemetry, tls, uploads)
 
 MAX_BODY = 1024 * 1024
+MAX_PICTURE = 64 * 1024 * 1024
 DESKTOP_ORIGINS = {"tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"}
 MIME_TYPES = {
     ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
@@ -91,13 +93,15 @@ def session_action(h, body):
     action = body.get("action")
     if action == "launch":
         app = body.get("app")
-        known = {i["id"]: i for i in launchers.load()["items"]}
+        known = {i["id"]: i for i in (*launchers.load()["items"], *library.games())}
         if not isinstance(app, str) or app not in known:
             raise ApiError(404, "Unknown launcher")
         if not known[app]["installed"]:
             raise ApiError(409, f"{known[app]['name']} is not installed")
         result = ipc.request("launch", app=app, restart=_flag(body, "restart"))
-    elif action in ("hub", "resume", "stop", "close-window"):
+    elif action == "resume" and body.get("window") is not None:
+        result = ipc.request(action, window=_integer(body, "window"))
+    elif action in ("hub", "menu", "resume", "stop", "close-window", "next-window"):
         result = ipc.request(action)
     else:
         raise ApiError(400, "Unknown action")
@@ -110,6 +114,140 @@ def volume(h, body):
     if res.returncode != 0:
         raise ApiError(503, "The audio server is not available")
     h.send_json({"status": "ok", "volume": level})
+
+
+def read_volume():
+    try:
+        res = subprocess.run(["pactl", "get-sink-volume", "@DEFAULT_SINK@"], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    found = re.search(r"(\d+)%", res.stdout)
+    return int(found[1]) if found else None
+
+
+# --- Library ---------------------------------------------------------------
+
+def games(h, _):
+    """Installed games, with the time played through this server."""
+    played, favorites = records.activity(), records.favorites()
+    found = []
+    for game in library.games():
+        own = played.get(game["id"], {"last": 0, "seconds": 0})
+        found.append({**game, "last_played": max(game["last_played"], own["last"]),
+                      "seconds": max(game["seconds"], own["seconds"]), "favorite": game["id"] in favorites})
+    disk = shutil.disk_usage(config.GAMES_DIR)
+    h.send_json({"games": found, "activity": played, "favorites": favorites,
+                 "disk": {"free": disk.free, "total": disk.total}})
+
+
+def artwork(h, query):
+    path = library.artwork(query.get("id", ""), query.get("kind", "cover"))
+    if not path:
+        raise ApiError(404, "There is no picture")
+    h.send_picture(path)
+
+
+def favorite(h, body):
+    known = {i["id"] for i in (*launchers.load()["items"], *library.games())}
+    if body.get("id") not in known:
+        raise ApiError(404, "Unknown application")
+    h.send_json({"status": "ok", "favorites": records.set_favorite(body["id"], _flag(body, "favorite"))})
+
+
+def settings(h, _):
+    h.send_json({**records.settings(), "volume": read_volume()})
+
+
+def change_settings(h, body):
+    try:
+        h.send_json(records.change_settings(body))
+    except ValueError as e:
+        raise ApiError(400, str(e)) from None
+
+
+# --- Saves -----------------------------------------------------------------
+
+def list_saves(h, _):
+    state = saves.status()
+    # Reading the list during a backup would show half of it.
+    h.send_json({**state, "saves": saves.backups() if state["available"] and not state["running"] else []})
+
+
+def back_up_saves(h, _):
+    state = saves.status()
+    if not state["available"]:
+        raise ApiError(503, "Ludusavi is not installed on the server")
+    if not saves.start_backup():
+        raise ApiError(409, "A backup is already running")
+    h.send_json(saves.status())
+
+
+def restore_save(h, body):
+    if ipc.status().get("app"):
+        raise ApiError(409, "Close the running application first, it could overwrite the save")
+    h.send_json(saves.restore(body.get("game"), body.get("id")))
+
+
+def watch_sessions(wait=5):
+    """Back up the saves each time an application was closed."""
+    before = None
+    while True:
+        state = ipc.status()
+        if state.get("state") != "unavailable":
+            app = state.get("app")
+            if before and app != before and records.settings()["backup"]:
+                saves.start_backup()
+            before = app
+        time.sleep(wait)
+
+
+# --- Running application ---------------------------------------------------------
+
+def preview(h, _):
+    if not ipc.status().get("preview"):
+        raise ApiError(404, "There is no picture")
+    h.send_picture(config.PREVIEW_FILE)
+
+
+def _type(h, action):
+    """Text goes to the application, even when it is asked for from the hub."""
+    if ipc.status().get("view") == "hub":
+        result = ipc.request("resume")
+        if result.get("status") != "ok":
+            raise ApiError(409, "Nothing is running")
+        time.sleep(0.5)
+    try:
+        h.send_json(action())
+    except keyboard.KeyboardError as e:
+        raise ApiError(400, str(e)) from None
+
+
+def screenshot(h, _):
+    state = ipc.status()
+    if state.get("view") == "hub" and state.get("app"):
+        ipc.request("resume")
+        time.sleep(0.6)
+    result = captures.take(state.get("app"))
+    if state.get("view") == "hub" and state.get("app"):
+        ipc.request("menu" if state.get("menu") else "hub")
+    h.send_json(result)
+
+
+def capture_file(h, query):
+    h.send_picture(captures.path(query.get("name")))
+
+
+def capture_ticket(h, body):
+    captures.path(body.get("name"))
+    ticket = h.server.auth.issue_download("captures:" + body["name"])
+    h.send_json({"status": "ok", "url": f"/api/captures/download?ticket={ticket}"})
+
+
+def capture_download(h, query):
+    kind, _, name = (h.server.auth.download_path(query.get("ticket", "")) or "").partition(":")
+    if kind != "captures":
+        raise ApiError(401, "This download link has expired")
+    h.send_file(captures.path(name))
 
 
 def download_ticket(h, body):
@@ -158,6 +296,23 @@ ROUTES = {
     ("GET", "/api/launchers"): (lambda h, _: h.send_json(launchers.load()), True),
     ("GET", "/api/session"): (session_status, True),
     ("POST", "/api/session"): (session_action, True),
+    ("GET", "/api/session/preview"): (preview, True),
+    ("POST", "/api/text"): (lambda h, b: _type(h, lambda: keyboard.type_text(b.get("text"))), True),
+    ("POST", "/api/keys"): (lambda h, b: _type(h, lambda: keyboard.press(b.get("keys"))), True),
+    ("GET", "/api/library"): (games, True),
+    ("GET", "/api/library/art"): (artwork, True),
+    ("POST", "/api/library/favorite"): (favorite, True),
+    ("GET", "/api/settings"): (settings, True),
+    ("POST", "/api/settings"): (change_settings, True),
+    ("GET", "/api/saves"): (list_saves, True),
+    ("POST", "/api/saves/backup"): (back_up_saves, True),
+    ("POST", "/api/saves/restore"): (restore_save, True),
+    ("GET", "/api/captures"): (_json(captures.listing), True),
+    ("POST", "/api/captures"): (screenshot, True),
+    ("GET", "/api/captures/file"): (capture_file, True),
+    ("POST", "/api/captures/delete"): (_json(captures.delete, "name"), True),
+    ("POST", "/api/captures/ticket"): (capture_ticket, True),
+    ("GET", "/api/captures/download"): (capture_download, False),
     ("POST", "/api/resize"): (resize, True),
     ("POST", "/api/volume"): (volume, True),
     ("GET", "/api/roms/browse"): (_json(storage.browse, "path"), True),
@@ -246,7 +401,7 @@ class Handler(BaseHTTPRequestHandler):
         self.started = False
         try:
             self.dispatch()
-        except (ApiError, storage.StorageError) as e:
+        except (ApiError, storage.StorageError, saves.SavesError) as e:
             self.send_json({"status": "error", "error": str(e)}, e.code)
         except ipc.SessionUnavailable as e:
             self.send_json({"status": "error", "error": str(e)}, 503)
@@ -276,7 +431,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.command == "OPTIONS":
             self.extra_headers.update({
                 "Access-Control-Allow-Methods": "GET, POST",
-                "Access-Control-Allow-Headers": "Authorization, Content-Type",
+                "Access-Control-Allow-Headers": "Authorization, Content-Type, If-None-Match",
                 "Access-Control-Max-Age": "600"})
             return self.send_body(b"", "text/plain", 204)
         method = "GET" if self.command == "HEAD" else self.command
@@ -342,10 +497,26 @@ class Handler(BaseHTTPRequestHandler):
             data = f.read()
         self.extra_headers["Cache-Control"] = "no-cache"
         self.extra_headers["Content-Security-Policy"] = (
-            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
             "frame-ancestors 'none'; base-uri 'none'")
         mime = MIME_TYPES.get(os.path.splitext(full)[1].lower(), "application/octet-stream")
         self.send_body(data, mime)
+
+    def send_picture(self, path):
+        info = os.stat(path)
+        tag = f'"{info.st_mtime_ns:x}-{info.st_size:x}"'
+        self.extra_headers.update({"ETag": tag, "Cache-Control": "private, no-cache"})
+        if self.headers.get("If-None-Match") == tag:
+            return self.send_body(b"", "image/png", 304)
+        if info.st_size > MAX_PICTURE:
+            raise ApiError(404, "This picture is too large")
+        with open(path, "rb") as f:
+            data = f.read()
+        kind = "image/png" if data.startswith(b"\x89PNG") else "image/jpeg" if data.startswith(b"\xff\xd8") \
+            else "image/webp" if data[8:12] == b"WEBP" else None
+        if not kind:
+            raise ApiError(404, "This is not a picture")
+        self.send_body(data, kind)
 
     def send_file(self, path):
         with open(path, "rb") as f:
@@ -452,6 +623,7 @@ def main():
     authenticator = auth.Authenticator.load()
     discovery.start()
     threading.Thread(target=uploads.run_cleanup, daemon=True, name="uploads").start()
+    threading.Thread(target=watch_sessions, daemon=True, name="saves").start()
     try:
         server = DualStackServer(("::", config.CONTROL_PORT), authenticator, context)
     except OSError:

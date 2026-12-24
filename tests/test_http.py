@@ -69,7 +69,8 @@ class HttpTest(SandboxTest):
                     with self.subTest(path, headers=headers):
                         self.assertEqual(self.call(method, path, {} if method == "POST" else None, headers)[0], 401)
         public = {p for (_, p), (_, needs) in http_api.ROUTES.items() if not needs}
-        self.assertEqual(public, {"/api/health", "/api/auth/login", "/api/roms/download", "/api/tls/fingerprint"})
+        self.assertEqual(public, {"/api/health", "/api/auth/login", "/api/roms/download", "/api/captures/download",
+                                  "/api/tls/fingerprint"})
         self.assertEqual(self.call("GET", "/api/roms/download?path=x")[0], 401)
 
     def test_logins(self):
@@ -121,6 +122,83 @@ class HttpTest(SandboxTest):
                 self.assertEqual(self.call("POST", "/api/session", {"action": "launch", "app": app}, BASIC)[0], code)
             request.assert_called_once_with("launch", app="shell", restart=False)
         self.assertEqual(self.call("POST", "/api/session", {"action": "hub"}, BASIC)[0], 503)
+
+    def test_library(self):
+        from kyber_gaming import library, records
+        picture = self.write("home/cover.jpg", b"\xff\xd8picture")
+        game = {"id": "steam-70", "store": "steam", "name": "Half-Life", "size": 5, "last_played": 9, "seconds": 60,
+                "installed": True, "progress": None, "cover": True, "hero": False, "launcher": "steam"}
+        records.add_activity("steam-70", 50, 100)
+        records.add_activity("steam-70", 60, 20)
+        with patch.object(library, "games", return_value=[game]), \
+                patch.object(library, "artwork", side_effect=lambda i, k: picture if (i, k) == ("steam-70", "cover") else None):
+            code, body, _ = self.call("POST", "/api/library/favorite", {"id": "steam-70", "favorite": True}, BASIC)
+            self.assertEqual((code, body["favorites"]), (200, ["steam-70"]))
+            self.assertEqual(self.call("POST", "/api/library/favorite", {"id": "../x", "favorite": True}, BASIC)[0], 404)
+            body = self.call("GET", "/api/library", headers=BASIC)[1]
+            self.assertEqual([(g["seconds"], g["last_played"], g["favorite"]) for g in body["games"]], [(120, 60, True)])
+            self.assertGreater(body["disk"]["total"], 0)
+            code, data, headers = self.call("GET", "/api/library/art?id=steam-70&kind=cover", headers=BASIC)
+            self.assertEqual((code, data, headers["Content-Type"]), (200, b"\xff\xd8picture", "image/jpeg"))
+            again = {**BASIC, "If-None-Match": headers["ETag"]}
+            self.assertEqual(self.call("GET", "/api/library/art?id=steam-70&kind=cover", headers=again)[0], 304)
+            self.assertEqual(self.call("GET", "/api/library/art?id=steam-70&kind=hero", headers=BASIC)[0], 404)
+            with patch.object(ipc, "request", return_value={"status": "ok"}) as request:
+                self.assertEqual(self.call("POST", "/api/session", {"action": "launch", "app": "steam-70"}, BASIC)[0], 200)
+                request.assert_called_once_with("launch", app="steam-70", restart=False)
+
+    def test_settings(self):
+        self.assertEqual(self.call("GET", "/api/settings", headers=BASIC)[1]["idle_minutes"], 0)
+        body = self.call("POST", "/api/settings", {"idle_minutes": 30, "pause": True}, BASIC)[1]
+        self.assertEqual((body["idle_minutes"], body["pause"]), (30, True))
+        for wrong in ({"idle_minutes": 7}, {"idle_minutes": True}, {"pause": 1}, {"other": True}):
+            self.assertEqual(self.call("POST", "/api/settings", wrong, BASIC)[0], 400, wrong)
+        self.assertTrue(self.call("GET", "/api/settings", headers=BASIC)[1]["pause"])
+
+    def test_saves(self):
+        from kyber_gaming import saves
+        state = {"available": True, "running": False, "finished": 0, "error": None, "games": 0, "bytes": 0}
+        with patch.object(saves, "status", return_value=state), patch.object(saves, "backups", return_value=[]), \
+                patch.object(saves, "start_backup", return_value=False), \
+                patch.object(saves, "restore", side_effect=saves.SavesError("Backup not found", 404)):
+            self.assertEqual(self.call("GET", "/api/saves", headers=BASIC)[1]["saves"], [])
+            self.assertEqual(self.call("POST", "/api/saves/backup", {}, BASIC)[0], 409)
+            self.assertEqual(self.call("POST", "/api/saves/restore", {"game": "a", "id": "b"}, BASIC)[0], 404)
+            with patch.object(ipc, "status", return_value={"state": "running", "app": "steam"}):
+                self.assertEqual(self.call("POST", "/api/saves/restore", {"game": "a", "id": "b"}, BASIC)[0], 409)
+
+    def test_backup_after_each_application(self):
+        from kyber_gaming import records, saves
+
+        class Done(Exception):
+            pass
+
+        def run():
+            states = [{"state": "running", "app": a} for a in (None, "one", "one", "two")]
+            states += [{"state": "unavailable", "app": None}, {"state": "idle", "app": None}]
+            with patch.object(ipc, "status", side_effect=[*states, Done]), \
+                    patch.object(saves, "start_backup") as start, self.assertRaises(Done):
+                http_api.watch_sessions(0)
+            return start.call_count
+        self.assertEqual(run(), 2)
+        records.change_settings({"backup": False})
+        self.assertEqual(run(), 0)
+
+    def test_captures(self):
+        from kyber_gaming import pictures
+        self.write("games/captures/steam-70_2026-12-25_10-00-00.png", pictures.png(1, 1, [b"\0\0\0"]))
+        self.write("games/captures/notes.txt")
+        found = self.call("GET", "/api/captures", headers=BASIC)[1]["captures"]
+        self.assertEqual([(c["name"], c["app"]) for c in found], [("steam-70_2026-12-25_10-00-00.png", "steam-70")])
+        name = found[0]["name"]
+        self.assertEqual(self.call("GET", f"/api/captures/file?name={name}", headers=BASIC)[2]["Content-Type"], "image/png")
+        url = self.call("POST", "/api/captures/ticket", {"name": name}, BASIC)[1]["url"]
+        self.assertEqual(self.call("GET", url)[0], 200)
+        self.assertEqual(self.call("GET", url.replace("captures", "roms"))[0], 404)
+        for wrong in ("notes.txt", "../../home/x.png", "", None):
+            self.assertEqual(self.call("POST", "/api/captures/delete", {"name": wrong}, BASIC)[0], 404, wrong)
+        self.assertEqual(self.call("POST", "/api/captures/delete", {"name": name}, BASIC)[0], 200)
+        self.assertEqual(self.call("GET", "/api/captures", headers=BASIC)[1]["captures"], [])
 
     def test_upload_and_download(self):
         path = ("/api/roms/upload_chunk?upload_id=a1&filename=Pok%C3%A9mon%20%5B1%5D.nsp&target_path=eglantine/games"
