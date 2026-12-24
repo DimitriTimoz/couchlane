@@ -1,4 +1,6 @@
-"""Leave an application with a controller: hold Select and Start.
+"""Open the menu with a controller: hold Guide, or Select and Start.
+
+A short press of Guide stays with the application: Steam uses it for its own overlay.
 
 The native client has no menu of its own, so without this a player who only has a
 controller could not go back to the hub."""
@@ -12,9 +14,10 @@ try:
 except ImportError:  # Not on Linux.
     fcntl = None
 
-HOLD_SECONDS = 1.5
+HOLD_SECONDS = 1.2
+GUIDE_SECONDS = 0.45
 RESCAN_SECONDS = 3
-BTN_SELECT, BTN_START = 0x13A, 0x13B
+BTN_SELECT, BTN_START, BTN_MODE = 0x13A, 0x13B, 0x13C
 KEY_BYTES = 96
 EVIOCGKEY = (2 << 30) | (KEY_BYTES << 16) | (ord("E") << 8) | 0x18
 
@@ -64,6 +67,7 @@ class HomeCombo:
                 pass
 
     def pressed(self):
+        """Seconds the buttons that are down have to be held, or 0."""
         for name, fd in list(self.devices.items()):
             keys = bytearray(KEY_BYTES)
             try:
@@ -72,19 +76,22 @@ class HomeCombo:
                 # Unplugged. The number can belong to another device later.
                 os.close(self.devices.pop(name))
                 continue
+            if is_down(keys, BTN_MODE):
+                return GUIDE_SECONDS
             if is_down(keys, BTN_SELECT) and is_down(keys, BTN_START):
-                return True
-        return False
+                return HOLD_SECONDS
+        return 0
 
     def triggered(self, now=None):
-        """True once, when both buttons have been held long enough."""
+        """True once, when the buttons have been held long enough."""
         now = time.monotonic() if now is None else now
         self.scan(now)
-        if not self.pressed():
+        needed = self.pressed()
+        if not needed:
             self.since = None
         elif self.since is None:
             self.since = now
-        elif self.since >= 0 and now - self.since >= HOLD_SECONDS:
+        elif self.since >= 0 and now - self.since >= needed:
             self.since = -1
             return True
         return False
