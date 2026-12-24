@@ -96,3 +96,42 @@ button, input, select { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* On-screen keyboard (osk.js) */
+.osk {
+    width: min(960px, calc(100vw - 24px));
+    max-width: none;
+    margin: auto auto max(3vh, env(safe-area-inset-bottom));
+    padding: clamp(14px, 2.4vh, 28px);
+    border: 1px solid var(--k-line);
+    border-radius: 20px;
+    background: var(--k-surface);
+    color: var(--k-text);
+    font-family: var(--k-font);
+}
+
+.osk::backdrop { background: rgb(3 5 8 / 0.6); }
+.osk h2 { margin: 0 0 12px; font-size: 1.1em; }
+.osk-field { min-height: 52px; margin-bottom: 14px; font-size: 1.15em; }
+.osk-keys { display: grid; grid-template-columns: repeat(10, 1fr); gap: 7px; }
+
+.osk-key {
+    min-height: clamp(42px, 6vh, 74px);
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: var(--k-raised);
+    font-size: 1.15em;
+    font-weight: 550;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.osk-key:hover { background: #232b38; }
+.osk-key:active, .osk-key.on { background: #3a465a; }
+.osk-key:focus-visible { outline: 3px solid #fff; outline-offset: 0; background: #2b3545; }
+.osk-key.wide { grid-column: span 2; font-size: 0.95em; }
+.osk-key.space { grid-column: span 3; font-size: 0.95em; }
+.osk-key.accept { background: var(--k-text); color: #0a0d12; }
+.osk-hints { margin: 12px 0 0; color: var(--k-muted); font-size: 0.85em; }
+@media (hover: none) { .osk-hints { display: none; } }
