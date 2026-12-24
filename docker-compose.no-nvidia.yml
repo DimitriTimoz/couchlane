@@ -3,6 +3,10 @@
 
 services:
   kyber-gaming:
-    # The container is privileged, so it already sees the GPU in /dev/dri.
     deploy: !reset null
     environment: !reset null
+    # The graphics card. An empty folder without one, and everything is then drawn by the CPU.
+    volumes:
+      - /dev/dri:/dev/dri
+    device_cgroup_rules:
+      - "c 226:* rmw"

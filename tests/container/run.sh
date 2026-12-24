@@ -35,7 +35,12 @@ check() {
         python3 /opt/kyber-tests/check.py "$password"
 }
 
-docker run -d --name "$name" --platform linux/amd64 --privileged --shm-size 1g -v /dev/input:/dev/input \
+# The same permissions as docker-compose.yml. PRIVILEGED=1 tests with all of them.
+permissions=(--security-opt seccomp=unconfined --security-opt apparmor=unconfined --security-opt systempaths=unconfined
+    --cap-add SYS_NICE --device /dev/uinput --device-cgroup-rule "c 13:* rmw")
+[ -z "${PRIVILEGED:-}" ] || permissions=(--privileged)
+
+docker run -d --name "$name" --platform linux/amd64 "${permissions[@]}" --shm-size 1g -v /dev/input:/dev/input \
     -e AUTH_PASSWORD="$password" -e PUID=1234 -e PGID=1235 \
     -v "$here:/opt/kyber-tests:ro" -v "$here/launchers.json:/etc/kyber/launchers.json:ro" \
     "$@" "$image" >/dev/null

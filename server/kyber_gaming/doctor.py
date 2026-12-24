@@ -68,6 +68,10 @@ def main():
         ok = os.path.exists(path) and _run(["test", "-w", path])[0] == 0
         line(name, path if ok else f"{path} is not writable", None if ok else
              "Controllers will not work. Pass /dev/uinput to the container and run 'modprobe uinput' on the host.")
+    sandbox = _run(["unshare", "--user", "--map-root-user", "--mount", "mount", "-t", "tmpfs", "tmpfs", "/tmp"])[0] == 0
+    line("sandbox", "available" if sandbox else "blocked", None if sandbox else
+         "Windows games of Steam will not start. Use the security_opt lines of docker-compose.yml. On Ubuntu hosts, "
+         "also run 'sysctl -w kernel.apparmor_restrict_unprivileged_userns=0'.")
     for name, path in (("games", config.GAMES_DIR), ("settings", config.HOME)):
         try:
             free = shutil.disk_usage(path).free / 1024 ** 3

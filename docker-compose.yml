@@ -17,9 +17,21 @@ services:
     # Ports on the host: 8080 TCP and UDP (stream), 8081 TCP (control API), 8082 UDP (discovery).
     network_mode: host
 
-    # Needed for the display, virtual controllers that appear while playing, and the
-    # sandbox that Steam creates for every game.
-    privileged: true
+    # Steam and Chrome isolate every game and page in a sandbox of their own. Docker blocks
+    # sandboxes inside of a container unless these three filters are off.
+    security_opt:
+      - seccomp=unconfined
+      - apparmor=unconfined
+      - systempaths=unconfined
+    # Lets the sound and the stream run before everything else.
+    cap_add:
+      - SYS_NICE
+    # Creates the virtual controllers, keyboards and mice of the players.
+    devices:
+      - /dev/uinput
+    # They appear in /dev/input while playing, so access cannot be given one by one.
+    device_cgroup_rules:
+      - "c 13:* rmw"
     shm_size: "4gb"
 
     env_file:
