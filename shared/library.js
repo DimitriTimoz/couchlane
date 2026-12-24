@@ -245,7 +245,7 @@ export class GameLibrary {
         }).sort(SORTS[this.sort][1]);
         this.grid.dataset.size = this.size;
         const nodes = this.shown.map((game) => this.tiles.get(game.id).node);
-        const same = nodes.length === this.grid.children.length && nodes.every((node, i) => node === this.grid.children[i]);
+        const same = nodes.length && nodes.length === this.grid.children.length && nodes.every((node, i) => node === this.grid.children[i]);
         if (!same) {
             const focused = this.grid.contains(document.activeElement) ? document.activeElement : null;
             if (nodes.length) this.grid.replaceChildren(...nodes);
