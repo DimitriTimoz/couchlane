@@ -8,7 +8,7 @@ SHELL_CLASSES = {"tint2", "pcmanfm-desktop"}
 
 class Window:
     __slots__ = ("id", "handle", "wm_class", "title", "viewable", "iconic", "user_time", "kind",
-                 "transient", "width", "height")
+                 "transient", "x", "y", "width", "height", "pid", "fixed", "bare", "fullscreen")
 
     def __init__(self, **values):
         for name in self.__slots__:
@@ -16,12 +16,46 @@ class Window:
 
     @property
     def is_steam(self):
-        return "steam" in self.wm_class
+        # The windows of Windows games have a class like steam_app_70.
+        return bool({"steam", "steamwebhelper"} & set(self.wm_class.split()))
 
     @property
     def is_placeholder(self):
         """Steam keeps an invisible helper window that must never be shown."""
         return self.is_steam and self.user_time == 0 and self.title.lower() != "steam"
+
+    @property
+    def shown(self):
+        return bool(self.viewable and not self.iconic)
+
+
+FILL, CENTER, KEEP = "fill", "center", "keep"
+
+
+def arrange(window, others, screen):
+    """Decide what to do with a new window, given the other windows of the application.
+
+    The main window fills the screen. Everything next to it keeps the size it asked for:
+    a tool window or a panel torn off the game is useless once it covers the game."""
+    if window.kind != "NORMAL" or window.transient:
+        return KEEP
+    width, height = screen
+    small = window.width < width * 0.9 or window.height < height * 0.9
+    main = any(o.shown and not o.transient and o.kind == "NORMAL" and o.id != window.id
+               and o.width * o.height > window.width * window.height for o in others)
+    if small and window.bare and main:
+        # Drawn and positioned by the application itself, like the panels of Dear ImGui.
+        return KEEP
+    if small and (window.fixed or main):
+        return CENTER
+    return FILL
+
+
+def inside(window, screen):
+    """Position that brings a window back on the screen, or None when it is reachable."""
+    x = max(0, min(window.x, screen[0] - window.width))
+    y = max(0, min(window.y, screen[1] - window.height))
+    return (x, y) if (x, y) != (window.x, window.y) else None
 
 
 class Desktop:
@@ -31,6 +65,19 @@ class Desktop:
         self.display.set_error_handler(lambda *_: None)
         self.root = self.display.screen().root
         self._atoms = {}
+        # New and closed windows are noticed at once instead of at the next check.
+        self.root.change_attributes(event_mask=X.PropertyChangeMask)
+        self.display.flush()
+
+    def fileno(self):
+        return self.display.fileno()
+
+    def drain(self):
+        """Forget the pending events and return whether there were any."""
+        count = self.display.pending_events()
+        for _ in range(count):
+            self.display.next_event()
+        return count > 0
 
     def atom(self, name):
         if name not in self._atoms:
@@ -53,11 +100,16 @@ class Desktop:
             title = self._property(window, "_NET_WM_NAME")
             title = title.decode("utf-8", "replace") if isinstance(title, bytes) else window.get_wm_name()
             transient = window.get_wm_transient_for()
+            hints = window.get_wm_normal_hints()
+            # The frame of the window manager is the parent, so ask for the place on the screen.
+            place = self.root.translate_coords(window, 0, 0)
         except (error.XError, AttributeError, UnicodeDecodeError):
             return None
         states = list(self._property(window, "_NET_WM_STATE") or [])
         kinds = list(self._property(window, "_NET_WM_WINDOW_TYPE") or [])
         time = self._property(window, "_NET_WM_USER_TIME")
+        pid = self._property(window, "_NET_WM_PID")
+        motif = self._property(window, "_MOTIF_WM_HINTS")
         kind = next((k for k in ("DESKTOP", "DOCK", "DIALOG", "SPLASH", "NOTIFICATION", "UTILITY")
                      if self.atom("_NET_WM_WINDOW_TYPE_" + k) in kinds), "NORMAL")
         return Window(
@@ -65,7 +117,12 @@ class Desktop:
             title=str(title or ""), viewable=attributes.map_state == X.IsViewable,
             iconic=self.atom("_NET_WM_STATE_HIDDEN") in states,
             user_time=time[0] if time is not None and len(time) else None, kind=kind,
-            transient=bool(transient), width=geometry.width, height=geometry.height)
+            transient=bool(transient), x=place.x, y=place.y, width=geometry.width, height=geometry.height,
+            pid=pid[0] if pid is not None and len(pid) else None,
+            fixed=bool(hints and hints.flags & Xutil.PMinSize and hints.flags & Xutil.PMaxSize
+                       and hints.min_width == hints.max_width > 0 and hints.min_height == hints.max_height > 0),
+            bare=bool(motif is not None and len(motif) > 2 and motif[0] & 2 and motif[2] == 0),
+            fullscreen=self.atom("_NET_WM_STATE_FULLSCREEN") in states)
 
     def list(self):
         """Managed windows, from the bottom to the top of the stack."""
@@ -98,6 +155,28 @@ class Desktop:
     def minimize(self, window):
         self._message(window.handle, "WM_CHANGE_STATE", Xutil.IconicState)
         self.display.flush()
+
+    def move(self, window, x, y):
+        # Gravity north-west, x and y are given, and the request comes from a pager.
+        self._message(window.handle, "_NET_MOVERESIZE_WINDOW", 1 | 1 << 8 | 1 << 9 | 2 << 12, x, y)
+        self.display.flush()
+
+    def attach(self, window, main):
+        """Keep a window above another one, even when that one is in full screen."""
+        window.handle.set_wm_transient_for(main.handle)
+        self.display.flush()
+
+    def picture(self, width):
+        """The screen as (width, height, RGB rows), reduced to about ``width`` pixels."""
+        full, height = self.size()
+        step = max(1, full // width)
+        rows = []
+        for y in range(0, height - height % step, step):
+            data = self.root.get_image(0, y, full, 1, X.ZPixmap, 0xFFFFFFFF).data
+            row = bytearray(-(-full // step) * 3)
+            row[0::3], row[1::3], row[2::3] = data[2::4 * step], data[1::4 * step], data[0::4 * step]
+            rows.append(bytes(row))
+        return -(-full // step), len(rows), rows
 
     def close(self, window):
         self._message(window.handle, "_NET_CLOSE_WINDOW", X.CurrentTime, 2)

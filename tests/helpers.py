@@ -26,7 +26,7 @@ class SandboxTest(unittest.TestCase):
             "UPLOAD_DIR": "games/.uploads", "RUN_DIR": "run", "ETC_DIR": "etc", "HUB_DIR": "hub",
             "SHARED_WEB_DIR": "shared", "FIRMWARE_DIR": "home/firmware",
             "CREDENTIALS_FILE": "run/credentials.json", "GPU_FILE": "run/gpu.json",
-            "DISPLAY_FILE": "run/display.json", "SESSION_SOCKET": "run/session.sock",
+            "DISPLAY_FILE": "run/display.json", "SESSION_SOCKET": "run/session.sock", "PREVIEW_FILE": "run/preview.png",
             "LAUNCHERS_FILE": "etc/launchers.json", "TLS_CERT": "etc/tls/cert.pem", "TLS_KEY": "etc/tls/key.pem",
         }
         values = {name: os.path.join(self.root, path) for name, path in paths.items()}

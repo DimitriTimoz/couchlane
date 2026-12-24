@@ -65,6 +65,17 @@
       </action>
     </keybind>
 
+    <keybind key="W-s">
+      <action name="Execute">
+        <command>kyber-gaming screenshot</command>
+      </action>
+    </keybind>
+    <keybind key="W-Tab">
+      <action name="Execute">
+        <command>kyber-gaming next-window</command>
+      </action>
+    </keybind>
+
     <!-- Window Closing & Management (Standard Universal Shortcuts) -->
     <keybind key="A-F4">
       <action name="Close"/>
@@ -94,7 +105,7 @@
     </keybind>
     <keybind key="W-space">
       <action name="Execute">
-        <command>kyber-gaming hub</command>
+        <command>kyber-gaming menu</command>
       </action>
     </keybind>
     <keybind key="W-Home">
@@ -228,10 +239,9 @@
   </mouse>
 
   <applications>
-    <!-- Default for normal desktop applications: Decorated with titlebar, close button, and border -->
+    <!-- The session manager decides which windows fill the screen (see arrange in windows.py) -->
     <application class="*">
       <decor>yes</decor>
-      <maximized>yes</maximized>
     </application>
 
     <!-- Dialogs and utility popups: Decorated and centered, not maximized -->
@@ -241,17 +251,6 @@
       <fullscreen>no</fullscreen>
     </application>
 
-    <!-- Heroic Games Launcher & Eglantine Emulator: Always maximized with titlebar and close button -->
-    <application class="*heroic*">
-      <decor>yes</decor>
-      <maximized>yes</maximized>
-      <focus>yes</focus>
-    </application>
-    <application class="*eglantine*">
-      <decor>yes</decor>
-      <maximized>yes</maximized>
-      <focus>yes</focus>
-    </application>
     <application class="*retroarch*">
       <decor>no</decor>
       <fullscreen>yes</fullscreen>
@@ -270,7 +269,7 @@
     </application>
 
     <!-- Main Steam Client Window: Always decorated with titlebar and maximized -->
-    <application class="*steam*" title="*Steam*">
+    <application class="*steam*" title="Steam">
       <decor>yes</decor>
       <maximized>yes</maximized>
       <focus>yes</focus>

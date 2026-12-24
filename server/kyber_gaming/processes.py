@@ -55,6 +55,23 @@ def track(session_id, pid):
         _known.setdefault(session_id, {})[pid] = info[2]
 
 
+def tree(roots):
+    """These processes and everything they started."""
+    table = snapshot()
+    return _descend(table, set(roots) & set(table))
+
+
+def _descend(table, found):
+    changed = True
+    while changed:
+        changed = False
+        for pid, (parent, _) in table.items():
+            if parent in found and pid not in found:
+                found.add(pid)
+                changed = True
+    return found
+
+
 def members(session_id):
     """Processes started by a session. The environment marker finds the ones that were
     detached from their parent, and ancestry finds the ones that cleared their environment.
@@ -64,13 +81,7 @@ def members(session_id):
     known = _known.get(session_id, {})
     found = {pid for pid, (_, started) in table.items()
              if pid != own and (known.get(pid) == started or _marker(pid) == session_id)}
-    changed = True
-    while changed:
-        changed = False
-        for pid, (parent, _) in table.items():
-            if parent in found and pid not in found:
-                found.add(pid)
-                changed = True
+    _descend(table, found)
     _known[session_id] = {pid: table[pid][1] for pid in found}
     if not found:
         del _known[session_id]
@@ -91,6 +102,14 @@ def terminate(pids):
 
 def kill(pids):
     send(pids, signal.SIGKILL)
+
+
+def freeze(pids):
+    send(pids, signal.SIGSTOP)
+
+
+def thaw(pids):
+    send(pids, signal.SIGCONT)
 
 
 def reap():

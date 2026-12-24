@@ -12,9 +12,11 @@ class WatchTest(unittest.TestCase):
     def test_an_application_is_not_lost_while_it_replaces_itself(self):
         from kyber_gaming import session
         manager = session.Manager.__new__(session.Manager)
-        manager.app = app = session.Session("game", Mock(windowless=None))
+        manager.app = app = session.Session("game", Mock(windowless=None, start_seconds=None))
         manager.app_windows = Mock(return_value=[])
         manager.finish = Mock()
+        manager.desktop = Mock(size=Mock(return_value=(1920, 1080)))
+        manager.view, manager.screen, manager.placed = "hub", None, set()
         start = app.started
         for seconds, alive, finished in ((0, {7}, False), (1, set(), False), (1.2, {7}, False),
                                          (5, set(), False), (5.5, set(), False), (6.1, set(), True)):
@@ -41,6 +43,232 @@ class WatchTest(unittest.TestCase):
         self.assertGreater(steam.patience(app, ["steam"]), 60)
         self.assertFalse(steam.game.search("/x/steam-runtime/pressure-vessel/bin/pv-adverb -- steam"))
         self.assertTrue(steam.game.search("/x/reaper SteamLaunch AppId=70 -- hl.sh"))
+
+
+SCREEN = (1920, 1080)
+
+
+def window(wid, title="Game", wm_class="game game", **values):
+    from kyber_gaming.windows import Window
+    return Window(**{
+        "id": wid, "title": title, "wm_class": wm_class, "viewable": True, "iconic": False, "kind": "NORMAL",
+        "transient": False, "x": 100, "y": 100, "width": 800, "height": 600, "pid": 7, "fixed": False,
+        "bare": False, "fullscreen": False, **values})
+
+
+class FakeDesktop:
+    """Windows in a list, from the bottom to the top. Requests take effect at once."""
+
+    def __init__(self):
+        self.windows, self.active, self.calls = [window(1, "Hub", "hub kyberhub")], 1, []
+
+    def list(self):
+        return list(self.windows)
+
+    def size(self):
+        return SCREEN
+
+    def active_id(self):
+        return self.active
+
+    def activate(self, w):
+        w.iconic, w.viewable, self.active = False, True, w.id
+        self.windows.remove(w)
+        self.windows.append(w)
+
+    def minimize(self, w):
+        w.iconic, w.viewable = True, False
+        if self.active == w.id:
+            left = [o for o in self.windows if o.shown]
+            self.active = left[-1].id if left else None
+
+    def __getattr__(self, name):
+        return lambda *args: self.calls.append((name, *args))
+
+
+@unittest.skipUnless(importlib.util.find_spec("Xlib"), "needs python-xlib")
+class WindowsTest(helpers.SandboxTest):
+    def setUp(self):
+        super().setUp()
+        from kyber_gaming import session
+        patcher = patch.multiple(session.processes, members=Mock(return_value={7}), reap=Mock(),
+                                 name=Mock(return_value="game"))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.now = 1000.0
+        clock = patch.object(session.time, "monotonic", lambda: self.now)
+        clock.start()
+        self.addCleanup(clock.stop)
+        with patch.object(session, "Desktop", lambda _: FakeDesktop()), patch.object(session.os, "makedirs"):
+            self.manager = session.Manager()
+        self.desktop = self.manager.desktop
+        self.manager.home = Mock(triggered=Mock(return_value=False))
+        self.manager.app = session.Session("game", session.Profile())
+        self.manager.spawn = Mock()
+
+    def open(self, *args, **values):
+        self.desktop.windows.append(window(*args, **values))
+        self.desktop.active = args[0]
+        return self.desktop.windows[-1]
+
+    def wait(self, seconds):
+        for _ in range(int(seconds * 4)):
+            self.now += 0.25
+            self.manager.tick()
+
+    def test_the_hub_replaces_an_empty_screen(self):
+        game = self.open(2)
+        self.wait(1)
+        self.assertEqual((self.manager.view, self.desktop.active), ("app", 2))
+        self.desktop.minimize(game)
+        self.wait(1)
+        self.assertEqual(self.manager.view, "app")
+        self.wait(2)
+        self.assertEqual((self.manager.view, self.desktop.active), ("hub", 1))
+        status = self.manager.status()
+        self.assertTrue(status["background"] and status["windows"][0]["minimized"])
+        # The application is not closed: it can be downloading.
+        self.wait(60)
+        self.assertEqual(self.manager.status()["state"], "running")
+        self.assertEqual(self.manager.handle({"action": "resume"})["view"], "app")
+        self.assertEqual(self.desktop.active, 2)
+        self.assertFalse(self.manager.status()["background"])
+
+    def test_the_next_window_of_a_launcher_comes_to_the_front(self):
+        launcher = self.open(2)
+        self.wait(1)
+        self.desktop.windows.remove(launcher)
+        self.desktop.active = None
+        self.wait(3)
+        self.assertEqual(self.manager.view, "hub")
+        self.open(3)
+        self.wait(0.5)
+        self.assertEqual((self.manager.view, self.desktop.active), ("app", 3))
+
+    def test_a_visit_to_the_hub_is_not_interrupted(self):
+        self.open(2)
+        self.wait(1)
+        self.manager.handle({"action": "hub"})
+        self.open(3)
+        self.desktop.active = 1
+        self.wait(5)
+        self.assertEqual(self.manager.view, "hub")
+
+    def test_choosing_a_window(self):
+        self.open(2)
+        self.open(3, "Editor")
+        self.wait(1)
+        self.assertEqual(self.desktop.active, 3)
+        self.manager.handle({"action": "next-window"})
+        self.assertEqual(self.desktop.active, 2)
+        self.wait(1)
+        self.manager.handle({"action": "hub"})
+        self.assertEqual([(w["title"], w["active"]) for w in self.manager.status()["windows"]],
+                         [("Editor", False), ("Game", True)])
+        self.manager.handle({"action": "resume", "window": 3})
+        self.assertEqual(self.desktop.active, 3)
+
+    def test_an_active_window_is_always_there(self):
+        self.open(2)
+        self.wait(1)
+        self.desktop.active = None
+        self.wait(0.5)
+        self.assertEqual(self.desktop.active, 2)
+
+    def test_a_game_uses_the_steam_that_is_open(self):
+        from kyber_gaming import session
+        app = self.manager.app = session.Session("steam", session.Steam())
+        steam = self.open(2, "Steam", "steamwebhelper steam")
+        self.wait(1)
+        self.assertEqual(self.manager.view, "app")
+        with patch.object(session.launchers, "command", return_value=["/usr/games/steam", "steam://rungameid/70"]):
+            self.manager.handle({"action": "launch", "app": "steam-70"})
+            self.assertIs(self.manager.app, app)
+            self.assertIn("steam://rungameid/70", self.manager.spawn.call_args[0][0])
+            self.wait(5)
+            self.assertEqual(self.manager.status()["state"], "starting")
+            game = self.open(3, "Half-Life", "steam_app_70 steam_app_70")
+            self.wait(1)
+            self.assertEqual((self.manager.view, self.desktop.active), ("app", 3))
+            self.desktop.windows.remove(game)
+            self.desktop.active = steam.id
+            self.wait(10)
+        self.assertEqual((self.manager.status()["app"], self.manager.view), ("steam", "hub"))
+        self.assertIn("steam-70", session.records.activity())
+
+    def test_nobody_is_connected(self):
+        from kyber_gaming import session
+        self.open(2)
+        self.manager.home.triggered.return_value = False
+        with patch.object(session.clients, "connected", return_value=1) as connected, \
+                patch.object(session.processes, "freeze") as freeze, patch.object(session.processes, "thaw") as thaw, \
+                patch.object(session.records, "settings", return_value={"idle_minutes": 5, "pause": True}):
+            self.wait(5)
+            connected.return_value = 0
+            self.wait(30)
+            freeze.assert_not_called()
+            self.wait(30)
+            freeze.assert_called_once_with({7})
+            # The health check must not wake the game up.
+            connected.side_effect = [1, 0, 0, 0]
+            self.wait(3)
+            thaw.assert_not_called()
+            connected.side_effect = None
+            connected.return_value = 1
+            self.wait(4)
+            thaw.assert_called_once_with({7})
+            connected.return_value = 0
+            self.wait(400)
+            self.assertEqual(self.manager.status()["state"], "stopping")
+
+    def test_quick_menu(self):
+        self.open(2)
+        self.wait(1)
+        self.manager.home.triggered.side_effect = [True, False, False, False, True, False, False, False]
+        self.wait(1)
+        self.assertEqual((self.manager.view, self.manager.status()["menu"]), ("hub", True))
+        self.wait(1)
+        self.assertEqual((self.manager.view, self.manager.status()["menu"]), ("app", False))
+
+    def test_arrangement(self):
+        from kyber_gaming.windows import CENTER, FILL, KEEP, arrange, inside
+        main = window(2, width=1920, height=1080)
+        for expected, values, others in (
+                (FILL, {}, []),
+                (FILL, {"bare": True}, []),
+                (CENTER, {"fixed": True}, []),
+                (FILL, {"fixed": True, "width": 1920, "height": 1080}, []),
+                (CENTER, {}, [main]),
+                (KEEP, {"bare": True}, [main]),
+                (KEEP, {"transient": True}, [main]),
+                (KEEP, {"kind": "DIALOG"}, []),
+                (FILL, {"width": 1920, "height": 1080}, [main]),
+                # A launcher that is about to close does not make the game small.
+                (FILL, {"width": 1280, "height": 720}, [window(2, width=640, height=480)])):
+            self.assertEqual(arrange(window(9, **values), others, SCREEN), expected, (values, others))
+        self.assertIsNone(inside(window(9), SCREEN))
+        self.assertEqual(inside(window(9, x=3000, y=-50), SCREEN), (1120, 0))
+
+    def test_a_panel_stays_above_a_game_in_full_screen(self):
+        self.open(2, width=1920, height=1080, fullscreen=True)
+        self.wait(0.5)
+        self.desktop.calls.clear()
+        self.open(3, "Panel", bare=True)
+        self.open(4, "Other program", bare=True, pid=8)
+        self.wait(0.5)
+        self.assertEqual([(c[0], c[1].id, c[2].id) for c in self.desktop.calls if c[0] == "attach"], [("attach", 3, 2)])
+        self.assertFalse([c for c in self.desktop.calls if c[0] == "set_state" and c[1].id == 3])
+
+
+class PictureTest(unittest.TestCase):
+    def test_png(self):
+        import struct
+        import zlib
+        from kyber_gaming import pictures
+        data = pictures.png(2, 1, [b"\xff\0\0\0\xff\0"])
+        self.assertEqual(struct.unpack(">II", data[16:24]), (2, 1))
+        length = struct.unpack(">I", data[33:37])[0]
+        self.assertEqual(zlib.decompress(data[41:41 + length]), b"\0\xff\0\0\0\xff\0")
 
 
 if __name__ == "__main__":

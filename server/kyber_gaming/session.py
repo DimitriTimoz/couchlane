@@ -16,13 +16,19 @@ import time
 import traceback
 import uuid
 
-from . import config, gamepads, gpu, launchers, launchers_setup, processes
-from .windows import HUB_CLASS, SHELL_CLASSES, Desktop
+from . import clients, config, gamepads, gpu, launchers, launchers_setup, library, pictures, processes, records
+from .windows import CENTER, FILL, HUB_CLASS, SHELL_CLASSES, Desktop, arrange, inside
 
 HUB_URL = f"http://127.0.0.1:{config.CONTROL_PORT}/hub/"
 HUB_PROFILE = "/tmp/kyber-hub-profile"
 LOG_DIR = "/tmp/kyber-logs"
 GONE_SECONDS = 1
+# How long the screen may stay empty before the hub comes back.
+BLANK_SECONDS = 1.5
+TITLE_BAR = 26
+# A lost connection comes back within seconds, so a game is not frozen at once.
+FREEZE_SECONDS = 45
+SAVE_SECONDS = 60
 TICK = 0.25
 IDLE_TICK = 1.0
 
@@ -38,6 +44,12 @@ class Profile:
     fullscreen = False
     stop_seconds = 6
     game = re.compile(r"$^")
+    # Applications of one family share a process, which is kept when one replaces another.
+    family = None
+    # A launcher itself must go on while its game is frozen, or its downloads stop.
+    launcher = False
+    # Seconds until an application that shows nothing is given up. None waits forever.
+    start_seconds = None
 
     def command(self, argv):
         return argv
@@ -46,6 +58,10 @@ class Profile:
         pass
 
     def stop_command(self):
+        return None
+
+    def reopen(self, argv):
+        """Command that shows the window of an application that runs without one."""
         return None
 
     def adjust(self, manager, windows):
@@ -60,6 +76,8 @@ class Profile:
 
 
 class Steam(Profile):
+    family = "steam"
+    launcher = True
     windowless = 10
     stop_seconds = 15
     # Steam itself runs in pressure-vessel too, so that name says nothing about games.
@@ -78,6 +96,9 @@ class Steam(Profile):
 
     def stop_command(self):
         return ["/usr/games/steam", "-shutdown"]
+
+    def reopen(self, argv):
+        return ["/usr/games/steam", "steam://open/main"]
 
     def accept(self, window):
         popup = window.is_steam and re.search(r"special offers|notification|news", window.title, re.I)
@@ -110,6 +131,9 @@ class Steam(Profile):
 class BigPicture(Steam):
     fullscreen = True
 
+    def reopen(self, argv):
+        return ["/usr/games/steam", "steam://open/bigpicture"]
+
     def adjust(self, manager, windows):
         self.settle(manager, windows)
         if any(self.accept(w) and w.viewable for w in windows):
@@ -118,7 +142,29 @@ class BigPicture(Steam):
                     manager.desktop.unmap(window)
 
 
+class SteamGame(Steam):
+    """One game, started by Steam in the background."""
+    windowless = 6
+    start_seconds = 300
+    client = re.compile(r"steam|steam big picture mode|friends list|special offers|.* - steam", re.I)
+
+    def command(self, argv):
+        return super().command(argv)
+
+    def reopen(self, argv):
+        return None
+
+    def accept(self, window):
+        # Its questions and errors still have to be answered, only the client stays hidden.
+        return super().accept(window) and not (window.is_steam and self.client.fullmatch(window.title.strip()))
+
+    def patience(self, app, names):
+        return self.windowless
+
+
 class Heroic(Profile):
+    family = "heroic"
+    launcher = True
     windowless = 8
     stop_seconds = 8
     game = re.compile(r"wineserver|/proton |legendary|gogdl|nile|umu-run", re.I)
@@ -126,8 +172,22 @@ class Heroic(Profile):
     def command(self, argv):
         return argv if "--no-sandbox" in argv else argv + ["--no-sandbox"]
 
+    def reopen(self, argv):
+        return self.command(argv)
+
     def prepare(self, manager):
         launchers_setup.configure_heroic(manager.owner, manager.desktop.size())
+
+
+class HeroicGame(Heroic):
+    windowless = 15
+    start_seconds = 300
+
+    def reopen(self, argv):
+        return None
+
+    def accept(self, window):
+        return super().accept(window) and "heroic" not in window.wm_class.split()
 
 
 class Browser(Profile):
@@ -162,6 +222,19 @@ PROFILES = {
 }
 
 
+def profile_of(app):
+    if app.startswith("steam-") and app not in PROFILES:
+        return SteamGame()
+    if re.match(r"(epic|gog|amazon|sideload)-", app):
+        return HeroicGame()
+    return PROFILES.get(app, Profile)()
+
+
+def downloading():
+    """Whether Steam is installing or updating something."""
+    return any(game["progress"] is not None for game in library.games())
+
+
 def sandbox_flags():
     """Chrome's sandbox needs user namespaces, which some hosts forbid."""
     try:
@@ -188,6 +261,15 @@ class Session:
         self.stopping = None
         self.killed = False
         self.focus = None
+        self.windows = []
+        # The hub took over because no window was left on the screen.
+        self.parked = False
+        self.blank_since = None
+        self.frozen = set()
+        # The launcher that was open before one of its games, shown again afterwards.
+        self.origin = None
+        self.unsaved = 0.0
+        self.counted = time.monotonic()
 
 
 class Manager:
@@ -199,6 +281,8 @@ class Manager:
         self.owner = (os.getuid(), os.getgid())
         self.app = None
         self.view = "hub"
+        # The hub opens its quick menu over a picture of the application.
+        self.menu = False
         self.next = None
         self.error = None
         self.hub_id = None
@@ -207,6 +291,13 @@ class Manager:
         self.placed = set()
         self.home = gamepads.HomeCombo()
         self.quit = False
+        self.preview = None
+        self.present = True
+        self.failed = None
+        self.seen_twice = 0
+        self.alone_since = None
+        self.checked = 0.0
+        self.screen = None
         os.makedirs(LOG_DIR, exist_ok=True)
 
     # --- Processes ----------------------------------------------------
@@ -268,11 +359,19 @@ class Manager:
         if action == "launch":
             return self.request_launch(request.get("app"), bool(request.get("restart")))
         if action == "hub":
+            self.menu = False
             self.show_hub()
+        elif action == "menu":
+            if not self.app or not self.app.window_seen:
+                return {"status": "error", "error": "Nothing is running"}
+            self.open_menu()
         elif action == "resume":
             if not self.app or self.app.stopping:
                 return {"status": "error", "error": "Nothing is running"}
-            self.show_app()
+            if not self.show_app(request.get("window")):
+                return {"status": "error", "error": "It is running without a window"}
+        elif action == "next-window":
+            self.next_window()
         elif action == "stop":
             self.next = None
             self.stop_app()
@@ -288,6 +387,10 @@ class Manager:
         state = "idle" if not app else "stopping" if app.stopping else "running" if app.window_seen else "starting"
         return {
             "status": "ok", "state": state, "view": self.view, "app": app.app if app else None,
+            "windows": [{"id": w.id, "title": w.title or w.wm_class.split(" ")[0], "minimized": bool(w.iconic),
+                         "active": w.id == app.focus} for w in app.windows] if app else [],
+            "menu": self.menu, "paused": bool(app and app.frozen), "connected": self.present,
+            "background": bool(app and app.parked), "preview": self.preview if app else None,
             "next": self.next, "seconds": round(time.monotonic() - app.started) if app else 0,
             "error": self.error}
 
@@ -301,6 +404,8 @@ class Manager:
                 self.next = None
                 self.show_app()
                 return {"status": "ok", **self.status()}
+            if self.hand_over(app):
+                return {"status": "ok", **self.status()}
             self.next = app
             self.show_hub()
             self.stop_app()
@@ -311,7 +416,7 @@ class Manager:
         return {"status": "ok", **self.status()}
 
     def launch(self, app):
-        profile = PROFILES.get(app, Profile)()
+        profile = profile_of(app)
         self.app = Session(app, profile)
         self.placed.clear()
         print(f"[session] Starting {app}.")
@@ -330,10 +435,42 @@ class Manager:
         except OSError as e:
             self.finish(f"{app} could not be started: {e}")
 
+    def hand_over(self, name):
+        """Start a game with the launcher that is already open, instead of restarting it."""
+        app, profile = self.app, profile_of(name)
+        if not profile.family or profile.family != app.profile.family or not isinstance(profile, (SteamGame, HeroicGame)):
+            return False
+        names = [processes.name(pid) for pid in processes.members(app.id)]
+        if not app.window_seen or any(app.profile.game.search(n) for n in names):
+            return False
+        argv = launchers.command(name)
+        if not argv:
+            return False
+        print(f"[session] Starting {name} with {app.app}.")
+        self.save_activity(app)
+        origin = app.origin or (app.app if app.windows else None)
+        app.app, app.profile, app.origin = name, profile, origin
+        app.started = app.counted = time.monotonic()
+        app.window_seen, app.windows, app.focus, app.windowless_since = False, [], None, None
+        self.show_hub()
+        self.spawn(profile.command(argv), app.id, name)
+        return True
+
+    def hand_back(self):
+        """The game has ended and its launcher is still there."""
+        app = self.app
+        print(f"[session] {app.app} has ended, going back to {app.origin}.")
+        self.save_activity(app)
+        app.app, app.origin = app.origin, None
+        app.profile = profile_of(app.app)
+        app.settled, app.windowless_since, app.focus = True, None, None
+        self.show_hub()
+
     def stop_app(self):
         app = self.app
         if not app or app.stopping:
             return
+        self.wake()
         print(f"[session] Stopping {app.app}.")
         app.stopping = time.monotonic()
         command = app.profile.stop_command()
@@ -349,7 +486,10 @@ class Manager:
         if error:
             print(f"[session] {error}")
         self.error = error
-        self.app = None
+        if self.app:
+            self.save_activity(self.app)
+        self.app = self.preview = None
+        self.menu = False
         upcoming, self.next = self.next, None
         if upcoming:
             self.launch(upcoming)
@@ -366,26 +506,71 @@ class Manager:
         return [w for w in windows if not self.is_hub(w) and w.kind not in ("DESKTOP", "DOCK")
                 and not SHELL_CLASSES & set(w.wm_class.split())]
 
-    def show_hub(self):
+    def show_hub(self, parked=False):
         windows = self.desktop.list()
-        if self.view == "app" and self.app:
-            self.app.focus = self.desktop.active_id()
+        if self.app:
+            if self.view == "app":
+                active = self.desktop.active_id()
+                if any(w.id == active for w in self.app.windows):
+                    self.app.focus = active
+                if any(w.shown for w in self.app.windows):
+                    self.take_preview()
+            self.app.parked = parked
+            self.app.blank_since = None
         self.view = "hub"
         for window in windows:
             if self.is_hub(window):
                 self.desktop.activate(window)
                 self.desktop.set_state(window, True, "FULLSCREEN")
 
-    def show_app(self):
-        self.view = "app"
+    def open_menu(self):
+        self.show_hub()
+        self.menu = True
+
+    def take_preview(self):
+        """Picture of the application for the hub."""
+        try:
+            config.write_atomic(config.PREVIEW_FILE, pictures.png(*self.desktop.picture(960), level=1), 0o600)
+            self.preview = time.time_ns() // 1_000_000
+        except Exception as e:
+            print(f"[session] No preview: {type(e).__name__}: {e}")
+
+    def show_app(self, wanted=None):
+        """Bring the application back. Return whether it has something to show."""
+        app = self.app
         windows = self.desktop.list()
+        candidates = [w for w in self.app_windows(windows) if app.profile.accept(w)]
+        if not app.window_seen:
+            return True
+        if not candidates and app.app != "desktop":
+            command = app.profile.reopen(launchers.command(app.app) or [])
+            if command:
+                # The hub stays until the window is there.
+                app.parked = True
+                self.spawn(command, app.id, app.app)
+            return bool(command)
+        self.view, self.menu = "app", False
+        app.parked = False
+        app.blank_since = None
+        if candidates:
+            # A dialog can wait behind the window that was used last.
+            chosen = next((w for w in candidates if w.id == wanted), None) \
+                or next((w for w in candidates if w.id == app.focus), None) \
+                or next((w for w in reversed(candidates) if w.shown), candidates[-1])
+            app.focus = chosen.id
+            self.desktop.activate(chosen)
         for window in windows:
             if self.is_hub(window):
                 self.desktop.minimize(window)
-        candidates = [w for w in self.app_windows(windows) if self.app.profile.accept(w)]
-        if candidates:
-            focused = next((w for w in candidates if w.id == self.app.focus), candidates[-1])
-            self.desktop.activate(focused)
+        return True
+
+    def next_window(self):
+        app = self.app
+        if not app or not app.windows:
+            return
+        order = sorted(w.id for w in app.windows)
+        current = self.desktop.active_id() if self.view == "app" else app.focus
+        self.show_app(order[(order.index(current) + 1) % len(order)] if current in order else order[0])
 
     def close_window(self):
         active = self.desktop.active_id()
@@ -393,15 +578,34 @@ class Manager:
             if window.id == active:
                 self.desktop.close(window)
 
-    def place(self, window):
-        """Fill the screen once with a new main window."""
-        if window.id in self.placed or window.kind != "NORMAL" or window.transient:
+    def place(self, window, windows):
+        """Arrange a new window once. The player is free to move it afterwards."""
+        if window.id in self.placed:
             return
         self.placed.add(window.id)
-        if self.app.profile.fullscreen:
-            self.desktop.set_state(window, True, "FULLSCREEN")
+        screen = self.desktop.size()
+        choice = arrange(window, windows, screen)
+        if choice == FILL:
+            states = ("FULLSCREEN",) if self.app.profile.fullscreen else ("MAXIMIZED_VERT", "MAXIMIZED_HORZ")
+            self.desktop.set_state(window, True, *states)
+            return
+        covering = next((w for w in windows if w.fullscreen and w.shown and w.id != window.id
+                         and w.pid == window.pid is not None), None)
+        if covering and not window.transient:
+            self.desktop.attach(window, covering)
+        if choice == CENTER:
+            self.desktop.set_state(window, False, "MAXIMIZED_VERT", "MAXIMIZED_HORZ")
+            self.desktop.move(window, max(0, (screen[0] - window.width) // 2),
+                              max(TITLE_BAR, (screen[1] - window.height) // 2))
+            self.desktop.activate(window)
         else:
-            self.desktop.set_state(window, True, "MAXIMIZED_VERT", "MAXIMIZED_HORZ")
+            self.recover(window, screen)
+
+    def recover(self, window, screen):
+        """A window outside of the screen cannot be reached, for example after a change of size."""
+        position = inside(window, screen)
+        if position and window.shown and not window.fullscreen and window.width < screen[0]:
+            self.desktop.move(window, *position)
 
     # --- Main loop ----------------------------------------------------------
 
@@ -414,9 +618,14 @@ class Manager:
             if self.hub_id:
                 processes.kill(processes.members(self.hub_id))
             self.start_hub()
-        if self.view == "app" and self.home.triggered():
-            self.show_hub()
-            return
+        if self.home.triggered():
+            if self.view == "app":
+                self.open_menu()
+                return
+            if self.app and self.app.window_seen and not self.app.parked:
+                self.show_app()
+                return
+        self.watch_clients()
         if self.app:
             self.watch_app(windows)
         # A hub that has just started must not cover a running application.
@@ -424,10 +633,71 @@ class Manager:
             for window in hub:
                 self.desktop.minimize(window)
         elif self.view == "hub" and any(w.iconic for w in hub):
-            self.show_hub()
+            # The window manager has not handled the last request yet.
+            self.show_hub(parked=bool(self.app and self.app.parked))
+
+    def watch_clients(self):
+        """Free the machine when nobody is connected, the way the player has chosen."""
+        now = time.monotonic()
+        if now - self.checked < 1:
+            return
+        self.checked = now
+        # The health check connects for an instant. A player stays.
+        self.seen_twice = self.seen_twice + 1 if clients.connected() != 0 else 0
+        if self.seen_twice >= 2:
+            self.present, self.alone_since = True, None
+            self.wake()
+            return
+        if self.seen_twice:
+            return
+        self.present = False
+        self.alone_since = self.alone_since or now
+        app = self.app
+        if not app or app.stopping or not app.window_seen:
+            return
+        alone, settings = now - self.alone_since, records.settings()
+        if app.frozen and not settings["pause"]:
+            self.wake()
+        if settings["idle_minutes"] and alone >= settings["idle_minutes"] * 60:
+            if app.profile.launcher and downloading():
+                return
+            print(f"[session] Nobody is connected since {settings['idle_minutes']} minutes.")
+            self.stop_app()
+        elif settings["pause"] and alone >= FREEZE_SECONDS and not app.frozen and app.app != "desktop":
+            alive = processes.members(app.id)
+            if app.profile.launcher:
+                alive = processes.tree(pid for pid in alive if app.profile.game.search(processes.name(pid)))
+            if alive:
+                print(f"[session] Pausing {app.app}.")
+                app.frozen = alive
+                processes.freeze(alive)
+
+    def wake(self):
+        if self.app and self.app.frozen:
+            print(f"[session] Continuing {self.app.app}.")
+            processes.thaw(self.app.frozen)
+            self.app.frozen = set()
+
+    def count_time(self, app, now):
+        elapsed, app.counted = min(5.0, now - app.counted), now
+        if app.window_seen and not app.frozen and not app.stopping:
+            app.unsaved += elapsed
+            if app.unsaved >= SAVE_SECONDS:
+                self.save_activity(app)
+
+    @staticmethod
+    def save_activity(app):
+        if not app.window_seen:
+            return
+        try:
+            records.add_activity(app.app, time.time(), round(app.unsaved))
+        except OSError as e:
+            print(f"[session] The time played was not saved: {e}")
+        app.unsaved = 0.0
 
     def watch_app(self, windows):
         app, now = self.app, time.monotonic()
+        self.count_time(app, now)
         alive = processes.members(app.id)
         # A process cannot be recognized for an instant while it replaces itself (exec).
         if alive:
@@ -438,7 +708,8 @@ class Manager:
         if app.stopping:
             waited = now - app.stopping
             if gone:
-                return self.finish()
+                failed, self.failed = self.failed, None
+                return self.finish(failed)
             if waited > app.profile.stop_seconds:
                 if waited > app.profile.stop_seconds + 4:
                     processes.kill(alive)
@@ -453,16 +724,17 @@ class Manager:
                 if early else None)
         mine = self.app_windows(windows)
         app.profile.adjust(self, mine)
-        visible = [w for w in mine if app.profile.accept(w) and (w.viewable or w.iconic)]
-        if visible:
+        app.windows = [w for w in mine if app.profile.accept(w) and (w.viewable or w.iconic)]
+        shown = [w for w in app.windows if w.shown]
+        if app.app != "desktop":
+            self.follow(app, shown, now)
+            screen = self.desktop.size()
+            if screen != self.screen:
+                self.screen = screen
+                for window in shown:
+                    self.recover(window, screen)
+        if app.windows:
             app.windowless_since = None
-            for window in visible:
-                if window.viewable:
-                    self.place(window)
-            if not app.window_seen:
-                app.window_seen = True
-                print(f"[session] {app.app} is ready.")
-                self.show_app()
         elif app.window_seen and app.profile.windowless:
             names = [processes.name(pid) for pid in alive]
             if any(app.profile.game.search(name) for name in names):
@@ -470,11 +742,51 @@ class Manager:
             elif app.windowless_since is None:
                 app.windowless_since = now
             elif now - app.windowless_since > app.profile.patience(app, names):
+                if app.origin:
+                    return self.hand_back()
                 print(f"[session] The windows of {app.app} were closed.")
                 self.stop_app()
         return None
 
+    def follow(self, app, shown, now):
+        """Show the application while it has a window on the screen, and the hub otherwise.
+        Without this, minimizing or closing the last window leaves an empty screen."""
+        for window in shown:
+            self.place(window, app.windows)
+        if not app.window_seen:
+            if shown:
+                app.window_seen = True
+                print(f"[session] {app.app} is ready.")
+                self.show_app()
+            elif app.windows:
+                self.desktop.activate(app.windows[-1])
+            elif app.profile.start_seconds and now - app.started > app.profile.start_seconds:
+                names = [processes.name(pid) for pid in processes.members(app.id)]
+                if downloading() or any(app.profile.game.search(name) for name in names):
+                    return
+                self.failed = f"{app.app} did not start. Open {app.profile.family.title()} to see why."
+                self.stop_app()
+        elif self.view == "app":
+            if shown:
+                app.blank_since = None
+                active = self.desktop.active_id()
+                if any(w.id == active for w in shown):
+                    app.focus = active
+                elif not active:
+                    # Keys and controllers go nowhere without an active window.
+                    self.desktop.activate(shown[-1])
+            elif app.blank_since is None:
+                app.blank_since = now
+            elif now - app.blank_since > BLANK_SECONDS:
+                print(f"[session] {app.app} has no window on the screen, showing the hub.")
+                self.show_hub(parked=True)
+        elif app.parked and shown:
+            self.show_app(shown[-1].id)
+
     def shutdown(self):
+        self.wake()
+        if self.app:
+            self.save_activity(self.app)
         for session_id in (self.app.id if self.app else None, self.hub_id):
             if session_id:
                 processes.terminate(processes.members(session_id))
@@ -538,6 +850,7 @@ def main():
     server = listen()
     selector = selectors.DefaultSelector()
     selector.register(server, selectors.EVENT_READ)
+    selector.register(manager.desktop, selectors.EVENT_READ)
     manager.start_hub()
     first = os.environ.get("LAUNCHER", "menu").strip().lower()
     if first not in ("", "menu", "hub"):
@@ -546,9 +859,15 @@ def main():
             print(f"[session] LAUNCHER={first}: {result['error']}")
     try:
         while not manager.quit:
-            settled = manager.app and manager.app.window_seen and not manager.app.stopping and manager.view == "app"
-            for _ in selector.select(IDLE_TICK if settled else TICK):
-                answer(server.accept()[0], manager)
+            settled = (manager.app and manager.app.window_seen and not manager.app.stopping
+                       and manager.view == "app" and manager.app.blank_since is None)
+            waiting = 0 if manager.desktop.drain() else IDLE_TICK if settled else TICK
+            for key, _ in selector.select(waiting):
+                if key.fileobj is server:
+                    answer(server.accept()[0], manager)
+                elif not manager.desktop.drain():
+                    # Readable without an event: the connection to the X server is closed.
+                    manager.desktop.size()
             try:
                 manager.tick()
             except Exception:

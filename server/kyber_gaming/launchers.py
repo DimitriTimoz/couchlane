@@ -5,7 +5,7 @@ import re
 import shlex
 import shutil
 
-from . import config
+from . import config, library
 
 BUILTIN = {"desktop", "rom-manager"}
 SEARCH_PATH = "/usr/games:/usr/local/games:/opt/Heroic:/usr/local/bin:/usr/bin:/bin"
@@ -40,10 +40,10 @@ def load():
 
 
 def command(launcher_id):
-    """Command line of a launcher, or None when it is unknown or not installed."""
+    """Command line of a launcher or of an installed game, or None when it is unknown or not installed."""
     for item in load()["items"]:
         if item["id"] == launcher_id:
             argv = parse_command(item.get("command"))
             binary = shutil.which(argv[0], path=SEARCH_PATH) if argv else None
             return [os.path.abspath(binary), *argv[1:]] if binary else None
-    return None
+    return library.command(launcher_id)
