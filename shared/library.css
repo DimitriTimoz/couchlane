@@ -1,0 +1,157 @@
+/* The game library (library.js). Sizes use em, so the hub and the web client set the scale. */
+.library { display: grid; grid-template-columns: 13.5em minmax(0, 1fr); gap: 2.2em; min-height: 0; }
+.library-rail { display: flex; flex-direction: column; gap: 0.15em; overflow-y: auto; padding: 0.3em; }
+
+.library-collection {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.8em;
+    padding: 0.6em 0.9em;
+    border: 0;
+    border-radius: 0.6em;
+    background: none;
+    color: var(--k-muted);
+    font-weight: 550;
+    text-align: left;
+    cursor: pointer;
+}
+
+.library-collection:hover { color: var(--k-text); }
+.library-collection[aria-current="true"] { background: rgb(255 255 255 / 0.1); color: #fff; }
+.library-number { font-size: 0.82em; font-variant-numeric: tabular-nums; opacity: 0.75; }
+
+.library-main { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.library-bar { display: flex; align-items: center; gap: 0.7em; padding: 0.3em 0.4em 1em; }
+.library-bar .k-btn, .library-bar .k-input { min-height: 2.6em; font-size: 0.9em; }
+.library-bar .library-search { width: 17em; }
+.library-choice { font-weight: 450; color: var(--k-muted); }
+.library-choice b { color: var(--k-text); font-weight: 600; }
+.library-count { margin-left: auto; color: var(--k-muted); font-size: 0.9em; font-variant-numeric: tabular-nums; }
+
+.library-body { position: relative; flex: 1; min-height: 0; display: flex; }
+
+.library-grid {
+    --tile: 9.2em;
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(var(--tile), 1fr));
+    align-content: start;
+    gap: 1.1em;
+    padding: 0.6em 0.6em 6em;
+    overflow-y: auto;
+    scrollbar-width: none;
+}
+
+.library-grid[data-size="large"] { --tile: 12.5em; }
+.library-grid[data-size="small"] { --tile: 6.4em; gap: 0.8em; }
+.library-empty { grid-column: 1 / -1; margin: 5em auto; max-width: 28em; color: var(--k-muted); font-size: 1.1em; line-height: 1.5; text-align: center; }
+
+.library-letters { display: flex; flex-direction: column; justify-content: center; width: 1.8em; margin-left: 0.4em; }
+
+.library-letters button {
+    flex: 0 1 1.75em;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--k-muted);
+    font-size: 0.78em;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.library-letters button:hover { color: #fff; }
+
+.library-letter {
+    position: absolute;
+    left: 50%;
+    top: 42%;
+    display: grid;
+    place-items: center;
+    width: 1.5em;
+    height: 1.5em;
+    margin: -0.75em 0 0 -0.75em;
+    border-radius: 0.28em;
+    background: rgb(5 7 10 / 0.86);
+    font-size: 6em;
+    font-weight: 750;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+}
+
+.library-letter.on { opacity: 1; }
+
+/* One game, here and in the rows of the home screen */
+.game {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 2 / 3;
+    padding: 0;
+    border: 0;
+    border-radius: 0.7em;
+    background: hsl(var(--hue) 22% 15%);
+    color: #fff;
+    cursor: pointer;
+    content-visibility: auto;
+    transition: transform 0.16s ease-out;
+}
+
+.game:focus-visible { outline: 0.2em solid #fff; outline-offset: 0.2em; transform: scale(1.04); z-index: 1; }
+.game-cover { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; }
+.game-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+.game-title {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: flex-end;
+    padding: 0.8em;
+    font-size: 1.1em;
+    font-weight: 700;
+    line-height: 1.15;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.pictured .game-title { display: none; }
+.missing .game-cover { opacity: 0.42; }
+
+.game-badge {
+    position: absolute;
+    left: 0.5em;
+    bottom: 0.7em;
+    max-width: calc(100% - 1em);
+    padding: 0.25em 0.6em;
+    border-radius: 0.4em;
+    background: rgb(5 7 10 / 0.88);
+    font-size: 0.78em;
+    font-weight: 600;
+}
+
+.game-badge:empty { display: none; }
+.game:not(.pictured) .game-badge { bottom: auto; top: 0.7em; }
+.game-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 0.28em; overflow: hidden; border-radius: 0 0 0.7em 0.7em; background: rgb(0 0 0 / 0.5); }
+.game-progress i { display: block; height: 100%; background: #fff; transform-origin: left; }
+
+.favorite::after {
+    content: "";
+    position: absolute;
+    right: 0.6em;
+    top: 0;
+    width: 1em;
+    height: 1.5em;
+    background: #fff;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 74%, 0 100%);
+}
+
+@media (max-width: 760px) {
+    .library { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 0.8em; }
+    .library-rail { flex-direction: row; overflow-x: auto; scrollbar-width: none; }
+    .library-collection { white-space: nowrap; }
+    .library-bar { flex-wrap: wrap; }
+    .library-bar .library-search { width: 100%; }
+    .library-grid { --tile: 6.8em; gap: 0.7em; }
+}
