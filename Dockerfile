@@ -65,7 +65,8 @@ RUN git apply /tmp/patches/kymedia-vaapi-low-power.patch && \
         libv4l-dev libxcb-shm0-dev libxcb-randr0-dev libedit-dev libcap-dev && \
     rm -rf /var/lib/apt/lists/* && \
     git submodule update --init --depth 1 subprojects/txproto subprojects/libavconv && \
-    git -C subprojects/txproto apply /tmp/patches/txproto-virtual-monitor.patch && \
+    git -C subprojects/txproto apply /tmp/patches/txproto-virtual-monitor.patch \
+        /tmp/patches/txproto-capability-log.patch && \
     sed -i 's|git@gitlab.com:${ROOT_NAMESPACE}/|https://gitlab.com/kyber.stream/|g' build-linux.sh && \
     sed -i 's|git@gitlab.com:|https://gitlab.com/|g' build-linux.sh && \
     sed -i 's|"-Dbuild_server=enabled"|"-Dbuild_server=enabled" "-Dbuild_client=disabled"|g' build-linux.sh && \

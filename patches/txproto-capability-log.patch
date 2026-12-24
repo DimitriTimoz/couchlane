@@ -1,0 +1,24 @@
+diff --git a/src/iosys_drm_wrapper.c b/src/iosys_drm_wrapper.c
+index de7dfa3..a9db4d3 100644
+--- a/src/iosys_drm_wrapper.c
++++ b/src/iosys_drm_wrapper.c
+@@ -1,4 +1,5 @@
+ #include <ctype.h>
++#include <stdatomic.h>
+ #include <sys/capability.h>
+ #include <fcntl.h>
+ #include <unistd.h>
+@@ -22,8 +23,11 @@ static cap_t cap_sys_admin_scope_create(void* ctx, bool verbose) {
+     cap_value_t sys_admin = CAP_SYS_ADMIN;
+     if (cap_set_flag(caps, CAP_EFFECTIVE, 1, &sys_admin, CAP_SET) ||
+         cap_set_proc(caps)) {
+-        if (verbose)
+-            sp_log(ctx, SP_LOG_ERROR, "failed to get CAP_SYS_ADMIN permission\n");
++        /* The cards are polled every second and can be listed without this permission,
++         * which only the DRM capture needs: say it once. */
++        static atomic_flag reported = ATOMIC_FLAG_INIT;
++        if (verbose && !atomic_flag_test_and_set(&reported))
++            sp_log(ctx, SP_LOG_WARN, "no CAP_SYS_ADMIN permission, DRM capture is not available\n");
+         cap_free(caps);
+         return NULL;
+     }
