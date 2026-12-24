@@ -8,7 +8,8 @@ const CANVAS = 'stream';
 // An automatic bitrate starts here and follows the delay of the network.
 const START = 25_000_000;
 const LOWEST = 4_000_000;
-const HIGHEST = 80_000_000;
+// Above this, a better picture cannot be seen. In bits for each pixel.
+const ENOUGH = 0.28;
 
 const FAILURES = {
     network_error: 'The stream server cannot be reached. Check that port 8080 is open for TCP and UDP.',
@@ -63,6 +64,7 @@ export class Player {
         this.config = builder.build();
         this.bitrate = settings.bitrate || START;
         this.automatic = !settings.bitrate;
+        this.rate = settings.rate;
         this.volume = volume;
         this.adapter = setInterval(() => this.adapt(), 1000);
         this.resizer.observe(this.container);
@@ -178,7 +180,7 @@ export class Player {
     }
 
     apply(bitrate) {
-        this.bitrate = Math.round(Math.min(HIGHEST, Math.max(LOWEST, bitrate)));
+        this.bitrate = Math.round(bitrate);
         this.client?.set_bitrate(this.bitrate).catch(() => {});
     }
 
@@ -192,13 +194,15 @@ export class Player {
         if (network === null || fps < 10) return;
         this.delays = [...(this.delays || []).slice(-29), network];
         const usual = Math.min(...this.delays);
+        const [width, height] = this.size || [1920, 1080];
+        const highest = Math.max(LOWEST, width * height * this.rate * ENOUGH);
         this.calm = (this.calm || 0) + 1;
         if (network > usual * 1.5 + 12) {
             // A new bitrate needs a moment before its effect is visible.
-            if (this.calm > 2) this.apply(this.bitrate * 0.7);
+            if (this.calm > 2) this.apply(Math.max(LOWEST, this.bitrate * 0.7));
             this.calm = 0;
-        } else if (this.calm >= 8 && this.bitrate < HIGHEST) {
-            this.apply(this.bitrate * 1.15);
+        } else if (this.calm >= 8 && this.bitrate < highest) {
+            this.apply(Math.min(highest, this.bitrate * 1.15));
             this.calm = 3;
         }
     }
