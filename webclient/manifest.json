@@ -1,0 +1,13 @@
+{
+    "name": "Kyber Gaming",
+    "short_name": "Kyber",
+    "start_url": "./",
+    "scope": "./",
+    "display": "fullscreen",
+    "background_color": "#07090d",
+    "theme_color": "#07090d",
+    "icons": [
+        { "src": "shared/favicon.svg", "sizes": "any", "type": "image/svg+xml" },
+        { "src": "shared/icon-512.png", "sizes": "512x512", "type": "image/png" }
+    ]
+}

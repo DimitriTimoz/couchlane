@@ -25,9 +25,9 @@
 .library-bar { display: flex; align-items: center; gap: 0.7em; padding: 0.3em 0.4em 1em; }
 .library-bar .k-btn, .library-bar .k-input { min-height: 2.6em; font-size: 0.9em; }
 .library-bar .library-search { width: 17em; }
-.library-choice { font-weight: 450; color: var(--k-muted); }
+.library-choice { flex: none; white-space: nowrap; font-weight: 450; color: var(--k-muted); }
 .library-choice b { color: var(--k-text); font-weight: 600; }
-.library-count { margin-left: auto; color: var(--k-muted); font-size: 0.9em; font-variant-numeric: tabular-nums; }
+.library-count { white-space: nowrap; margin-left: auto; color: var(--k-muted); font-size: 0.9em; font-variant-numeric: tabular-nums; }
 
 .library-body { position: relative; flex: 1; min-height: 0; display: flex; }
 
@@ -152,6 +152,9 @@
     .library-rail { flex-direction: row; overflow-x: auto; scrollbar-width: none; }
     .library-collection { white-space: nowrap; }
     .library-bar { flex-wrap: wrap; }
+    .library-letters { display: none; }
     .library-bar .library-search { width: 100%; }
     .library-grid { --tile: 6.8em; gap: 0.7em; }
 }
+
+@media (max-width: 1000px) and (max-height: 480px) { .library { grid-template-columns: 9.5em minmax(0, 1fr); gap: 1em; } .library-letters { display: none; } }

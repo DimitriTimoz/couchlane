@@ -250,8 +250,21 @@ const tests = {
         await login(info.password);
         await page.until('document.querySelector("#serverName").textContent === "Living room"');
         assert.equal(await page.eval('JSON.stringify({...localStorage}).includes("test-password")'), false, 'the password is never stored');
-        await page.shot('web-lobby');
-        await page.eval('document.querySelector("#openLibrary").click()');
+        await page.until('document.querySelectorAll("#games .game").length > 60');
+        await page.until('document.querySelectorAll("#games .pictured").length > 5');
+        await page.shot('web-games');
+        await page.eval('document.querySelector("#games .game").click()');
+        await page.until('document.querySelector("#details").open');
+        await page.shot('web-details');
+        await page.eval('document.querySelector("#details").close()');
+        const tab = (name) => page.eval(`[...document.querySelectorAll('#tabs button')].find((b) => b.textContent === '${name}').click()`);
+        await tab('Captures');
+        await page.until('document.querySelectorAll("#captures figure").length === 5');
+        await page.shot('web-captures');
+        await tab('Settings');
+        await page.until('!document.querySelector("#saves").hidden && !document.querySelector("#serverSettings").hidden');
+        await page.shot('web-settings');
+        await tab('Files');
         await page.until('document.querySelectorAll(".roms-row").length === 3');
         assert.equal(await page.eval('document.querySelectorAll(".roms-row b").length'), 0, 'file names are not HTML');
         await page.eval(`(() => {
@@ -264,7 +277,7 @@ const tests = {
         await page.until('document.querySelector(".roms-status").textContent.includes("Uploaded big.nsp")');
         const stored = readFileSync(join(info.roms, 'eglantine/games/big.nsp'));
         assert.ok(stored.length === 40 * 1024 * 1024 && stored.every((byte) => byte === 7));
-        await page.shot('web-library');
+        await page.shot('web-files');
         assert.deepEqual(page.errors.filter((text) => !text.includes('401')), []);
     },
     async 'web: a failed stream returns to the settings'() {
@@ -275,6 +288,34 @@ const tests = {
         await page.shot('web-connecting');
         await page.eval('document.querySelector("#coverCancel").click()');
         await page.until('!document.querySelector("#lobby").hidden && document.querySelector("#stage").hidden');
+        await page.eval('import("./server.js").then(({ api }) => api("POST", "/api/session", { action: "stop" })).then(() => true)');
+        assert.deepEqual(page.errors.filter((text) => text.includes('exceptionId')), []);
+    },
+    async 'web: the menu in a phone, with the controls on the screen'() {
+        const page = await open('about:blank');
+        await page.send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 2, mobile: true });
+        await page.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+        await page.send('Page.navigate', { url: info.web });
+        await page.until('!document.querySelector("#lobby").hidden && document.querySelectorAll("#games .game").length');
+        await page.shot('web-phone');
+        await page.eval('import("./stage.js").then((stage) => { stage.connect(); })');
+        await page.until('!document.querySelector("#stage").hidden');
+        await page.key('F10');
+        await page.until('!document.querySelector("#menu").hidden');
+        assert.equal(await page.eval('document.activeElement.id'), 'menuResume');
+        await page.shot('web-phone-menu');
+        await page.eval('[...document.querySelectorAll("#menuTouch button")].find((b) => b.textContent === "Controller").click()');
+        assert.equal(await page.eval('navigator.getGamepads().filter(Boolean).length'), 1, 'the game sees a controller');
+        await page.key('F10');
+        await page.key('ArrowDown');
+        assert.equal(await page.eval('document.activeElement.id'), 'menuShot');
+        await page.key('ArrowRight');
+        assert.equal(await page.eval('document.activeElement.id'), 'menuType');
+        await page.eval('document.querySelector("#menuDisconnect").click()');
+        await page.until('!document.querySelector("#lobby").hidden');
+        assert.equal(await page.eval('navigator.getGamepads().filter(Boolean).length'), 0);
+        await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+        await page.shot('web-phone-portrait');
         assert.deepEqual(page.errors.filter((text) => text.includes('exceptionId')), []);
     },
     async 'web: opened by the desktop client, only the player is shown'() {
