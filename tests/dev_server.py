@@ -19,29 +19,77 @@ import time
 from unittest.mock import patch
 
 from helpers import ROOT
-from kyber_gaming import auth, config, http_api, launchers, telemetry, tls
+from kyber_gaming import auth, config, http_api, launchers, library, pictures, records, saves, telemetry, tls
 
 CREDENTIALS = {"user": "gamer", "password": "test-password", "token_key": "ab" * 32, "kiosk_token": "kiosk"}
 
 
 class FakeSession(socketserver.StreamRequestHandler):
-    state = {"state": "idle", "view": "hub", "app": None, "next": None, "seconds": 0, "error": None}
-    log = []
+    state = {"state": "idle", "view": "hub", "app": None, "next": None, "seconds": 0, "error": None, "windows": [],
+             "menu": False, "paused": False, "background": False, "preview": None, "connected": True}
 
     def handle(self):
         request, state = json.loads(self.rfile.readline()), self.state
         action = request.pop("action")
-        if action != "status":
-            self.log.append(action)
         if action == "launch":
             if request["app"] == "heroic":
                 state.update(error="heroic closed before showing a window")
             else:
                 state.update(state="starting", app=request["app"], error=None)
-                threading.Timer(1.5, lambda: state["app"] and state.update(state="running")).start()
+                threading.Timer(1.5, lambda: state["app"] and state.update(
+                    state="running", seconds=4000, preview=int(time.time() * 1000), windows=[
+                        {"id": 1, "title": "Main window", "minimized": False, "active": True},
+                        {"id": 2, "title": "Mission planner", "minimized": True, "active": False}])).start()
         elif action == "stop":
-            state.update(state="idle", app=None)
+            state.update(state="idle", app=None, menu=False, windows=[], preview=None)
+        elif action in ("menu", "hub", "resume"):
+            # The browser of the tests always shows the hub, as if the game was left at once.
+            state.update(menu=action == "menu")
         self.wfile.write(json.dumps({"status": "ok", **state}).encode() + b"\n")
+
+
+NAMES = """Alan Wake 2|Animal Well|Astroneer|Baldur's Gate 3|Balatro|Brotato|Celeste|Citizen Sleeper|Control|Cuphead|
+Cyberpunk 2077|Dave the Diver|Death Stranding|Deep Rock Galactic|Disco Elysium|Divinity: Original Sin 2|Dead Cells|Elden Ring|
+Factorio|Fez|Firewatch|Forza Horizon 5|Gris|Hades|Hades II|Half-Life 2|Hollow Knight|Inside|Into the Breach|It Takes Two|
+Kerbal Space Program|Kentucky Route Zero|The Last Campfire|Limbo|Lies of P|Metaphor: ReFantazio|Microsoft Flight Simulator 2024|
+Neon White|No Man's Sky|Nine Sols|Ori and the Will of the Wisps|Outer Wilds|Pentiment|Persona 5 Royal|Portal 2|Prey|Rain World|
+Red Dead Redemption 2|Resident Evil 4|Return of the Obra Dinn|Satisfactory|Sea of Stars|Sekiro: Shadows Die Twice|
+Sid Meier's Civilization VI|Slay the Spire|Stardew Valley|Subnautica|The Talos Principle 2|Terraria|Titanfall 2|Tunic|
+Undertale|Vampire Survivors|The Witcher 3: Wild Hunt|The Witness|XCOM 2|Yakuza 0|140|7 Days to Die""".replace("\n", "").split("|")
+
+
+def drawing(width, height, seed):
+    """A picture that stands for the art of a game: no real art belongs in this repository."""
+    a, b = ((seed * 53) % 160 + 40, (seed * 97) % 120 + 20, (seed * 31) % 170 + 40), ((seed * 71) % 70, 20, (seed * 13) % 90)
+    rows = []
+    for y in range(height):
+        row = bytearray()
+        for x in range(width):
+            t = (y / height + x / width) / 2
+            band = 26 if (x + y * 2 + seed * 9) // (width // 3) % 2 else 0
+            row += bytes(min(255, int(p + (q - p) * t) + band) for p, q in zip(a, b))
+        rows.append(bytes(row))
+    return pictures.png(width, height, rows)
+
+
+def fake_library(root):
+    """Every state a game can have, in a library that needs filters and a search."""
+    folder = os.path.join(root, "art")
+    os.makedirs(folder)
+    for i in range(12):
+        for kind, size in (("cover", (80, 120)), ("hero", (192, 62))):
+            with open(os.path.join(folder, f"{kind}{i}.png"), "wb") as f:
+                f.write(drawing(*size, i + 1))
+    now, found = int(time.time()), []
+    for i, name in enumerate(NAMES):
+        store = ("steam", "steam", "steam", "epic", "gog")[i % 5]
+        found.append({
+            "id": f"{store}-{1000 + i}", "store": store, "name": name, "size": (i * 7919 % 120 + 1) * 10 ** 9,
+            "last_played": now - i * 40000 if i % 3 == 0 else 0, "seconds": i * 5000 if i % 3 == 0 else 0,
+            "installed": i != 7, "progress": 42 if i == 7 else None, "cover": i % 6 != 5, "hero": i % 6 != 5,
+            "launcher": "steam" if store == "steam" else "heroic"})
+    by_id = {game["id"]: i for i, game in enumerate(found)}
+    return found, lambda game, kind: os.path.join(folder, f"{kind}{by_id[game] % 12}.png") if game in by_id else None
 
 
 class WebClient(http.server.SimpleHTTPRequestHandler):
@@ -89,6 +137,18 @@ def main():
                    SHARED_WEB_DIR=os.path.join(ROOT, "shared"),
                    LAUNCHERS_FILE=os.path.join(ROOT, "config/launchers.json")).start()
     patch.object(launchers, "load", load).start()
+    games, art = fake_library(root)
+    patch.multiple(library, games=lambda: games, artwork=art).start()
+    patch.multiple(config, HOME=root, GAMES_DIR=root, PREVIEW_FILE=os.path.join(root, "art/hero3.png")).start()
+    records.set_favorite("steam-1005", True)
+    os.makedirs(os.path.join(root, "captures"))
+    for i in range(5):
+        shutil.copy(os.path.join(root, f"art/hero{i}.png"), os.path.join(root, f"captures/steam-{1000 + i * 5}_2026-12-2{i}_20-00-00.png"))
+    backups = [{"game": name, "backups": [{"id": f"backup-{i}", "when": int(time.time()) - i * 90000, "bytes": 40000} for i in range(3)]}
+               for name in NAMES[:4]]
+    patch.multiple(saves, status=lambda: {"available": True, "running": False, "finished": int(time.time()), "error": None,
+                                          "games": 4, "bytes": 9}, backups=lambda: backups).start()
+    patch.object(http_api, "read_volume", lambda: 80).start()
     patch.object(telemetry, "system_info", lambda: system).start()
     patch.multiple(config, TLS_CERT=os.path.join(root, "cert.pem"), TLS_KEY=os.path.join(root, "key.pem")).start()
     with contextlib.redirect_stdout(sys.stderr):

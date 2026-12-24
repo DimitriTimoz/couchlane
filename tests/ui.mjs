@@ -72,8 +72,8 @@ async function open(url, setup = '') {
             throw new Error(`Timed out: ${text}`);
         },
         async key(key, code = key) {
-            const keyCode = { Enter: 13, Escape: 27, ArrowLeft: 37, ArrowRight: 39, Tab: 9, Delete: 46, F10: 121 }[key] || 0;
-            const event = { key, code, windowsVirtualKeyCode: keyCode, ...(key === 'Enter' ? { text: '\r' } : {}) };
+            const keyCode = { Enter: 13, Escape: 27, ArrowLeft: 37, ArrowRight: 39, ArrowUp: 38, ArrowDown: 40, PageUp: 33, PageDown: 34, F2: 113, Tab: 9, Delete: 46, F10: 121 }[key] || 0;
+            const event = { key, code, windowsVirtualKeyCode: keyCode, ...(key === 'Enter' ? { text: '\r' } : key.length === 1 ? { text: key } : {}) };
             await send('Input.dispatchKeyEvent', { type: 'keyDown', ...event });
             await send('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
             await sleep(60);
@@ -98,21 +98,37 @@ const PAD = `(() => {
 })()`;
 
 const tests = {
-    async 'hub: choose, launch, resume and close'() {
+    async 'hub: choose, launch, quick menu and close'() {
         const page = await open(info.hub, PAD);
-        await page.until('document.querySelector("h1").textContent === "Steam"');
+        const title = (screen) => page.eval(`document.querySelector(".${screen} h1").textContent`);
+        await page.until('document.querySelector(".home h1")?.textContent');
         assert.equal(await page.eval('location.hash'), '', 'the token must leave the address');
         assert.ok(await page.eval('document.fonts.ready.then(() => document.fonts.check("16px Geist"))'));
-        await page.shot('hub');
+        assert.equal(await title('home'), 'Alan Wake 2', 'the game played last comes first');
+        await page.shot('hub-home');
         await page.key('ArrowRight');
-        assert.equal(await page.eval('document.querySelector("h1").textContent'), 'Big Picture');
-        await page.key('ArrowLeft');
+        assert.equal(await title('home'), 'Baldur\'s Gate 3');
+        await page.key('ArrowDown');
+        await page.shot('hub-home-favorites');
+        await page.key('ArrowDown');
+        await page.until('document.querySelector(".home h1").textContent === "Steam"', 'the applications are below');
+        await page.shot('hub-home-apps');
+        await page.key('ArrowUp');
+        await page.key('ArrowUp');
+        assert.equal(await title('home'), 'Baldur\'s Gate 3', 'a row remembers its place');
         await page.key('Enter');
         await page.until('!document.querySelector("#launch").hidden');
         await page.shot('hub-launch');
-        await page.until('document.querySelector("#launch").hidden', 'the launch screen closes');
-        assert.equal(await page.eval('document.querySelector("#play").textContent'), 'Resume');
+        await page.until('document.querySelector("#launch").hidden', 'the opening screen closes');
+        await page.until('document.querySelector(".now b")?.textContent.startsWith("Baldur")', 'the running game comes first');
         await page.shot('hub-running');
+        await page.eval(`fetch('/api/session', { method: 'POST', headers: { Authorization: 'Kiosk kiosk', 'Content-Type': 'application/json' }, body: '{"action":"menu"}' })`);
+        await page.until('!document.querySelector("#menu").hidden', 'the quick menu opens');
+        assert.equal(await page.eval('document.activeElement.textContent'), 'Resume');
+        assert.equal(await page.eval('document.querySelectorAll("#menu .window").length'), 2);
+        await page.shot('hub-menu');
+        await page.key('Escape');
+        await page.until('document.querySelector("#menu").hidden');
         await page.key('ArrowRight');
         await page.key('Enter');
         await page.until('document.querySelector("dialog[open]")', 'asks before closing the running game');
@@ -122,31 +138,101 @@ const tests = {
         await page.key('Delete');
         await page.until('document.querySelector("dialog[open]")');
         await page.eval('document.querySelector("dialog .danger").click()');
-        await page.until('document.querySelector("#closeApp").hidden', 'the application closes');
+        await page.until('!document.querySelector(".now")', 'the application closes');
         assert.deepEqual(page.errors, []);
     },
-    async 'hub: controller, errors and missing applications'() {
+    async 'hub: a large library'() {
         const page = await open(info.hub, PAD);
-        await page.until('document.querySelector("h1").textContent === "Steam"');
-        await sleep(100);
-        await page.eval('press(15)');
-        await page.eval('press(15)');
-        assert.equal(await page.eval('document.querySelector("h1").textContent'), 'Heroic');
-        await page.eval('press(0)');
-        await page.until('document.querySelector("#notice").textContent.includes("closed before")', 'a failed start is explained');
+        await page.until('document.querySelector(".home h1")?.textContent');
+        await page.key('Tab');
+        const shown = () => page.eval('document.querySelectorAll(".library-grid .game").length');
+        const focused = () => page.eval('document.activeElement.getAttribute("aria-label")');
+        await page.until('document.activeElement.classList.contains("game")');
+        const all = await shown();
+        assert.ok(all > 60);
+        assert.match(await focused(), /^7 Days/);
+        await page.shot('hub-games');
+        await page.key('PageDown');
+        assert.match(await focused(), /^Alan Wake/, 'jumps to the next letter');
+        await page.key('PageDown');
+        assert.match(await focused(), /^Balatro/);
+        await page.shot('hub-games-letter');
+        await page.key('PageUp');
+        assert.match(await focused(), /^Alan Wake/);
+        await page.key('w');
+        await page.key('i');
+        await page.key('t');
+        assert.equal(await shown(), 2, 'typing searches');
+        await page.shot('hub-games-search');
+        await page.key('Escape');
+        assert.equal(await shown(), all);
+        await page.eval('document.querySelector("[data-collection=\\"store:gog\\"]").click()');
+        assert.ok(await shown() < all / 3);
+        await page.eval('document.querySelector("[data-collection=all]").click()');
+        await page.eval('document.querySelectorAll(".library-choice")[0].click()');
+        assert.match(await page.eval('document.querySelector(".library-grid .game").getAttribute("aria-label")'), /^Alan Wake/, 'played last');
+        await page.eval('document.querySelector(".library-grid .game").focus()');
+        await page.key('F2');
+        await page.until('!document.querySelector("#options").hidden');
+        await page.shot('hub-options');
+        await page.eval('[...document.querySelectorAll("#options button")].find((b) => b.textContent === "Add to favorites").click()');
+        await page.until('document.querySelector(".library-grid .game").classList.contains("favorite")');
+        assert.deepEqual(page.errors, []);
+    },
+    async 'hub: controller, keyboard on screen, errors and files'() {
+        const page = await open(info.hub, PAD);
+        await page.until('document.querySelector(".home h1")?.textContent');
         await page.eval('press(5)');
-        await page.eval('press(5)');
-        assert.equal(await page.eval('document.querySelector("h1").textContent'), 'Eglantine');
-        await page.eval('press(15)');
+        await page.until('document.activeElement.classList.contains("game")');
+        await page.eval('press(8)');
+        await page.until('document.querySelector("dialog.osk")', 'the on-screen keyboard opens');
+        await page.shot('hub-keyboard');
         await page.eval('press(0)');
-        assert.match(await page.eval('document.querySelector("#notice").textContent'), /RetroArch is not installed/);
-        await page.eval('press(15)');
-        await page.eval('press(0)');
-        await page.until('document.querySelectorAll(".roms-row").length === 3', 'the library opens');
-        assert.equal(await page.eval('[...document.querySelectorAll("#roms button")].some((b) => b.textContent === "Upload")'), false);
-        await page.shot('hub-library');
+        assert.equal((await page.eval('document.querySelector(".osk-field").value')).length, 1);
+        await page.eval('press(2)');
+        assert.equal(await page.eval('document.querySelector(".osk-field").value'), '');
         await page.eval('press(1)');
-        assert.equal(await page.eval('document.querySelector("#library").hidden'), true);
+        await page.until('!document.querySelector("dialog")');
+        await page.eval('press(4)');
+        const start = (name) => page.eval(`(() => { const tile = [...document.querySelectorAll('.home .app')].find((n) => n.textContent.startsWith('${name}')); tile.focus(); return press(0); })()`);
+        await start('Heroic');
+        await page.until('document.querySelector("#notice").textContent.includes("closed before")', 'a failed start is explained');
+        await start('RetroArch');
+        await page.until('/RetroArch is not installed/.test(document.querySelector("#notice").textContent)');
+        await start('ROM library');
+        await page.until('document.querySelectorAll(".roms-row").length === 3', 'the files open');
+        assert.equal(await page.eval('[...document.querySelectorAll("#roms button")].some((b) => b.textContent === "Upload")'), false);
+        await page.shot('hub-files');
+        await page.eval('press(1)');
+        assert.equal(await page.eval('document.querySelector(".files").hidden'), true);
+        assert.deepEqual(page.errors, []);
+    },
+    async 'hub: captures, settings and saves'() {
+        const page = await open(info.hub, PAD);
+        await page.until('document.querySelector(".home h1")?.textContent');
+        await page.key('Tab');
+        await page.key('Tab');
+        await page.until('document.querySelectorAll(".capture").length === 5');
+        await page.shot('hub-captures');
+        await page.key('Enter');
+        await page.until('!document.querySelector("#viewer").hidden');
+        await page.shot('hub-viewer');
+        await page.key('Escape');
+        await page.key('Tab');
+        await page.key('Tab');
+        await page.until('document.querySelectorAll(".setting").length >= 6');
+        await page.shot('hub-settings');
+        await page.key('ArrowRight');
+        await page.until('document.activeElement.textContent === "Close after 5 minutes"');
+        await page.until(`fetch('/api/settings', { headers: { Authorization: 'Kiosk kiosk' } }).then((r) => r.json()).then((s) => s.idle_minutes === 5)`);
+        await page.eval('[...document.querySelectorAll(".settings button")].find((b) => b.textContent === "Restore a save").click()');
+        await page.until('document.querySelectorAll("#options .sheet-list button").length === 4');
+        await page.eval('document.querySelector("#options .sheet-list button").click()');
+        await page.until('document.querySelectorAll("#options .sheet-list button").length === 3');
+        await page.shot('hub-saves');
+        await page.key('Escape');
+        await page.key('Escape');
+        assert.equal(await page.eval('document.querySelector("#options").hidden'), true);
         assert.deepEqual(page.errors, []);
     },
     async 'hub: refuses a visitor without the token'() {
@@ -248,6 +334,8 @@ tests['desktop: trust, play, settings and library'] = async () => {
 
 let failed = 0;
 for (const [name, test] of Object.entries(tests)) {
+    // ONLY=hub runs the tests whose name contains it.
+    if (process.env.ONLY && !name.includes(process.env.ONLY)) continue;
     try {
         await test();
         console.log(`ok    ${name}`);

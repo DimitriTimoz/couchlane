@@ -7,62 +7,53 @@
     <title>Kyber Console OS</title>
     <link rel="icon" href="/shared/favicon.svg">
     <link rel="stylesheet" href="/shared/base.css">
+    <link rel="stylesheet" href="/shared/library.css">
     <link rel="stylesheet" href="/shared/rom-manager.css">
     <link rel="stylesheet" href="hub.css">
 </head>
 <body>
-    <div class="glow" id="glowA" aria-hidden="true"></div>
-    <div class="glow" id="glowB" aria-hidden="true"></div>
-    <svg class="emblem" id="emblem" viewBox="0 0 24 24" aria-hidden="true"><path d=""/></svg>
+    <div class="art" aria-hidden="true"><i></i><i></i></div>
 
-    <header>
-        <nav id="tabs" aria-label="Categories"></nav>
-        <div class="corner">
-            <span id="system"></span>
-            <span id="clock"></span>
-        </div>
-    </header>
-
-    <main>
-        <section class="hero">
-            <p class="tag" id="tag"></p>
-            <h1 id="title"></h1>
-            <p class="desc" id="desc"></p>
-            <div class="actions">
-                <button class="play" id="play" type="button" hidden></button>
-                <button class="k-btn" id="closeApp" type="button" hidden></button>
+    <div id="page">
+        <header>
+            <nav id="tabs" aria-label="Screens" data-row></nav>
+            <div class="corner">
+                <span id="downloads" hidden></span>
+                <span id="disk"></span>
+                <span id="clock"></span>
             </div>
-        </section>
-        <div class="carousel" id="carousel" role="listbox" aria-label="Applications"></div>
-    </main>
+        </header>
+        <main id="screens"></main>
+        <footer id="hints"></footer>
+    </div>
 
-    <footer id="hints"></footer>
+    <div class="sheet-back" id="options" hidden><section class="sheet" role="dialog" aria-label="Options"></section></div>
 
     <div class="cover-screen" id="launch" role="status" hidden>
-        <div class="launch-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="launchIcon" d=""/></svg></div>
+        <div class="launch-art" id="launchArt"></div>
         <h2 id="launchTitle"></h2>
         <p id="launchText"></p>
         <button class="k-btn" id="launchCancel" type="button">Cancel</button>
     </div>
 
-    <div class="cover-screen library" id="library" hidden>
-        <div class="library-head">
-            <h2>ROM library</h2>
-            <button class="k-btn" id="libraryClose" type="button">Back</button>
-        </div>
-        <div id="roms"></div>
+    <div class="quick" id="menu" hidden>
+        <div class="quick-picture" id="menuPicture"></div>
+        <section class="quick-panel" role="dialog" aria-label="Quick menu"></section>
     </div>
 
-    <div class="cover-screen" id="blocked" hidden>
+    <div class="viewer" id="viewer" hidden></div>
+
+    <div class="notice" id="notice" role="alert" hidden></div>
+
+    <div class="cover-screen" id="blocked" role="alert" hidden>
         <h2 id="blockedTitle"></h2>
         <p id="blockedText"></p>
     </div>
 
-    <div class="notice" id="notice" role="alert" hidden></div>
-
+    <script src="js/icons.js"></script>
     <script src="/shared/dialog.js"></script>
+    <script src="/shared/osk.js"></script>
     <script src="/shared/rom-manager.js"></script>
-    <script src="icons.js"></script>
-    <script src="hub.js"></script>
+    <script type="module" src="js/hub.js"></script>
 </body>
 </html>
