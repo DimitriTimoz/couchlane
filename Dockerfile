@@ -219,13 +219,25 @@ COPY scripts/install_eglantine.sh /tmp/install_eglantine.sh
 RUN EGLANTINE_VERSION="$EGLANTINE_VERSION" EGLANTINE_SHA256="$EGLANTINE_SHA256" \
         bash /tmp/install_eglantine.sh && rm -f /tmp/install_eglantine.sh
 
-# 9. The gamer user replaces the default user of the base image
+# 9. Ludusavi for game save backups
+ARG LUDUSAVI_VERSION=0.32.1
+ARG LUDUSAVI_SHA256=a7ede76ef4d475805e59c0641b5ee6009c0d26f26226b02b146371dd02a585f3
+RUN apt-get update && apt-get install -y --no-install-recommends libgtk-3-0t64 && \
+    rm -rf /var/lib/apt/lists/* && \
+    curl -fsSL --retry 3 -o /tmp/ludusavi.tar.gz \
+        "https://github.com/mtkennerly/ludusavi/releases/download/v${LUDUSAVI_VERSION}/ludusavi-v${LUDUSAVI_VERSION}-linux.tar.gz" && \
+    printf '%s  %s\n' "$LUDUSAVI_SHA256" /tmp/ludusavi.tar.gz | sha256sum -c - && \
+    tar -xzf /tmp/ludusavi.tar.gz --no-same-owner -C /usr/local/bin ludusavi && \
+    chmod 755 /usr/local/bin/ludusavi && \
+    rm -f /tmp/ludusavi.tar.gz
+
+# 10. The gamer user replaces the default user of the base image
 RUN userdel -r ubuntu 2>/dev/null || true; \
     groupadd -f render && groupadd -f input && \
     useradd -m -s /bin/bash -u 1000 -U gamer && \
     usermod -aG video,audio,input,render gamer
 
-# 10. Kyber and the project files
+# 11. Kyber and the project files
 COPY --from=kyber-builder /opt/kyber /opt/kyber
 
 COPY config/openbox/themes/ /usr/share/themes/
