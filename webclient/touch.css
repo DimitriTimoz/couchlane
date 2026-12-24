@@ -1,0 +1,711 @@
+/*
+ * On-screen touch controls for Kyber Gaming.
+ * Designed to stay discreet over a live game stream, with zero blur filters
+ * and GPU-only transform/opacity updates during touch movement.
+ */
+
+.touch-root {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    overflow: hidden;
+    pointer-events: none;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+    font-family: var(--k-font, "Geist", system-ui, -apple-system, "Segoe UI", sans-serif);
+    color: var(--k-text, #f3f5f8);
+    --touch-opacity: 0.72;
+    --touch-accent: var(--k-accent, #38bdf8);
+    --touch-stroke: rgb(243 245 248 / 0.44);
+    --touch-stroke-soft: rgb(243 245 248 / 0.2);
+    --touch-fill: rgb(7 9 13 / 0.30);
+    --touch-fill-strong: rgb(14 18 25 / 0.56);
+    --touch-accent-fill: rgb(56 189 248 / 0.28);
+    --touch-accent-stroke: rgb(56 189 248 / 0.95);
+}
+
+.touch-root[hidden] {
+    display: none;
+}
+
+.touch-root.touch-editing {
+    pointer-events: auto;
+    background: rgb(7 9 13 / 0.40);
+}
+
+.touch-safe {
+    position: absolute;
+    top: env(safe-area-inset-top, 0px);
+    right: env(safe-area-inset-right, 0px);
+    bottom: env(safe-area-inset-bottom, 0px);
+    left: env(safe-area-inset-left, 0px);
+    pointer-events: none;
+}
+
+.touch-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.touch-layer[hidden] {
+    display: none;
+}
+
+/* --- Portrait deck framing --- */
+
+.touch-portrait-divider {
+    position: absolute;
+    left: 20px;
+    right: 20px;
+    top: 31%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgb(243 245 248 / 0.16) 18%, rgb(243 245 248 / 0.16) 82%, transparent);
+    opacity: 0;
+    pointer-events: none;
+}
+
+.touch-root.touch-portrait .touch-portrait-divider {
+    opacity: var(--touch-opacity);
+}
+
+/* --- Shared control container --- */
+
+.touch-ctrl {
+    position: absolute;
+    left: 0;
+    top: 0;
+    pointer-events: auto;
+    touch-action: none;
+    display: grid;
+    place-items: center;
+    opacity: var(--touch-opacity);
+    will-change: transform, opacity;
+}
+
+.touch-root.touch-editing .touch-ctrl {
+    opacity: 0.96;
+    cursor: grab;
+}
+
+.touch-root.touch-editing .touch-ctrl::after {
+    content: "";
+    position: absolute;
+    inset: -3px;
+    border-radius: 14px;
+    border: 1.5px dashed rgb(243 245 248 / 0.34);
+    pointer-events: none;
+}
+
+.touch-root.touch-editing .touch-dpad::after,
+.touch-root.touch-editing .touch-abxy::after,
+.touch-root.touch-editing .touch-stick-zone::after,
+.touch-root.touch-editing .touch-guide::after {
+    border-radius: 50%;
+}
+
+.touch-root.touch-editing .touch-ctrl.touch-selected::after {
+    border-color: var(--touch-accent);
+    border-style: solid;
+    background: rgb(56 189 248 / 0.08);
+}
+
+.touch-ctrl svg {
+    display: block;
+    pointer-events: none;
+}
+
+/* --- Discrete buttons (shoulders, triggers, system, utility) --- */
+
+.touch-btn {
+    min-width: 44px;
+    min-height: 44px;
+}
+
+.touch-cap {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: 999px;
+    border: 1.5px solid var(--touch-stroke);
+    background: var(--touch-fill);
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    transition: transform 60ms linear;
+    will-change: transform, opacity;
+}
+
+.touch-cap-glow {
+    position: absolute;
+    inset: -1.5px;
+    border-radius: inherit;
+    border: 1.5px solid var(--touch-accent-stroke);
+    background: var(--touch-accent-fill);
+    opacity: 0;
+    pointer-events: none;
+    will-change: opacity;
+}
+
+.touch-btn.touch-pressed .touch-cap {
+    transform: scale(0.93);
+}
+
+.touch-btn.touch-pressed .touch-cap-glow {
+    opacity: 1;
+}
+
+.touch-glyph {
+    position: relative;
+    z-index: 1;
+    stroke: rgb(243 245 248 / 0.90);
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.touch-btn.touch-pressed .touch-glyph,
+.touch-face-btn.touch-pressed .touch-glyph {
+    stroke: #ffffff;
+}
+
+/* Shoulder & trigger shapes and proportional glyph scaling */
+.touch-trigger .touch-cap {
+    border-radius: 10px 10px 22px 22px;
+    border-top-width: 2px;
+}
+
+.touch-bumper .touch-cap {
+    border-radius: 20px 20px 10px 10px;
+}
+
+.touch-trigger .touch-glyph,
+.touch-bumper .touch-glyph {
+    width: 52%;
+    height: 52%;
+}
+
+/* Compact pill appearance inside >= 44px hit box for system & utility controls */
+.touch-pill .touch-cap {
+    width: 90%;
+    height: 68%;
+    border-radius: 999px;
+    background: var(--touch-fill-strong);
+    border-color: var(--touch-stroke);
+}
+
+.touch-pill .touch-glyph {
+    width: 44%;
+    height: 58%;
+}
+
+.touch-guide .touch-cap {
+    width: 82%;
+    height: 82%;
+    border-radius: 50%;
+    background: var(--touch-fill-strong);
+}
+
+.touch-guide .touch-glyph {
+    width: 56%;
+    height: 56%;
+}
+
+/* --- Face button cluster (A, B, X, Y) --- */
+
+.touch-abxy {
+    border-radius: 50%;
+}
+
+.touch-face-btn {
+    position: absolute;
+    left: 0;
+    top: 0;
+    border-radius: 50%;
+    border: 1.5px solid var(--touch-stroke);
+    background: var(--touch-fill);
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    will-change: transform, opacity;
+}
+
+.touch-face-btn::before {
+    content: "";
+    position: absolute;
+    inset: 3px;
+    border-radius: 50%;
+    border: 1px solid rgb(243 245 248 / 0.10);
+    pointer-events: none;
+}
+
+.touch-face-btn .touch-glyph {
+    width: 42%;
+    height: 42%;
+}
+
+.touch-face-glow {
+    position: absolute;
+    inset: -1.5px;
+    border-radius: 50%;
+    border: 1.5px solid var(--touch-accent-stroke);
+    background: var(--touch-accent-fill);
+    opacity: 0;
+    pointer-events: none;
+    will-change: opacity;
+}
+
+.touch-face-btn.touch-pressed {
+    transform: var(--touch-face-pos) scale(0.91);
+}
+
+.touch-face-btn.touch-pressed .touch-face-glow {
+    opacity: 1;
+}
+
+/* --- D-pad --- */
+
+.touch-dpad {
+    border-radius: 50%;
+}
+
+.touch-dpad-svg {
+    width: 100%;
+    height: 100%;
+}
+
+.touch-dpad-dish {
+    fill: rgb(7 9 13 / 0.14);
+    stroke: rgb(243 245 248 / 0.12);
+    stroke-width: 1;
+}
+
+.touch-dpad-body {
+    fill: var(--touch-fill);
+    stroke: var(--touch-stroke);
+    stroke-width: 1.65;
+    stroke-linejoin: round;
+}
+
+.touch-dpad-center {
+    fill: rgb(7 9 13 / 0.24);
+    stroke: var(--touch-stroke-soft);
+    stroke-width: 1.2;
+}
+
+.touch-dpad-arrow {
+    fill: none;
+    stroke: rgb(243 245 248 / 0.78);
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.touch-dpad-arm-hl {
+    fill: var(--touch-accent-fill);
+    stroke: var(--touch-accent-stroke);
+    stroke-width: 1.4;
+    opacity: 0;
+    will-change: opacity;
+}
+
+.touch-dpad-arm-hl.touch-pressed {
+    opacity: 1;
+}
+
+.touch-dpad-arrow-hl {
+    fill: none;
+    stroke: #ffffff;
+    stroke-width: 2.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0;
+    will-change: opacity;
+}
+
+.touch-dpad-arrow-hl.touch-pressed {
+    opacity: 1;
+}
+
+/* --- Floating Analog Sticks --- */
+
+.touch-stick-zone {
+    border-radius: 50%;
+    overflow: visible;
+}
+
+.touch-stick-anchor {
+    position: absolute;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+    will-change: transform, opacity;
+}
+
+.touch-stick-ring {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+}
+
+.touch-stick-ring-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.touch-stick-track {
+    fill: var(--touch-fill);
+    stroke: var(--touch-stroke);
+    stroke-width: 1.5;
+}
+
+.touch-stick-inner-guide {
+    fill: none;
+    stroke: rgb(243 245 248 / 0.10);
+    stroke-width: 1;
+    stroke-dasharray: 3 4;
+}
+
+.touch-stick-ticks {
+    stroke: rgb(243 245 248 / 0.30);
+    stroke-width: 1.4;
+    stroke-linecap: round;
+}
+
+.touch-stick-ring-active {
+    fill: rgb(56 189 248 / 0.09);
+    stroke: var(--touch-accent-stroke);
+    stroke-width: 1.8;
+    opacity: 0;
+    will-change: opacity;
+}
+
+.touch-stick-zone.touch-active .touch-stick-ring-active {
+    opacity: 0.72;
+}
+
+.touch-stick-zone.touch-l3 .touch-stick-ring-active {
+    opacity: 1;
+    fill: rgb(56 189 248 / 0.24);
+}
+
+.touch-stick-knob {
+    position: relative;
+    border-radius: 50%;
+    border: 1.5px solid rgb(243 245 248 / 0.62);
+    background: rgb(16 20 27 / 0.68);
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    will-change: transform, opacity;
+}
+
+.touch-stick-knob::before {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    border: 1px solid rgb(243 245 248 / 0.16);
+    pointer-events: none;
+}
+
+.touch-stick-knob-glow {
+    position: absolute;
+    inset: -1.5px;
+    border-radius: 50%;
+    border: 1.5px solid var(--touch-accent-stroke);
+    background: rgb(56 189 248 / 0.32);
+    opacity: 0;
+    will-change: opacity;
+}
+
+.touch-stick-zone.touch-active .touch-stick-knob-glow {
+    opacity: 0.75;
+}
+
+.touch-stick-zone.touch-l3 .touch-stick-knob-glow {
+    opacity: 1;
+}
+
+.touch-stick-label {
+    position: relative;
+    z-index: 1;
+    width: 48%;
+    height: 48%;
+    display: grid;
+    place-items: center;
+}
+
+.touch-stick-label svg {
+    grid-area: 1 / 1;
+    width: 100%;
+    height: 100%;
+    stroke: rgb(243 245 248 / 0.78);
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.touch-stick-label .touch-stick-glyph-click {
+    opacity: 0;
+}
+
+.touch-stick-zone.touch-l3 .touch-stick-label .touch-stick-glyph-base {
+    opacity: 0;
+}
+
+.touch-stick-zone.touch-l3 .touch-stick-label .touch-stick-glyph-click {
+    opacity: 1;
+}
+
+.touch-stick-zone.touch-active .touch-stick-label svg,
+.touch-stick-zone.touch-l3 .touch-stick-label svg {
+    stroke: #ffffff;
+}
+
+/* --- Mouse / Trackpad Mode --- */
+
+.touch-trackpad {
+    position: absolute;
+    inset: 0;
+    pointer-events: auto;
+    touch-action: none;
+    background: transparent;
+}
+
+.touch-trackpad-corners {
+    position: absolute;
+    inset: 12px;
+    pointer-events: none;
+    opacity: var(--touch-opacity);
+}
+
+.touch-root.touch-portrait .touch-trackpad-corners {
+    top: 29%;
+}
+
+.touch-trackpad-corner {
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    border-color: rgb(243 245 248 / 0.28);
+    border-style: solid;
+    border-width: 0;
+}
+
+.touch-trackpad-corner-tl { top: 0; left: 0; border-top-width: 1.5px; border-left-width: 1.5px; border-top-left-radius: 8px; }
+.touch-trackpad-corner-tr { top: 0; right: 0; border-top-width: 1.5px; border-right-width: 1.5px; border-top-right-radius: 8px; }
+.touch-trackpad-corner-bl { bottom: 0; left: 0; border-bottom-width: 1.5px; border-left-width: 1.5px; border-bottom-left-radius: 8px; }
+.touch-trackpad-corner-br { bottom: 0; right: 0; border-bottom-width: 1.5px; border-right-width: 1.5px; border-bottom-right-radius: 8px; }
+
+.touch-trackpad-bar {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    pointer-events: auto;
+    touch-action: none;
+    opacity: var(--touch-opacity);
+}
+
+.touch-root.touch-portrait .touch-trackpad-bar {
+    top: calc(29% + 8px);
+}
+
+.touch-trackpad-chip {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid var(--touch-stroke-soft);
+    background: rgb(14 18 25 / 0.72);
+    color: var(--k-text, #f3f5f8);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    pointer-events: none;
+}
+
+.touch-trackpad-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--touch-accent);
+}
+
+.touch-trackpad-hint {
+    position: absolute;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: calc(100% - 48px);
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgb(14 18 25 / 0.56);
+    border: 1px solid rgb(243 245 248 / 0.12);
+    color: rgb(243 245 248 / 0.68);
+    font-size: 11px;
+    line-height: 1.35;
+    letter-spacing: 0.01em;
+    text-align: center;
+    pointer-events: none;
+    opacity: var(--touch-opacity);
+}
+
+.touch-trackpad-util {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    touch-action: none;
+}
+
+.touch-trackpad-util .touch-cap {
+    width: 40px;
+    height: 32px;
+    border-radius: 999px;
+    background: rgb(14 18 25 / 0.72);
+}
+
+.touch-trackpad-util .touch-glyph {
+    width: 18px;
+    height: 18px;
+}
+
+.touch-trackpad-util.touch-pressed .touch-cap {
+    transform: scale(0.92);
+}
+
+.touch-trackpad-util.touch-pressed .touch-cap-glow {
+    opacity: 1;
+}
+
+.touch-ripple {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 42px;
+    height: 42px;
+    margin: -21px 0 0 -21px;
+    border-radius: 50%;
+    border: 1.5px solid var(--touch-accent-stroke);
+    background: rgb(56 189 248 / 0.16);
+    pointer-events: none;
+    opacity: 0;
+    will-change: transform, opacity;
+}
+
+.touch-ripple.touch-visible {
+    opacity: 0.9;
+}
+
+/* --- Edit Mode Toolbar --- */
+
+.touch-edit-bar {
+    position: absolute;
+    left: 50%;
+    top: 34%;
+    transform: translate(-50%, -50%);
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border-radius: 14px;
+    border: 1px solid rgb(243 245 248 / 0.18);
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55);
+    background: rgb(16 20 27 / 0.95);
+    color: var(--k-text, #f3f5f8);
+    pointer-events: auto;
+    touch-action: none;
+    max-width: calc(100% - 16px);
+}
+
+.touch-root.touch-portrait .touch-edit-bar {
+    top: 14%;
+}
+
+.touch-edit-bar[hidden] {
+    display: none;
+}
+
+.touch-edit-info {
+    display: flex;
+    flex-direction: column;
+    padding: 0 8px 0 6px;
+    min-width: 96px;
+    line-height: 1.2;
+}
+
+.touch-edit-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--k-text, #f3f5f8);
+    white-space: nowrap;
+}
+
+.touch-edit-sub {
+    font-size: 11px;
+    color: var(--k-muted, #a3adbb);
+    font-family: var(--k-mono, ui-monospace, Menlo, Consolas, monospace);
+    white-space: nowrap;
+}
+
+.touch-edit-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid var(--k-line, #29313e);
+    background: var(--k-raised, #181e28);
+    color: var(--k-text, #f3f5f8);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 550;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    touch-action: none;
+}
+
+.touch-edit-btn:active {
+    transform: scale(0.95);
+}
+
+.touch-edit-btn.touch-edit-primary {
+    background: var(--touch-accent);
+    border-color: var(--touch-accent);
+    color: #07090d;
+    font-weight: 650;
+}
+
+.touch-edit-btn.touch-edit-step {
+    padding: 0;
+    width: 44px;
+}
+
+.touch-edit-sep {
+    width: 1px;
+    height: 24px;
+    background: var(--k-line, #29313e);
+    margin: 0 2px;
+}
