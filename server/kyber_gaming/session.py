@@ -22,6 +22,7 @@ from .windows import HUB_CLASS, SHELL_CLASSES, Desktop
 HUB_URL = f"http://127.0.0.1:{config.CONTROL_PORT}/hub/"
 HUB_PROFILE = "/tmp/kyber-hub-profile"
 LOG_DIR = "/tmp/kyber-logs"
+GONE_SECONDS = 1
 TICK = 0.25
 IDLE_TICK = 1.0
 
@@ -157,6 +158,7 @@ class Session:
         self.started = time.monotonic()
         self.window_seen = False
         self.windowless_since = None
+        self.gone_since = None
         self.stopping = None
         self.killed = False
         self.focus = None
@@ -198,8 +200,9 @@ class Manager:
                 out.truncate(0)
             out.write(f"\n--- {time.strftime('%F %T')} {argv[0]}\n".encode())
             out.flush()
-            subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
-                             env=self.environment(session_id), cwd=config.HOME, start_new_session=True)
+            child = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+                                     env=self.environment(session_id), cwd=config.HOME, start_new_session=True)
+        processes.track(session_id, child.pid)
 
     # --- Hub ------------------------------------------------------------
 
@@ -400,9 +403,15 @@ class Manager:
     def watch_app(self, windows):
         app, now = self.app, time.monotonic()
         alive = processes.members(app.id)
+        # A process cannot be recognized for an instant while it replaces itself (exec).
+        if alive:
+            app.gone_since = None
+        elif app.gone_since is None:
+            app.gone_since = now
+        gone = not alive and now - app.gone_since >= GONE_SECONDS
         if app.stopping:
             waited = now - app.stopping
-            if not alive:
+            if gone:
                 return self.finish()
             if waited > app.profile.stop_seconds:
                 if waited > app.profile.stop_seconds + 4:
@@ -411,7 +420,7 @@ class Manager:
                     app.killed = True
                     processes.terminate(alive)
             return None
-        if not alive and app.app != "desktop":
+        if gone and app.app != "desktop":
             early = not app.window_seen and now - app.started < 30
             return self.finish(
                 f"{app.app} closed before showing a window. Details are in {LOG_DIR}/{app.app}.log"

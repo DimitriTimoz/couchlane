@@ -1,7 +1,7 @@
 // Browser tests of the hub and the web client. Needs Node 22 and a Chromium browser:
 //   CHROME=/path/to/chrome node tests/ui.mjs [folder for screenshots]
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -11,6 +11,7 @@ const chrome = process.env.CHROME || ['/usr/bin/google-chrome', '/usr/bin/chromi
     '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser'].find((path) => existsSync(path));
 if (!chrome || !existsSync(chrome)) throw new Error('No Chromium browser found. Set CHROME to the path of one.');
 const shots = process.argv[2];
+if (shots) mkdirSync(shots, { recursive: true });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const server = spawn('python3', [join(import.meta.dirname, 'dev_server.py')], { stdio: ['ignore', 'pipe', 'inherit'] });

@@ -9,6 +9,7 @@ import glob
 import json
 import os
 import re
+import shutil
 
 from . import config, migrate
 
@@ -93,6 +94,13 @@ def clean_steam_locks():
             os.unlink(path)
         except OSError:
             pass
+
+
+def clean_profile_locks():
+    """Chrome and Heroic refuse a profile locked by another computer, and every new container
+    has another host name. Nothing can use a profile while the container starts."""
+    for path in glob.glob(_home(".config/*/Singleton*")):
+        os.unlink(path)
 
 
 # --- Heroic --------------------------------------------------------------
@@ -186,6 +194,16 @@ def configure_retroarch(owner):
 
 def configure_switch(owner):
     """Share keys with the emulator and point it at the game folders."""
+    # Eglantine 1.1 renamed its folders. Links keep the data of earlier versions in use and
+    # avoid its migration dialog, which needs a mouse.
+    for base in (".config", ".local/share", ".cache"):
+        folder, renamed = _home(base, "eden"), _home(base, "eglantine")
+        os.makedirs(folder, exist_ok=True)
+        if os.path.isdir(renamed) and not os.path.islink(renamed) and all(
+                os.path.islink(os.path.join(root, name)) for root, _, names in os.walk(renamed) for name in names):
+            shutil.rmtree(renamed)  # Only holds links to keys, which are made again below.
+        if not os.path.lexists(renamed):
+            os.symlink("eden", renamed)
     migrate.link(_games("roms/eglantine/games"), _games("roms/switch"))
     for source in (_games("roms/eglantine/keys"), config.BIOS_DIR):
         for key in glob.glob(os.path.join(source, "*.keys")):

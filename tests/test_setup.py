@@ -154,6 +154,27 @@ class LaunchersSetupTest(SandboxTest):
         self.assertEqual(text.count("assets_directory"), 1)
         self.assertNotIn("/gone", text)
 
+    def test_switch_emulator_keeps_the_data_of_earlier_versions(self):
+        self.write("home/.config/eden/qt-config.ini", b"old settings")
+        self.write("games/bios/prod.keys", b"k")
+        os.makedirs(self.path("home/.local/share/eglantine/keys"))
+        os.symlink("/gone", self.path("home/.local/share/eglantine/keys/prod.keys"))
+        for _ in range(2):
+            launchers_setup.configure_switch(self.owner)
+            self.assertEqual(self.read("home/.config/eglantine/qt-config.ini"), b"old settings")
+            for base in (".config", ".local/share", ".cache"):
+                self.assertEqual(os.readlink(self.path("home", base, "eglantine")), "eden")
+        self.write("home2/.config/eglantine/mine", b"x")
+        with patch.object(config, "HOME", self.path("home2")):
+            launchers_setup.configure_switch(self.owner)
+        self.assertEqual(self.read("home2/.config/eglantine/mine"), b"x")
+
+    def test_locks_of_an_earlier_container_are_removed(self):
+        self.write("home/.config/google-chrome/Preferences", b"{}")
+        os.symlink("old-host-12", self.path("home/.config/google-chrome/SingletonLock"))
+        launchers_setup.clean_profile_locks()
+        self.assertEqual(os.listdir(self.path("home/.config/google-chrome")), ["Preferences"])
+
     def test_steam_web_views(self):
         new = '"Registry"\n{\n"Steam"\n{\n}\n}'
         chosen = '"Steam"\n{\n"GPUAccelWebViews"\t"1"\n"GPUAccelWebViewsV3"\t"1"\n}'

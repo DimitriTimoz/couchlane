@@ -4,6 +4,7 @@ import os
 import signal
 
 MARKER = "KYBER_SESSION_ID"
+_known = {}  # Session: {pid: start time}
 
 
 def _stat(pid):
@@ -11,7 +12,7 @@ def _stat(pid):
         with open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as f:
             # The name can contain spaces and parentheses.
             fields = f.read().rpartition(")")[2].split()
-        return fields[0], int(fields[1])
+        return fields[0], int(fields[1]), int(fields[19])
     except (OSError, IndexError, ValueError):
         return None
 
@@ -37,30 +38,42 @@ def name(pid):
 
 
 def snapshot():
-    """Map each live process to (parent, session marker)."""
+    """Map each live process to (parent, start time)."""
     table = {}
     for entry in os.listdir("/proc"):
         if entry.isdigit():
             info = _stat(entry)
             if info and info[0] not in "ZX":
-                table[int(entry)] = info[1]
+                table[int(entry)] = info[1:]
     return table
+
+
+def track(session_id, pid):
+    """Remember the first process of a session."""
+    info = _stat(pid)
+    if info:
+        _known.setdefault(session_id, {})[pid] = info[2]
 
 
 def members(session_id):
     """Processes started by a session. The environment marker finds the ones that were
-    detached from their parent, and ancestry finds the ones that cleared their environment."""
-    parents = snapshot()
+    detached from their parent, and ancestry finds the ones that cleared their environment.
+    Chrome clears its own after a while, so processes that were found once are remembered."""
+    table = snapshot()
     own = os.getpid()
-    marked = {pid for pid in parents if pid != own and _marker(pid) == session_id}
-    found = set(marked)
+    known = _known.get(session_id, {})
+    found = {pid for pid, (_, started) in table.items()
+             if pid != own and (known.get(pid) == started or _marker(pid) == session_id)}
     changed = True
     while changed:
         changed = False
-        for pid, parent in parents.items():
+        for pid, (parent, _) in table.items():
             if parent in found and pid not in found:
                 found.add(pid)
                 changed = True
+    _known[session_id] = {pid: table[pid][1] for pid in found}
+    if not found:
+        del _known[session_id]
     return found
 
 

@@ -126,6 +126,13 @@ def processes_of(name):
     return pids(f"window.py {name}")
 
 
+def test_script_that_replaces_itself():
+    session("launch", app="wrapped")
+    until(lambda: in_front("wrapped"), "The application was lost while its script was starting")
+    session("stop")
+    until(lambda: state() == "idle", "The application did not stop")
+
+
 def test_controller_returns_to_the_hub():
     session("launch", app="one")
     until(lambda: in_front("one"), "The application is not in front")
@@ -223,6 +230,16 @@ def test_resize():
         assert code == 200, reply
         until(lambda: desktop.size() == (width, height), f"The display is not {width}x{height}")
         until(lambda: windows(HUB_CLASS)[0].width == width, "The hub does not fill the display")
+
+
+def test_browser_is_stopped():
+    session("launch", app="browser")
+    until(lambda: in_front("google-chrome"), "Chrome is not in front")
+    # Chrome erases its environment, so this waits for it.
+    time.sleep(3)
+    session("stop")
+    until(lambda: state() == "idle", "Chrome did not stop")
+    assert not pids("chrome/chrome .*about:blank"), "Chrome is still running"
 
 
 def test_real_applications():

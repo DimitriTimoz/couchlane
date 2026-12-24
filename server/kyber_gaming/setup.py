@@ -237,6 +237,7 @@ def main():
     step("create directories", create_directories, owner, fatal=True)
     step("move game data", link_game_data)
     step("desktop configuration", sync_desktop_config, owner)
+    step("profile locks", launchers_setup.clean_profile_locks)
     step("Steam configuration", launchers_setup.configure_steam, owner)
     launchers_setup.clean_steam_locks()
     step("Heroic configuration", launchers_setup.configure_heroic, owner)

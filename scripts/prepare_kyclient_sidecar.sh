@@ -20,6 +20,9 @@ target=desktop-client/src-tauri/binaries
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
+unpack() { # archive, folder. Git for Windows has no unzip.
+    if command -v unzip >/dev/null; then unzip -q "$1" -d "$2"; else (cd "$2" && 7z x -y -bso0 "$1"); fi
+}
 get() { curl -fsSL --retry 3 --connect-timeout 10 "$1" -o "$2"; }
 
 echo "[sidecar] Downloading Kyber $version for $1."
@@ -65,8 +68,8 @@ case "$1" in
         ;;
     windows)
         package="kyber-windows-x86_64-$version"
-        unzip -q "$work/client.zip" "$package.zip" -d "$work"
-        unzip -q "$work/$package.zip" -d "$work"
+        unpack "$work/client.zip" "$work"
+        unpack "$work/$package.zip" "$work"
         client="$work/$package"
         # The archive also holds the Windows server, which is not needed here.
         rm -rf "$client/include" "$client"/*.bat "$client"/*.pem "$client"/*.toml "$client"/{ffmpeg,txproto,kyservice,kycontroller,kynputserver,kyavserver}.exe
