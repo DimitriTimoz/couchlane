@@ -86,6 +86,14 @@ function ended(message, kind) {
 
 const cursor = { x: 0, y: 0 };
 
+/** The stream has no cursor: Kyber gives its picture to the browser, which shows none for a finger. */
+function drawCursor(style, x, y) {
+    const [, url, hotX = 0, hotY = 0] = style.match(/(url\(.*?\))(?:\s+(\d+)\s+(\d+))?/) || [];
+    $('cursor').hidden = style === 'none';
+    $('cursor').style.backgroundImage = url || '';
+    $('cursor').style.transform = `translate(${x - hotX}px, ${y - hotY}px)`;
+}
+
 /** Kyber reads the mouse from the window. It gets the movement of the finger instead. */
 function mouse({ type, dx = 0, dy = 0, button: pressed = 0, buttons = 0 }) {
     const canvas = $('video').firstElementChild;
@@ -100,9 +108,7 @@ function mouse({ type, dx = 0, dy = 0, button: pressed = 0, buttons = 0 }) {
         cursor.y = Math.max(0, Math.min(box.height - 1, cursor.y + dy));
     }
     const [clientX, clientY] = [box.left + cursor.x, box.top + cursor.y];
-    // The stream has no cursor: browsers draw it, but not for a finger.
-    $('cursor').style.transform = `translate(${clientX}px, ${clientY}px)`;
-    $('cursor').hidden = canvas.style.cursor === 'none';
+    drawCursor(canvas.style.cursor, clientX, clientY);
     window.dispatchEvent(new MouseEvent({ move: 'mousemove', down: 'mousedown', up: 'mouseup' }[type],
         { clientX, clientY, movementX: dx, movementY: dy, button: pressed, buttons }));
 }
@@ -124,6 +130,7 @@ function showTouch() {
     $('cursor').hidden = true;
     if (wanted === 'off') touch.hide();
     else touch.show(wanted);
+    if (wanted === 'mouse') mouse({ type: 'move' });
 }
 window.addEventListener('gamepadconnected', () => { if (player) showTouch(); });
 window.addEventListener('gamepaddisconnected', () => { if (player) showTouch(); });
