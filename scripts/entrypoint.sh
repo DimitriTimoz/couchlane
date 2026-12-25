@@ -28,6 +28,9 @@ chmod 0700 "$XDG_RUNTIME_DIR"
 
 python3 -m kyber_gaming setup
 
+# Some games crash each time they close. A dump of their memory fills the disk by 1 GB each time.
+ulimit -c 0
+
 # Games and launchers must not inherit the password.
 unset AUTH_PASSWORD
 exec /usr/bin/supervisord -c /etc/supervisor/conf.d/supervisord.conf

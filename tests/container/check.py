@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import os
+import resource
 import signal
 import ssl
 import subprocess
@@ -100,6 +101,19 @@ def test_logins():
 
 def test_hub_is_shown():
     until(lambda: in_front(HUB_CLASS), "The hub is not in front", 90)
+
+
+def test_no_legacy_fullscreen():
+    """Without a RandR output, SDL 2 games use XF86VidMode when it exists, and may never be shown."""
+    query = subprocess.run(["xrandr", "--query"], capture_output=True, text=True, check=True).stdout
+    if " connected" not in query:
+        info = subprocess.run(["xdpyinfo"], capture_output=True, text=True, check=True).stdout
+        assert "VidMode" not in info
+
+
+def test_no_core_dumps():
+    pid = int(subprocess.run(["pgrep", "-ox", "openbox"], capture_output=True, text=True, check=True).stdout)
+    assert resource.prlimit(pid, resource.RLIMIT_CORE) == (0, 0)
 
 
 def test_launch_resume_and_stop():
