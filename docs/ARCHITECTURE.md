@@ -82,11 +82,13 @@ Kyber is built from its pinned release with the changes in `patches/`:
 | `kyctl-short-video-queue`, `txproto-short-queues`, `kymux-slow-connections` | Seconds of video waited in buffers, and on a slow connection the picture stopped for good |
 | `kymedia-steady-bitrate` | A single frame could take two seconds of bitrate, and each change of the bitrate sent a keyframe |
 | `kyctl-compress-web-client` | The web client loads in a third of the data |
+| `kyctl-bitrate-follows-connection` | Kyber keeps the bitrate that a client asks for, even when the connection does not carry it |
 | `kymedia-vaapi-low-power`, `txproto-virtual-monitor`, `txproto-capability-log` | Recent Intel GPUs, displays without a monitor, less noise in the log |
 
 No queue between the encoder and the network holds more than a few frames. When the connection is too slow, the encoder
-skips frames instead of sending late ones, and `webclient/adapt.js` lowers the bitrate within seconds. It starts at
-12 Mbps and grows quickly while everything arrives in time.
+skips frames instead of sending late ones. The server notices that and lowers the bitrate within seconds, for every
+client, then tries more from time to time. What a client asks for is only the highest bitrate, and `GET /bitrate` on the
+stream port tells the one in use.
 
 ## Clients
 

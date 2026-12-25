@@ -47,7 +47,8 @@ RUN git clone --depth 1 --branch "${KYBER_VERSION}" https://gitlab.com/kyber.str
     git apply /tmp/patches/kyctl-repeated-audio-config.patch \
         /tmp/patches/kyctl-metrics-for-every-client.patch \
         /tmp/patches/kyctl-short-video-queue.patch \
-        /tmp/patches/kyctl-compress-web-client.patch && \
+        /tmp/patches/kyctl-compress-web-client.patch \
+        /tmp/patches/kyctl-bitrate-follows-connection.patch && \
     sed -i '/git_clone "core\/kymux.git"/a git -C kymux apply /tmp/patches/kymux-slow-connections.patch || exit 1' build-linux.sh && \
     grep -q kymux-slow-connections build-linux.sh && \
     sed -i 's|git@gitlab.com:${ROOT_NAMESPACE}/|https://gitlab.com/kyber.stream/|g' build-linux.sh && \

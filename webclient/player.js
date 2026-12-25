@@ -1,6 +1,5 @@
 /* The video stream: connection, picture, sound and statistics. No page logic here. */
 
-import { Adaptation, START } from './adapt.js';
 import init, { AudioResumeState, AuthCredentials, Client, StreamingConfigBuilder, supportedVideoCodecs } from './kyclient_wasm.js';
 
 // Compiled once, for this page and for the worker below.
@@ -29,6 +28,8 @@ window.Worker = function PreparedWorker(...options) {
 
 const CANVAS = 'stream';
 
+// The server follows the connection. The first picture must come soon on a slow one too.
+const START = 12_000_000;
 // Above this, a better picture cannot be seen. In bits for each pixel.
 const ENOUGH = 0.28;
 
@@ -87,7 +88,6 @@ export class Player {
         this.automatic = !settings.bitrate;
         this.rate = settings.rate;
         this.volume = volume;
-        this.adapter = setInterval(() => this.adapt(), 1000);
         this.resizer.observe(this.container);
         const client = await Client.new(
             host, port, AuthCredentials.jwt(token), (name, event) => this.handle(name, event),
@@ -126,6 +126,7 @@ export class Player {
             break;
         case 'streaming_started':
             this.failure = null;
+            if (this.automatic) this.setBitrate(0);
             this.on.playing();
             this.client?.audio_set_volume(this.volume).catch(() => {});
             this.watchSound();
@@ -139,6 +140,7 @@ export class Player {
             break;
         case 'canvas_resized':
             this.size = [event.width, event.height];
+            if (this.automatic) this.setBitrate(0);
             this.fit();
             break;
         case 'stopped': {
@@ -197,26 +199,17 @@ export class Player {
         this.client?.audio_set_volume(volume).catch(() => {});
     }
 
-    /** Change the bitrate of the running stream. 0 follows the connection. */
+    /** The highest bitrate to use, or 0 for the best picture. The server goes lower on a slow connection. */
     setBitrate(bitrate) {
         this.automatic = !bitrate;
-        this.adaptation = null;
-        if (bitrate) this.apply(bitrate);
-    }
-
-    apply(bitrate) {
-        this.bitrate = Math.round(bitrate);
-        this.client?.set_bitrate(this.bitrate).catch(() => {});
-    }
-
-    /** Follow what the connection can carry. */
-    adapt() {
-        if (!this.automatic || !this.client || document.hidden) return;
-        const { network, fps } = this.stats(1000);
         const [width, height] = this.size || [1920, 1080];
-        this.adaptation ??= new Adaptation(width * height * this.rate * ENOUGH, this.rate);
-        const wanted = this.adaptation.step(network, fps);
-        if (Math.round(wanted) !== this.bitrate) this.apply(wanted);
+        this.client?.set_bitrate(bitrate || Math.round(width * height * this.rate * ENOUGH)).catch(() => {});
+    }
+
+    /** Ask the server which bitrate the connection carries now, for stats(). */
+    async readBitrate() {
+        const response = await fetch('/bitrate').catch(() => null);
+        if (response?.ok) this.bitrate = (await response.json()).bitrate || this.bitrate;
     }
 
     /** Release every key held on the server. Kyber does it when the window loses the focus. */
@@ -250,7 +243,6 @@ export class Player {
     finish(message, kind = 'error') {
         if (this.closed) return;
         this.closed = true;
-        clearInterval(this.adapter);
         this.resizer.disconnect();
         const client = this.client;
         this.client = null;

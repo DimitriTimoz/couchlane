@@ -201,7 +201,7 @@ function openMenu() {
     $('menu').hidden = false;
     drawMenu();
     $('menuResume').focus();
-    refreshSession().then(() => { if (menuOpen()) drawMenu(); });
+    Promise.all([refreshSession(), player?.readBitrate()]).then(() => { if (menuOpen()) drawMenu(); });
 }
 
 function closeMenu() {
@@ -417,6 +417,7 @@ function setStats(on) {
         const ms = (value) => (value === null ? '-' : `${Math.max(0, value).toFixed(0)} ms`);
         const s = player.stats();
         if (ticks % 3 === 0) {
+            player.readBitrate();
             api('GET', '/api/telemetry').then(({ gpu, cpu_load: cpu }) => {
                 load = [gpu?.gpu_load != null && `GPU ${Math.round(gpu.gpu_load)}%`,
                     gpu?.gpu_temp != null && `${Math.round(gpu.gpu_temp)} C`, cpu != null && `CPU ${cpu}%`].filter(Boolean).join('  ');

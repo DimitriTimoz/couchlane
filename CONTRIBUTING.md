@@ -2,7 +2,6 @@
 
 ```bash
 python3 -m unittest discover -s tests        # server
-node tests/adapt.mjs                         # automatic bitrate, on simulated connections
 CHROME=/path/to/chrome node tests/ui.mjs     # hub, web client and desktop interface, needs Node 22
 tests/desktop.sh                             # desktop client, needs Rust
 docker build -t kyber-gaming:test .

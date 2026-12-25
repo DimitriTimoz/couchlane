@@ -1,0 +1,556 @@
+diff --git a/kycontroller/src/avservice.rs b/kycontroller/src/avservice.rs
+index d52630a..35e6bf9 100644
+--- a/kycontroller/src/avservice.rs
++++ b/kycontroller/src/avservice.rs
+@@ -31,6 +31,7 @@ use libkypc::{
+ use tokio::sync::{mpsc, oneshot};
+ 
+ use crate::avservices_manager::StreamId;
++use crate::follow::{self, Flow};
+ use crate::utils;
+ use crate::{Error, Result, StateMachineEvent, StateMachineProxy};
+ 
+@@ -335,6 +336,8 @@ pub(crate) struct SharedHandler {
+     type_: HandlerType,
+     cmd_tx: mpsc::UnboundedSender<SharedCmd>,
+     actor_join: Option<utils::Task>,
++    /// See [`SharedHandler::follow`].
++    follower: Option<(Arc<Flow>, utils::Task)>,
+ }
+ 
+ impl SharedHandler {
+@@ -347,6 +350,7 @@ impl SharedHandler {
+             type_,
+             cmd_tx,
+             actor_join: Some(actor_join),
++            follower: None,
+         }
+     }
+ 
+@@ -363,6 +367,7 @@ impl SharedHandler {
+             type_,
+             cmd_tx,
+             actor_join: None,
++            follower: None,
+         }
+     }
+ 
+@@ -372,7 +377,26 @@ impl SharedHandler {
+             .map_err(|_| Error::StreamerStopped)
+     }
+ 
++    /// Keep the bitrate at what the connection carries, and never above what a
++    /// client asks for: `bitrate`, then [`SharedHandler::video_set_bitrate`].
++    pub(crate) fn follow(&mut self, flow: Arc<Flow>, bitrate: u32) {
++        flow.want(bitrate);
++        let cmd_tx = self.cmd_tx.clone();
++        let set_bitrate = move |bitrate| cmd_tx.send(SharedCmd::VideoSetBitrate(bitrate));
++        let task = utils::Task::spawn(follow::follow(Arc::clone(&flow), set_bitrate));
++        self.follower = Some((flow, task));
++    }
++
++    /// The bitrate in use, when it follows the connection.
++    pub(crate) fn video_bitrate(&self) -> Option<u32> {
++        self.follower.as_ref().map(|(flow, _)| flow.bitrate())
++    }
++
+     pub(crate) fn video_set_bitrate(&self, bitrate: i32) -> Result<()> {
++        if let Some((flow, _)) = &self.follower {
++            flow.want(bitrate.max(0) as u32);
++            return Ok(());
++        }
+         self.cmd_tx
+             .send(SharedCmd::VideoSetBitrate(bitrate))
+             .map_err(|_| Error::StreamerStopped)
+diff --git a/kycontroller/src/avservices_manager.rs b/kycontroller/src/avservices_manager.rs
+index 25968f0..44d20cc 100644
+--- a/kycontroller/src/avservices_manager.rs
++++ b/kycontroller/src/avservices_manager.rs
+@@ -716,11 +716,15 @@ impl AVServicesManager {
+         )
+         .await?;
+ 
++        let mut avservice = avservice::SharedHandler::spawn(avservice);
++        if let Some(dup) = &dup {
++            avservice.follow(dup.flow(), config.bitrate / config.video_stream_count);
++        }
+         let dup_for_return = dup.clone();
+         self.video_streams.insert(
+             key.clone(),
+             VideoStream {
+-                avservice: avservice::SharedHandler::spawn(avservice),
++                avservice,
+                 dup,
+                 ipc_forwarder,
+                 metrics,
+diff --git a/kycontroller/src/follow.rs b/kycontroller/src/follow.rs
+new file mode 100644
+index 0000000..17f37cf
+--- /dev/null
++++ b/kycontroller/src/follow.rs
+@@ -0,0 +1,279 @@
++// Project Kyber: follow.rs
++// Copyright © 2022-2026 Kyber SAS
++// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0
++//
++// This file is both under dual license: AGPLv3 and a Commercial one.
++//
++// ----
++// This program is free software: you can redistribute it and/or modify
++// it under the terms of the GNU Affero General Public License as published by
++// the Free Software Foundation, either version 3 of the License, or
++// (at your option) any later version.
++//
++// This program is distributed in the hope that it will be useful,
++// but WITHOUT ANY WARRANTY; without even the implied warranty of
++// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++// GNU Affero General Public License for more details.
++//
++// You should have received a copy of the GNU Affero General Public License
++
++//! The bitrate that a connection carries, for every client.
++//!
++//! When the connection is too slow, the encoder waits for the network and
++//! skips frames. That is all this needs to know. Going down is quick, going up
++//! again is slow, and never above the bitrate that the client asked for.
++
++use std::sync::Arc;
++use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
++use std::time::Duration;
++
++use tokio::time::Instant;
++
++const INTERVAL: Duration = Duration::from_secs(1);
++const LOWEST: f64 = 3_000_000.0;
++/// Seconds until the effect of a new bitrate is visible.
++const SETTLE: u32 = 2;
++const CLIMB: u32 = 3;
++/// Until the first bitrate that is too much, each step is a big one.
++const FIRST_STEP: f64 = 1.5;
++const STEP: f64 = 1.15;
++/// Seconds to stay below a bitrate that was too much. Twice as long each time
++/// that it is too much again, because every attempt is visible.
++const PATIENCE: u32 = 45;
++const LONGEST_PATIENCE: u32 = 720;
++/// Part of the time that the encoder may wait, and part of the frames that may
++/// have to: a large frame is normal. When most frames wait, even a little, the
++/// queues in the network are full all the time.
++const NORMAL_WAIT: f64 = 0.25;
++const NORMAL_LATE: f64 = 0.5;
++
++/// What the encoder of one stream could send, and at which bitrate.
++#[derive(Default)]
++pub(crate) struct Flow {
++    waited_us: AtomicU64,
++    frames: AtomicU64,
++    late: AtomicU64,
++    wanted: AtomicU32,
++    bitrate: AtomicU32,
++}
++
++impl Flow {
++    /// The next frame has to wait. Called again as long as it does.
++    pub(crate) fn waited(&self, time: Duration) {
++        self.waited_us.fetch_add(time.as_micros() as u64, Relaxed);
++    }
++
++    /// A frame left, after it had to wait or not.
++    pub(crate) fn frame(&self, late: bool) {
++        self.frames.fetch_add(1, Relaxed);
++        self.late.fetch_add(late.into(), Relaxed);
++    }
++
++    /// The bitrate that a client asks for.
++    pub(crate) fn want(&self, bitrate: u32) {
++        self.wanted.store(bitrate, Relaxed);
++    }
++
++    /// The bitrate in use.
++    pub(crate) fn bitrate(&self) -> u32 {
++        self.bitrate.load(Relaxed)
++    }
++
++    /// Whether the encoder waited too much during `time`, and the frames per
++    /// second, since the last call.
++    fn take(&self, time: Duration) -> (bool, f64) {
++        let seconds = time.as_secs_f64();
++        let waited = self.waited_us.swap(0, Relaxed) as f64 / 1e6;
++        let frames = self.frames.swap(0, Relaxed) as f64;
++        let late = self.late.swap(0, Relaxed) as f64;
++        let full = waited / seconds > NORMAL_WAIT || late > frames * NORMAL_LATE;
++        (full, frames / seconds)
++    }
++}
++
++struct Follower {
++    bitrate: f64,
++    usual_frames: f64,
++    limit: f64,
++    patience: u32,
++    step: f64,
++    since: u32,
++}
++
++impl Follower {
++    fn new(bitrate: u32) -> Self {
++        Self {
++            bitrate: bitrate.into(),
++            usual_frames: 0.0,
++            limit: f64::INFINITY,
++            patience: PATIENCE,
++            step: FIRST_STEP,
++            since: 0,
++        }
++    }
++
++    /// Call once per second. Returns the bitrate to use.
++    fn step(&mut self, wanted: u32, full: bool, frames: f64) -> f64 {
++        let wanted = f64::from(wanted);
++        self.since += 1;
++        self.usual_frames = frames.max(self.usual_frames * 0.99);
++        if self.bitrate > wanted {
++            self.bitrate = wanted;
++            self.since = 0;
++        } else if full {
++            if self.since >= SETTLE && self.bitrate > LOWEST {
++                self.lower(frames);
++            }
++        } else if self.bitrate < wanted {
++            self.climb(wanted);
++        }
++        self.bitrate
++    }
++
++    fn lower(&mut self, frames: f64) {
++        self.step = STEP;
++        // The same limit as before, and not the next step down from it.
++        if self.limit.is_finite() && self.bitrate >= self.limit * 0.9 {
++            self.patience = (self.patience * 2).min(LONGEST_PATIENCE);
++        }
++        self.limit = self.bitrate;
++        // The share of the frames that left is about the share that fits.
++        let share = (frames / self.usual_frames.max(1.0)).clamp(0.35, 0.7);
++        self.bitrate = (self.bitrate * share).max(LOWEST);
++        self.since = 0;
++    }
++
++    fn climb(&mut self, wanted: f64) {
++        // This bitrate was too much once, and is not any more.
++        if self.bitrate >= self.limit && self.since >= CLIMB {
++            self.limit = f64::INFINITY;
++            self.patience = PATIENCE;
++        }
++        let next = (self.bitrate * self.step).min(wanted);
++        let near = next >= self.limit * 0.9;
++        if self.since >= if near { self.patience } else { CLIMB } {
++            self.bitrate = next;
++            self.since = 0;
++        }
++    }
++}
++
++/// Keep the encoder at a bitrate that the connection carries. Runs until
++/// `set_bitrate` fails, or until the task is dropped.
++pub(crate) async fn follow<E>(flow: Arc<Flow>, set_bitrate: impl Fn(i32) -> Result<(), E>) {
++    let mut current = flow.wanted.load(Relaxed);
++    flow.bitrate.store(current, Relaxed);
++    let mut follower = Follower::new(current);
++    let mut last = Instant::now();
++    loop {
++        tokio::time::sleep(INTERVAL).await;
++        let (full, frames) = flow.take(last.elapsed());
++        last = Instant::now();
++        let bitrate = follower.step(flow.wanted.load(Relaxed), full, frames) as u32;
++        if bitrate != current {
++            if set_bitrate(bitrate as i32).is_err() {
++                return;
++            }
++            current = bitrate;
++            flow.bitrate.store(current, Relaxed);
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    const WANTED: u32 = 20_000_000;
++
++    /// Plays `seconds` on a connection that carries `capacity`. Returns the
++    /// seconds with skipped frames.
++    fn play(follower: &mut Follower, wanted: u32, seconds: u32, capacity: f64) -> u32 {
++        let mut bad = 0;
++        for _ in 0..seconds {
++            let share = capacity / follower.bitrate;
++            if share < 1.0 {
++                bad += 1;
++                follower.step(wanted, true, 60.0 * share);
++            } else {
++                follower.step(wanted, false, 60.0);
++            }
++        }
++        bad
++    }
++
++    #[test]
++    fn fast_connection_keeps_the_bitrate() {
++        let mut follower = Follower::new(WANTED);
++        assert_eq!(play(&mut follower, WANTED, 60, 1e9), 0);
++        assert_eq!(follower.bitrate, 20e6);
++    }
++
++    #[test]
++    fn a_higher_wish_is_reached_in_steps_and_a_lower_one_at_once() {
++        let mut follower = Follower::new(12_000_000);
++        play(&mut follower, 35_000_000, 3, 1e9);
++        assert_eq!(follower.bitrate, 18e6);
++        play(&mut follower, 35_000_000, 6, 1e9);
++        assert_eq!(follower.bitrate, 35e6);
++        play(&mut follower, 5_000_000, 1, 1e9);
++        assert_eq!(follower.bitrate, 5e6);
++    }
++
++    #[test]
++    fn slow_connection_is_followed_and_recovers() {
++        let mut follower = Follower::new(WANTED);
++        play(&mut follower, WANTED, 5, 1e9);
++        play(&mut follower, WANTED, 8, 10e6);
++        let bitrate = follower.bitrate;
++        assert!(bitrate <= 10e6 && bitrate > 4e6, "{bitrate}");
++        play(&mut follower, WANTED, 300, 1e9);
++        assert_eq!(follower.bitrate, 20e6);
++    }
++
++    #[test]
++    fn attempts_get_rare_on_a_connection_that_stays_slow() {
++        let mut follower = Follower::new(WANTED);
++        play(&mut follower, WANTED, 600, 10e6);
++        let bad = play(&mut follower, WANTED, 1800, 10e6);
++        assert!(bad <= 12, "{bad} bad seconds in half an hour");
++        assert!(follower.bitrate > 5e6);
++    }
++
++    #[test]
++    fn a_queue_that_stays_full_counts_and_a_large_frame_does_not() {
++        let second = |waits: usize, time: u64| {
++            let flow = Flow::default();
++            for i in 0..60 {
++                if i < waits {
++                    flow.waited(Duration::from_millis(time));
++                }
++                flow.frame(i < waits);
++            }
++            flow.take(Duration::from_secs(1)).0
++        };
++        assert!(!second(0, 0));
++        assert!(!second(6, 20));
++        assert!(second(40, 3));
++        assert!(second(10, 60));
++    }
++
++    #[test]
++    fn slow_game_is_not_a_slow_connection() {
++        let mut follower = Follower::new(WANTED);
++        play(&mut follower, WANTED, 10, 1e9);
++        for _ in 0..30 {
++            assert_eq!(follower.step(WANTED, false, 20.0), 20e6);
++        }
++    }
++
++    #[test]
++    fn never_below_the_lowest_nor_above_a_low_wish() {
++        let mut follower = Follower::new(WANTED);
++        play(&mut follower, WANTED, 60, 1e5);
++        assert_eq!(follower.bitrate, LOWEST);
++        let mut follower = Follower::new(2_000_000);
++        play(&mut follower, 2_000_000, 60, 1e5);
++        assert_eq!(follower.bitrate, 2e6);
++    }
++}
+diff --git a/kycontroller/src/kydup.rs b/kycontroller/src/kydup.rs
+index 9cbc4a9..5b656ee 100644
+--- a/kycontroller/src/kydup.rs
++++ b/kycontroller/src/kydup.rs
+@@ -56,6 +56,7 @@ use kymux::types::{
+ use log::{debug, error, warn};
+ use tokio::sync::{Notify, broadcast};
+ 
++use crate::follow::Flow;
+ use crate::utils::Task;
+ 
+ /// Broadcast ring capacity, in retained packets: the hard backlog at which an
+@@ -115,6 +116,7 @@ enum SyncMode {
+ /// Kydup variant for video: keyframe-synced fan-out.
+ #[derive(Clone)]
+ pub struct KydupVideo {
++    flow: Arc<Flow>,
+     tx: broadcast::Sender<AVBroadcast>,
+     lag_handler: Arc<dyn Fn() -> LagAction + Send + Sync>,
+     /// Shared with the upstream send driver and every output; wakes the
+@@ -133,18 +135,25 @@ impl KydupVideo {
+     ) -> (Self, VideoServerEndpoint) {
+         let (tx, _) = broadcast::channel(DEFAULT_CAPACITY);
+         let notify = Arc::new(Notify::new());
++        let flow = Arc::new(Flow::default());
+         let kydup = Self {
++            flow: Arc::clone(&flow),
+             tx: tx.clone(),
+             lag_handler: Arc::new(lag_handler),
+             notify: Arc::clone(&notify),
+         };
+         let endpoint = ProtocolEndpoint::new(KydupVideoUpstreamDriver {
++            flow,
+             tx: Some(tx),
+             notify,
+         });
+         (kydup, endpoint)
+     }
+ 
++    pub fn flow(&self) -> Arc<Flow> {
++        Arc::clone(&self.flow)
++    }
++
+     /// Wire a client endpoint as an output of this kydup.
+     ///
+     /// Subscribes to the broadcast only after the endpoint's readiness
+@@ -190,6 +199,7 @@ impl KydupVideo {
+ }
+ 
+ struct KydupVideoUpstreamDriver {
++    flow: Arc<Flow>,
+     /// `take`n by `ready_boxed`. Still `Some` in [`Drop`] means the endpoint
+     /// was never ready'd, so `Shutdown` must be sent from there or subscribers
+     /// would wait forever.
+@@ -210,6 +220,7 @@ impl ProtocolEndpointDriver for KydupVideoUpstreamDriver {
+             tx,
+             Arc::clone(&self.notify),
+             VIDEO_BACKPRESSURE_THRESHOLD,
++            Arc::clone(&self.flow),
+         )))
+     }
+ }
+@@ -304,6 +315,7 @@ impl ProtocolEndpointDriver for KydupAudioUpstreamDriver {
+             tx,
+             Arc::clone(&self.notify),
+             BACKPRESSURE_THRESHOLD,
++            Arc::default(),
+         )))
+     }
+ }
+@@ -329,25 +341,34 @@ struct KydupBroadcastSendDriver {
+     headers: Arc<HeaderPackets>,
+     notify: Arc<Notify>,
+     threshold: usize,
++    flow: Arc<Flow>,
+ }
+ 
+ impl KydupBroadcastSendDriver {
+-    fn new(tx: broadcast::Sender<AVBroadcast>, notify: Arc<Notify>, threshold: usize) -> Self {
++    fn new(
++        tx: broadcast::Sender<AVBroadcast>,
++        notify: Arc<Notify>,
++        threshold: usize,
++        flow: Arc<Flow>,
++    ) -> Self {
+         Self {
+             tx,
+             headers: Arc::new(HeaderPackets::default()),
+             notify,
+             threshold,
++            flow,
+         }
+     }
+ 
+     /// Block the upstream push until the slowest output's backlog
+     /// (`broadcast::Sender::len()`) drops below the threshold: a
+     /// lagging output throttles the whole shared stream.
+-    async fn await_backpressure(&self) {
++    /// Returns whether it had to wait.
++    async fn await_backpressure(&self) -> bool {
++        let mut waited = false;
+         loop {
+             if self.tx.len() < self.threshold {
+-                return;
++                return waited;
+             }
+             let notified = self.notify.notified();
+             tokio::pin!(notified);
+@@ -355,12 +376,15 @@ impl KydupBroadcastSendDriver {
+             // captured rather than lost between the check and the await.
+             notified.as_mut().enable();
+             if self.tx.len() < self.threshold {
+-                return;
++                return waited;
+             }
++            let start = tokio::time::Instant::now();
+             tokio::select! {
+                 _ = notified.as_mut() => {}
+                 _ = tokio::time::sleep(BACKPRESSURE_GATE_FALLBACK) => {}
+             }
++            self.flow.waited(start.elapsed());
++            waited = true;
+         }
+     }
+ }
+@@ -370,7 +394,8 @@ impl ProtocolSendDriver for KydupBroadcastSendDriver {
+     type Packet = AVPacket;
+ 
+     async fn send(&mut self, packet: AVPacket) -> Result<(), ProtocolError> {
+-        self.await_backpressure().await;
++        let waited = self.await_backpressure().await;
++        self.flow.frame(waited);
+         if is_header(&packet) {
+             let mut updated = (*self.headers).clone();
+             cache_header(&mut updated, &packet);
+diff --git a/kycontroller/src/main.rs b/kycontroller/src/main.rs
+index 487a13e..328fafe 100644
+--- a/kycontroller/src/main.rs
++++ b/kycontroller/src/main.rs
+@@ -44,6 +44,7 @@ mod cli;
+ mod config;
+ mod controller;
+ mod error;
++mod follow;
+ mod host_events;
+ mod input_backend;
+ mod inputservice;
+@@ -586,6 +587,28 @@ pub(crate) async fn set_bitrate(
+     HttpResponse::Ok().finish()
+ }
+ 
++/// The bitrate in use, which is lower than the one that was set while the
++/// connection is too slow for it.
++#[get("/bitrate")]
++pub(crate) async fn get_bitrate(ctrl: web::Data<Controller>, user: Identity) -> HttpResponse {
++    let Ok(uid) = user.uid() else {
++        return HttpResponse::Unauthorized().finish();
++    };
++    let Ok(services) = ctrl.with_session(&uid, |s| Ok(s.services.clone())) else {
++        return HttpResponse::Forbidden().finish();
++    };
++    // Lock order: services then av_services_manager, same as set_bitrate.
++    let services = services.lock().await;
++    let av_services_manager = ctrl.av_services_manager.lock().await;
++    let bitrate: u32 = services
++        .video_subscriptions
++        .iter()
++        .filter_map(|sub| av_services_manager.video_streams.get(sub.key()))
++        .filter_map(|stream| stream.avservice.video_bitrate())
++        .sum();
++    HttpResponse::Ok().json(SetBitrate { bitrate })
++}
++
+ fn create_listening_socket(config: &config::Config) -> std::io::Result<std::net::TcpListener> {
+     use socket2::{Domain, Protocol, Socket, Type};
+     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+@@ -828,7 +851,8 @@ async fn real_main(config: config::Config) -> Result<()> {
+                 .service(websocket_service)
+                 .service(enumerate_displays)
+                 .service(stop_streaming)
+-                .service(set_bitrate);
++                .service(set_bitrate)
++                .service(get_bitrate);
+ 
+             if let Some(webclient_root) = &webclient_root {
+                 app.service(web::redirect("/webclient", "/webclient/"))
