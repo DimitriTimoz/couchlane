@@ -9,6 +9,7 @@ import os
 import socket
 import ssl
 import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -297,6 +298,28 @@ class HttpTest(SandboxTest):
                 self.call("POST", "/api/moments/share", {"id": moment, "active": False}, BASIC)
                 self.assertEqual(request.call_count, stopped)
         self.assertEqual(self.call("GET", "/api/shared", headers=link)[0], 401)
+
+    @patch.object(http_api.guests, "players", return_value=(0, 0))
+    def test_two_friends_click_at_the_same_time(self, _):
+        moment, state, answers = "0123456789abcdef", {"state": "idle"}, []
+        self.write(f"games/moments/{moment}/moment.json", json.dumps({"app": "rom-1", "secret": "s"}))
+
+        def start(*_, **__):
+            time.sleep(0.2)
+            state.update(state="starting", moment={"playing": {"id": moment, "friend": True}})
+            return {"status": "ok", "state": "starting"}
+
+        def click():
+            answers.append(self.call("POST", "/api/shared/play", {}, {"Authorization": f"Moment {moment}.s"})[:2])
+        with patch.object(ipc, "request", side_effect=start) as request, patch.object(ipc, "status", side_effect=lambda: dict(state)):
+            friends = [threading.Thread(target=click) for _ in range(2)]
+            for friend in friends:
+                friend.start()
+            for friend in friends:
+                friend.join()
+        self.assertEqual([code for code, _ in answers], [200, 200])
+        self.assertEqual(answers[0][1]["token"], answers[1][1]["token"])
+        self.assertEqual(request.call_count, 1)
 
     @patch.object(http_api.guests, "playing", return_value=0)
     def test_a_guest_sees_which_game_it_is(self, _):
