@@ -73,3 +73,6 @@ kbd { padding: 1px 7px; border: 1px solid var(--k-line); border-radius: 5px; col
     white-space: pre-wrap;
     pointer-events: none;
 }
+
+/* The controls on the screen are above the video, and would take the touches meant for the menu. */
+body:has(#menu:not([hidden])) .touch-root { visibility: hidden; }

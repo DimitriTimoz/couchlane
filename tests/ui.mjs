@@ -376,6 +376,11 @@ const tests = {
         assert.equal(await page.eval('navigator.getGamepads().filter(Boolean).length'), 1, 'the game sees a controller');
         await page.key('F10');
         await page.until('!document.querySelector("#menu").hidden');
+        assert.deepEqual(await page.eval(`[...document.querySelectorAll('#menu button')].filter((b) => {
+            const { left, top, width, height } = b.getBoundingClientRect();
+            const found = width && document.elementFromPoint(left + width / 2, top + height / 2);
+            return found && !b.contains(found);
+        }).map((b) => b.id || b.textContent)`), [], 'nothing covers the buttons of the menu');
         await page.key('ArrowDown');
         assert.equal(await page.eval('document.activeElement.id'), 'menuShot');
         await page.key('ArrowRight');
