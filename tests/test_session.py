@@ -145,6 +145,39 @@ class WindowsTest(helpers.SandboxTest):
         self.assertEqual(self.desktop.active, 2)
         self.assertFalse(self.manager.status()["background"])
 
+    def test_a_friend_does_not_keep_the_server(self):
+        from couchlane import session
+        for connected, seconds in ((True, 3600), (False, 30)):
+            with self.subTest(connected=connected), patch.object(session.clients, "connected", return_value=int(connected)), \
+                    patch.object(session.guests, "end") as end, patch.object(session.processes, "terminate"):
+                self.manager.app = app = session.Session("moment-0123456789abcdef", session.Moment())
+                app.friend = True
+                self.wait(seconds - 5)
+                self.assertFalse(app.stopping)
+                self.assertEqual(self.manager.handle({"action": "save-moment"})["status"], "error")
+                self.wait(10)
+                self.assertTrue(app.stopping)
+                self.manager.finish()
+                end.assert_called_once()
+
+    def test_a_friend_waits_while_somebody_plays(self):
+        from couchlane import session
+        with patch.object(session.moments, "command", return_value=["retroarch"]):
+            reply = self.manager.handle({"action": "play-moment", "id": "0123456789abcdef", "friend": True})
+        self.assertEqual(reply["error"], "Somebody is using the server. Try again later")
+        self.assertEqual(self.manager.app.app, "game")
+
+    def test_a_friend_does_not_take_the_screen_of_somebody_in_the_hub(self):
+        from couchlane import session
+        self.manager.app = None
+        request = {"action": "play-moment", "id": "0123456789abcdef", "friend": True}
+        with patch.object(session.moments, "command", return_value=["retroarch"]), patch.object(self.manager, "launch") as launch:
+            self.assertEqual(self.manager.handle(request)["status"], "error")
+            launch.assert_not_called()
+            self.manager.present = False
+            self.manager.handle(request)
+            launch.assert_called_once()
+
     def test_the_next_window_of_a_launcher_comes_to_the_front(self):
         launcher = self.open(2)
         self.wait(1)
