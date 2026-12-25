@@ -1,6 +1,6 @@
 [package]
 name = "kyber-desktop"
-version = "1.0.5"
+version = "2.0.0"
 description = "Desktop client of Couchlane"
 authors = ["Kyber Contributors"]
 edition = "2021"
