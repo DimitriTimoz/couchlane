@@ -212,7 +212,7 @@ def _found(app, kind, stem, suffix):
     return glob.glob(os.path.join(glob.escape(_base(app, kind)), "**", glob.escape(stem) + suffix), recursive=True)
 
 
-def _save_beside(app, state, stem):
+def save_beside(app, state, stem):
     """The save that belongs to a state, or None. Another console can have a game with the same file name."""
     core = os.path.relpath(os.path.dirname(state), _base(app, "states"))
     for place in (core, "."):
@@ -287,7 +287,7 @@ class Snapshot:
                     os.utime(path, ns=(modified, modified))
         if not self.state:
             raise MomentError("The emulator did not answer. Its core may have no save states")
-        save = _save_beside(self.app, written, stem)
+        save = save_beside(self.app, written, stem)
         if save:
             with open(save, "rb") as f:
                 self.save = f.read()

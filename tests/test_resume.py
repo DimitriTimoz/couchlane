@@ -1,5 +1,6 @@
 """Console games that go on where they were closed."""
 
+import os
 import unittest
 from unittest.mock import patch
 
@@ -46,6 +47,22 @@ class ResumeTest(SandboxTest):
         self.assertEqual(resume.settings(APP, True, False), STARTS)
         self.play()
         self.assertEqual(resume.settings(APP, True, False), LOADS)
+
+    def test_an_older_state_does_not_replace_newer_progress(self):
+        self.play()
+        state = self.path("games/retroarch/states/Nestopia/Game [!].state.auto")
+        os.utime(state, (1000, 1000))
+        self.write("games/retroarch/saves/Nestopia/Game [!].srm", b"an hour later")
+        resume.closed(APP, 3600, False)
+        self.assertEqual(resume.settings(APP, True, False), STARTS)
+
+    def test_a_game_with_the_same_name_on_another_console(self):
+        self.play()
+        self.write("games/retroarch/states/Another/Game [!].state.auto", b"other")
+        self.write("games/retroarch/saves/Another/Game [!].srm", b"other")
+        self.assertEqual(resume.settings(APP, True, False), LOADS)
+        os.unlink(self.path("games/retroarch/states/Nestopia/Game [!].state.auto"))
+        self.assertEqual(resume.settings(APP, True, False), STARTS)
 
     def test_other_games_have_no_state(self):
         resume.closed("rom-2", 600, True)

@@ -7,16 +7,19 @@ that was there when the game closed. Otherwise a restored backup would be lost a
 import glob
 import hashlib
 import os
+import time
 
 from . import config, moments
 
 # A state that ends the game this soon is broken, for example after an update of the core.
 BROKEN_SECONDS = 15
+# Some disks only keep the time of a file roughly.
+CLOCK_SECONDS = 2
 
 
-def _find(kind, stem, suffix):
-    base = glob.escape(os.path.join(config.GAMES_DIR, "retroarch", kind))
-    return sorted(glob.glob(os.path.join(base, "**", glob.escape(stem) + suffix), recursive=True))
+def _states(stem):
+    base = glob.escape(os.path.join(config.GAMES_DIR, "retroarch", "states"))
+    return glob.glob(os.path.join(base, "**", glob.escape(stem) + ".state.auto"), recursive=True)
 
 
 def _file():
@@ -28,12 +31,13 @@ def _known():
     return known if isinstance(known, dict) else {}
 
 
-def _saves(stem):
-    digest = hashlib.sha256()
-    for path in _find("saves", stem, ".srm"):
-        with open(path, "rb") as f:
-            digest.update(f.read())
-    return digest.hexdigest()
+def _save(app, state, stem):
+    """What identifies the save that belongs to a state."""
+    path = moments.save_beside(app, state, stem)
+    if not path:
+        return ""
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
 
 
 def _stem(app):
@@ -44,8 +48,12 @@ def _stem(app):
 def possible(app):
     """Whether the game goes on where it was left."""
     known, stem = _known().get(app), _stem(app)
+    if not stem or not isinstance(known, dict):
+        return False
+    # Another console can have a game with the same file name, in the folder of its own core.
+    state = next((path for path in _states(stem) if os.path.relpath(path, config.GAMES_DIR) == known.get("state")), None)
     try:
-        return bool(known and stem and _find("states", stem, ".state.auto")) and _saves(stem) == known
+        return bool(state) and _save(app, state, stem) == known.get("save")
     except OSError:
         return False
 
@@ -65,12 +73,17 @@ def settings(app, enabled, fresh):
 def closed(app, seconds, asked):
     """The game has ended after ``seconds``. ``asked`` when it was closed from outside."""
     stem = _stem(app)
-    states = _find("states", stem, ".state.auto") if stem else []
-    if not states:
+    if not stem:
         return
     known = _known()
     if not asked and seconds < BROKEN_SECONDS and known.pop(app, None):
         print(f"[session] {app} does not go on from its last state. It starts from the beginning next time.")
     else:
-        known[app] = _saves(stem)
+        # After a crash there is only an older state. It must not replace the progress made since.
+        since = time.time() - seconds - CLOCK_SECONDS
+        written = [path for path in _states(stem) if os.stat(path).st_mtime >= since]
+        if not written:
+            return
+        state = max(written, key=lambda path: os.stat(path).st_mtime)
+        known[app] = {"state": os.path.relpath(state, config.GAMES_DIR), "save": _save(app, state, stem)}
     config.write_json(_file(), known, 0o600)
