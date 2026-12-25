@@ -6,20 +6,23 @@ The control API is the real one. Applications are simulated and there is no stre
 
 import contextlib
 import http.server
+import io
 import json
 import os
 import shutil
 import signal
 import socketserver
 import ssl
+import struct
 import sys
+import tarfile
 import tempfile
 import threading
 import time
 from unittest.mock import patch
 
 from helpers import ROOT
-from kyber_gaming import auth, config, guests, http_api, launchers, library, microphone, performance, pictures, records, saves, telemetry, tls
+from kyber_gaming import added, archives, auth, config, guests, http_api, launchers, library, microphone, performance, pictures, records, saves, telemetry, tls
 
 CREDENTIALS = {"user": "gamer", "password": "test-password", "token_key": "ab" * 32, "kiosk_token": "kiosk"}
 
@@ -105,6 +108,21 @@ def fake_library(root):
     return found, lambda game, kind: os.path.join(folder, f"{kind}{by_id[game] % 12}.png") if game in by_id else None
 
 
+def fake_downloads(root):
+    """An archive and an installer that a browser would have left, and a game in a folder."""
+    program = b"\x7fELF\x02\x01\x01" + bytes(9) + struct.pack("<HHI", 2, 62, 1) + bytes(40)
+    for folder in ("downloads", "added", "ksa"):
+        os.makedirs(os.path.join(root, folder))
+    with tarfile.open(os.path.join(root, "downloads/Star_Garden_linux-x64_v1.2.tar.gz"), "w:gz") as archive:
+        for name in ("StarGarden", "editor"):
+            member = tarfile.TarInfo(f"StarGarden-1.2/{name}")
+            member.size = len(program)
+            archive.addfile(member, io.BytesIO(program))
+    for name, data in (("downloads/setup_old_quest_2.0.exe", b"MZ" + bytes(3000)), ("downloads/notes.pdf", b"x"), ("ksa/KSA", program)):
+        with open(os.path.join(root, name), "wb") as f:
+            f.write(data)
+
+
 class WebClient(http.server.SimpleHTTPRequestHandler):
     def translate_path(self, path):
         path = path.split("?")[0]
@@ -151,7 +169,12 @@ def main():
                    LAUNCHERS_FILE=os.path.join(ROOT, "config/launchers.json")).start()
     patch.object(launchers, "load", load).start()
     games, art = fake_library(root)
-    patch.multiple(library, games=lambda: games, artwork=art).start()
+    own = lambda: {game["id"]: (game, cover) for game, _, cover in added.scan(set())}  # noqa: E731
+    patch.multiple(library, games=lambda: games + [game for game, _ in own().values()],
+                   artwork=lambda game, kind: own()[game][1] if game in own() else art(game, kind)).start()
+    patch.object(added, "prepare_windows", lambda *_: time.sleep(1)).start()
+    patch.object(archives, "MIN_FREE", 0).start()
+    fake_downloads(root)
     patch.multiple(config, HOME=root, GAMES_DIR=root, PREVIEW_FILE=os.path.join(os.environ.get("KYBER_ART") or root + "/art", "hero3.png")).start()
     records.set_favorite("steam-1005", True)
     os.makedirs(os.path.join(root, "captures"))

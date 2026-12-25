@@ -464,6 +464,107 @@ const tests = {
         assert.deepEqual(host.errors, []);
     },
 
+    async 'hub: a game that comes from no store'() {
+        const page = await open(info.hub, PAD);
+        await page.until('document.querySelector(".home h1")?.textContent');
+        await page.key('Tab');
+        await page.until('document.activeElement.classList.contains("game")');
+        const press = async (text) => {
+            const node = `[...document.querySelectorAll('#added button, dialog[open] button')].find((b) => b.textContent === '${text}')`;
+            await page.until(`Boolean(${node})`, `a button ${text}`);
+            await page.eval(`${node}.click()`);
+        };
+        await page.eval('document.querySelector(".library-add").focus()');
+        await page.key('Enter');
+        await page.until('document.querySelectorAll("#added .added-actions").length === 2', 'only what can be installed is offered');
+        assert.equal(await page.eval('document.activeElement.textContent'), 'Find it with the browser');
+        await page.shot('hub-add-game');
+        await page.key('ArrowDown');
+        assert.equal(await page.eval('document.activeElement.textContent'), 'Download from a link');
+        const install = (file) => page.eval(`[...document.querySelectorAll('#added .added-row')].find((r) => r.textContent.includes('${file}')).querySelector('button').click()`);
+        await install('Star_Garden');
+        await page.until('document.querySelector(".osk-field")?.value === "Star Garden"', 'a name is proposed');
+        await page.eval('document.querySelector(".osk .accept").click()');
+        await page.until('document.querySelector("#notice").textContent === "Star Garden is in your library"');
+        await install('setup_old_quest');
+        await page.until('document.querySelector(".osk-field")');
+        await page.eval('document.querySelector(".osk .accept").click()');
+        await page.until('document.querySelector("#added .added-row progress")', 'the progress is shown');
+        await page.shot('hub-add-game-progress');
+        await page.until('document.querySelector("#notice").textContent === "Old Quest is in your library"');
+        await press('Use a folder that is on the server');
+        await press('ksa');
+        await page.until('document.querySelector(".osk-field")');
+        await page.eval('document.querySelector(".osk .accept").click()');
+        await page.until('document.querySelector("#notice").textContent.endsWith("is in your library")');
+        await press('Done');
+        await page.until('document.querySelector("#added").hidden');
+        const tile = (id) => `document.querySelector('.library-grid [data-id="${id}"]')`;
+        await page.until(`${tile('own-old-quest')}?.textContent.includes('Ready to install')`);
+        await page.eval(`${tile('own-star-garden')}.focus()`);
+        await page.key('F2');
+        await page.eval('[...document.querySelectorAll("#options button")].find((b) => b.textContent === "Program and files").click()');
+        await page.until('document.querySelector("#added .member[aria-pressed=true]")?.textContent === "StarGarden"');
+        await page.shot('hub-manage-game');
+        await press('Show 1 more');
+        await press('editor');
+        await page.until('document.querySelector("#added .member[aria-pressed=true]")?.textContent === "editor"');
+        await press('Remove from the library');
+        await page.until('document.querySelector("dialog[open] .danger")');
+        await page.eval('document.querySelector("dialog[open] .danger").click()');
+        await page.until(`!${tile('own-star-garden')} && document.querySelector('#added').hidden`);
+        assert.deepEqual(page.errors, []);
+    },
+    async 'web: a game is uploaded and installed'() {
+        const page = await open(info.web);
+        await page.until('!document.querySelector("#login").hidden || !document.querySelector("#lobby").hidden');
+        if (await page.eval('document.querySelector("#lobby").hidden')) {
+            await page.eval(`document.querySelector('#user').value = '${info.user}'; document.querySelector('#password').value = '${info.password}'; document.querySelector('#loginForm').requestSubmit()`);
+        }
+        await page.until('document.querySelectorAll("#games .game").length');
+        // The dialog of the system is replaced by a file.
+        await page.eval(`HTMLInputElement.prototype.click = function () {
+            const files = new DataTransfer();
+            files.items.add(new File([window.nextFile[1]], window.nextFile[0]));
+            this.files = files.files;
+            this.dispatchEvent(new Event('change'));
+        }; window.nextFile = ['Tiny_Game.sh', '#!/bin/sh\\necho hello\\n']; 0`);
+        const press = async (text) => {
+            const node = `[...document.querySelectorAll('dialog[open]')].at(-1)?.querySelectorAll('button')`;
+            await page.until(`[...(${node} || [])].some((b) => b.textContent === '${text}')`, `a button ${text}`);
+            await page.eval(`[...${node}].find((b) => b.textContent === '${text}').click()`);
+        };
+        await page.eval('document.querySelector(".library-add").click()');
+        await press('Upload a file from this device');
+        const row = `[...document.querySelectorAll('.added-row')].find((r) => r.textContent.includes('Tiny_Game.sh') && r.querySelector('.added-actions'))`;
+        await page.until(`Boolean(${row})`, 'the upload is ready to install');
+        await page.shot('web-add-game');
+        await page.eval(`${row}.querySelector('button').click()`);
+        await page.until('document.querySelector(".k-dialog .k-input:not(.library-search)")?.value === "Tiny Game"');
+        await press('Install');
+        await page.until('document.querySelector("#toast").textContent === "Tiny Game is in your library"');
+        await press('Done');
+        await page.until(`Boolean(document.querySelector('[data-id="own-tiny-game"]'))`);
+        await page.eval(`document.querySelector('[data-id="own-tiny-game"]').click()`);
+        await press('Program and files');
+        await page.until('document.querySelector(".added .member[aria-pressed=true]")?.textContent === "Tiny_Game.sh"');
+        await page.shot('web-manage-game');
+        await page.eval(`window.nextFile = ['cover.png', Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0))]; 0`);
+        await press('Choose a cover');
+        await page.until('document.querySelector("#toast").textContent === "The cover was changed"');
+        await press('Start it with options');
+        await page.eval('document.querySelector(".k-dialog:not(.details) .k-input").value = "-windowed"');
+        await press('Save');
+        await press('Options: -windowed');
+        await page.eval('document.querySelector(".k-dialog:not(.details) .k-input").value = ""');
+        await press('Save');
+        await press('Start it with options');
+        await press('Cancel');
+        await press('Done');
+        await page.eval(`document.querySelector('[data-id="own-tiny-game"]').scrollIntoView()`);
+        await page.until(`Boolean(document.querySelector('[data-id="own-tiny-game"] img'))`, 'the cover is shown');
+        assert.deepEqual(page.errors, []);
+    },
     async 'web: opened by the desktop client, only the player is shown'() {
         const page = await open(`${info.web}&player=1&token=invalid`);
         await page.until('!document.querySelector("#stage").hidden || !document.querySelector("#over").hidden');

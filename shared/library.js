@@ -4,13 +4,13 @@
  * only near the screen, and shortcuts to reach any game in a few presses.
  *
  * The page provides: picture(path) -> Promise of an address, onPlay(game), onOptions(game),
- * onFocus(game), and optionally openSearch(value) -> Promise of a text, for controllers.
+ * onFocus(game), and optionally onAdd() to add a game, and openSearch(value) -> Promise of a text, for controllers.
  */
 
 import { storeLogo } from './store-logos.js';
 
 const STORES = {
-    steam: 'Steam', epic: 'Epic Games', gog: 'GOG', amazon: 'Amazon', sideload: 'Added by you',
+    steam: 'Steam', epic: 'Epic Games', gog: 'GOG', amazon: 'Amazon', own: 'Added by you', sideload: 'Added in Heroic',
     switch: 'Nintendo Switch', nes: 'NES', snes: 'Super Nintendo', n64: 'Nintendo 64', gb: 'Game Boy', gba: 'Game Boy Advance',
     nds: 'Nintendo DS', gamecube: 'GameCube and Wii', megadrive: 'Mega Drive', mastersystem: 'Master System', dreamcast: 'Dreamcast',
     pcengine: 'PC Engine', ps1: 'PlayStation', ps2: 'PlayStation 2', psp: 'PSP', arcade: 'Arcade',
@@ -95,7 +95,7 @@ export function gameTile(game, load) {
 
 export function updateTile(tile, game, running) {
     const installing = game.progress !== null && game.progress !== undefined;
-    const badge = running ? 'Running' : installing ? `Installing ${Math.round(game.progress)}%` : !game.installed ? 'Not installed' : '';
+    const badge = running ? 'Running' : installing ? `Installing ${Math.round(game.progress)}%` : game.setup ? 'Ready to install' : !game.installed ? 'Not installed' : '';
     tile.querySelector('.game-badge').textContent = badge;
     tile.querySelector('.game-progress').hidden = !installing;
     tile.querySelector('.game-progress i').style.transform = `scaleX(${installing ? game.progress / 100 : 0})`;
@@ -145,6 +145,12 @@ export class GameLibrary {
         this.sortButton = this.cycle('Sort', () => SORTS[this.sort][0], (step) => { this.sort = this.after(SORTS, this.sort, step); });
         this.sizeButton = this.cycle('Covers', () => SIZES[this.size], (step) => { this.size = this.after(SIZES, this.size, step); });
         bar.append(this.search, this.sortButton, this.sizeButton, this.count);
+        if (this.options.onAdd) {
+            const add = el('button', 'k-btn library-add', 'Add a game');
+            add.type = 'button';
+            add.addEventListener('click', () => this.options.onAdd());
+            this.sizeButton.after(add);
+        }
         this.grid = el('div', 'library-grid');
         this.grid.dataset.page = '';
         this.letters = el('div', 'library-letters');
@@ -277,7 +283,7 @@ export class GameLibrary {
         if (this.query) return `No game matches "${this.query}".`;
         if (this.collection === 'favorites') return 'Games you mark as favorite are listed here.';
         if (this.games.length) return 'There is no game in this collection.';
-        return 'No game is installed yet. Install games from Steam or Heroic, and they appear here.';
+        return 'No game is installed yet. Install games from Steam or Heroic, or add your own, and they appear here.';
     }
 
     drawLetters() {

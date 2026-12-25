@@ -2,7 +2,7 @@
 (function () {
     'use strict';
 
-    window.kyberAsk = function ({ title, text = '', action = 'OK', danger = false, input = null }) {
+    window.kyberAsk = function ({ title, text = '', action = 'OK', danger = false, input = null, empty = false }) {
         return new Promise((resolve) => {
             const dialog = document.createElement('dialog');
             dialog.className = 'k-dialog';
@@ -18,7 +18,7 @@
                 field = document.createElement('input');
                 field.className = 'k-input';
                 field.value = input;
-                field.required = true;
+                field.required = !empty;
                 field.setAttribute('aria-label', title);
                 form.append(field);
             }

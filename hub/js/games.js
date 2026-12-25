@@ -7,14 +7,14 @@ import { play, running, state } from './state.js';
 import { el } from './ui.js';
 
 export class Games {
-    constructor({ show, showOptions }) {
+    constructor({ show, showOptions, addGame }) {
         this.name = 'Games';
         this.root = el('section', { class: 'games' });
         this.title = el('div', { class: 'games-focus' }, el('h1'), el('p', { class: 'meta' }));
         const box = el('div', { class: 'games-library' });
         this.root.append(this.title, box);
         this.library = new GameLibrary(box, {
-            picture, onPlay: play, onOptions: showOptions, onFocus: show,
+            picture, onPlay: play, onOptions: showOptions, onFocus: show, onAdd: addGame,
             openSearch: (value) => window.kyberType({ title: 'Search games', action: 'Search', value }),
         });
         // With a controller the field opens the on-screen keyboard. A real keyboard types in it.

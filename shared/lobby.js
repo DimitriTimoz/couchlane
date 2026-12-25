@@ -10,6 +10,7 @@
  */
 
 import { FRAME_LIMITS, GameLibrary, artwork, collectionNames, storeName } from './library.js';
+import { createAdded } from './added.js';
 import { showInvitation } from './invite.js';
 import { attempt, button, bytes, day, el, played, toast } from './page.js';
 
@@ -146,7 +147,7 @@ export function createLobby(root, host) {
         if (game.cover) picture(artwork(game.id, 'cover')).then((url) => cover.append(el('img', { src: url, alt: '' }))).catch(() => {});
         const act = (action) => () => { dialog.close(); action(); };
         const installing = game.progress !== null && game.progress !== undefined;
-        const start = button(installing ? `Installing, ${game.progress}%` : active ? 'Resume' : 'Play', act(() => play(game)), 'k-btn primary big');
+        const start = button(installing ? `Installing, ${game.progress}%` : active ? 'Resume' : game.setup ? 'Run its installer' : 'Play', act(() => play(game)), 'k-btn primary big');
         start.disabled = installing || !game.installed;
         dialog.replaceChildren(cover, el('div', {},
             el('h2', { text: game.name }),
@@ -155,12 +156,32 @@ export function createLobby(root, host) {
                 active && button('Restart', act(() => play(game, true))),
                 button(game.favorite ? 'Remove from favorites' : 'Add to favorites', act(() => change('favorite', { id: game.id, favorite: !game.favorite }))),
                 button('Collections', () => showCollections(game.id)),
+                game.store === 'own' && !installing && button('Program and files', () => showAdded((added) => added.manage(game))),
                 game.performance && button('Performance', () => showPerformance(game.id)),
                 button(game.hidden ? 'Show in the library' : 'Hide from the library', act(() => change('hidden', { id: game.id, hidden: !game.hidden }))),
                 find(game.launcher) && button(`Open ${nameOf(game.launcher)}`, act(() => play(find(game.launcher)))),
                 button('Back', () => dialog.close()))));
         dialog.showModal();
         start.focus();
+    }
+
+    // --- Games that come from no store ---------------------------------------------------
+
+    let addedPanel;
+    function showAdded(open) {
+        const dialog = $('details');
+        const box = el('div', { class: 'added' });
+        dialog.replaceChildren(box);
+        addedPanel?.stop();
+        addedPanel = createAdded(box, {
+            api, toast, button: (label, action, options) => button(label, action, options?.class), list: 'details-actions', close: () => dialog.close(), changed: () => refreshLibrary().catch(() => {}),
+            ask: ({ title, action, value, empty }) => window.kyberAsk({ title, action, empty, input: value }),
+            browse: () => { dialog.close(); play(find('browser')); }, canBrowse: Boolean(find('browser')?.installed),
+            sendChunk: host.sendChunk,
+        });
+        dialog.addEventListener('close', () => addedPanel.stop(), { once: true });
+        open(addedPanel);
+        if (!dialog.open) dialog.showModal();
     }
 
     const change = (what, values) => attempt(async () => {
@@ -374,7 +395,7 @@ export function createLobby(root, host) {
         clearTimeout(savesTimer);
     }
 
-    const library = new GameLibrary($('games'), { picture, onPlay: showDetails, onOptions: showDetails });
+    const library = new GameLibrary($('games'), { picture, onPlay: showDetails, onOptions: showDetails, onAdd: () => showAdded((added) => added.open()) });
     $('tabs').append(...Object.keys(VIEWS).map((name) => button(name, () => show(name), '')));
     $('connect').addEventListener('click', () => {
         const app = running();
@@ -387,5 +408,5 @@ export function createLobby(root, host) {
     bindSettings();
     if (host.deviceSettings) $('settings').prepend(host.deviceSettings);
 
-    return { state, find, nameOf, running, refreshSession, open, close, uploading: () => Boolean(files?.upload) };
+    return { state, find, nameOf, running, refreshSession, open, close, uploading: () => Boolean(files?.upload || addedPanel?.uploading()) };
 }

@@ -164,3 +164,15 @@
 }
 
 @media (max-width: 1000px) and (max-height: 480px) { .library { grid-template-columns: 9.5em minmax(0, 1fr); gap: 1em; } .library-letters { display: none; } }
+
+/* Adding a game, in a panel of the hub and in a dialog of the clients. */
+.added { max-height: 100%; overflow-y: auto; }
+.added h3 { margin: 1.5em 0 0.6em; color: var(--k-muted); font-size: 0.92em; font-weight: 550; }
+.added p { margin: 0 0 1.3em; color: var(--k-muted); line-height: 1.5; }
+.added-row { display: flex; align-items: center; gap: 0.8em; padding: 0.7em 0; border-top: 1px solid rgb(255 255 255 / 0.08); }
+.added-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.25em; }
+.added-text b { overflow: hidden; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
+.added-text span { color: var(--k-muted); font-size: 0.9em; line-height: 1.4; }
+.added-text progress { width: 100%; }
+.added-actions { display: flex; gap: 0.5em; }
+.added .member { overflow-wrap: anywhere; text-align: left; }

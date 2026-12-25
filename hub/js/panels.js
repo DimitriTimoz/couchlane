@@ -1,6 +1,7 @@
 /* What opens over the screens: options of a game, the quick menu and the opening screen. */
 
 import { collectionNames, FRAME_LIMITS, storeName } from '/shared/library.js';
+import { manageGame } from './added.js';
 import { api, artwork, picture } from './api.js';
 import { close, focusFirst, isOpen, open } from './navigation.js';
 import { collect, find, isGame, isRunning, nameOf, play, running, send, setSession, state, stop, toggleFavorite, toggleHidden, tune } from './state.js';
@@ -29,13 +30,14 @@ export function showOptions(item) {
     else if (item.icon) cover.append(icon(item.icon));
     sheet.replaceChildren(cover, el('h2', { text: item.name }), el('p', { text: facts(item).join(', ') }),
         el('div', { class: 'sheet-list' },
-            button(active ? 'Resume' : 'Play', act(() => play(item)), { class: 'k-btn primary', 'data-first': true }),
+            button(active ? 'Resume' : item.setup ? 'Run its installer' : 'Play', act(() => play(item)), { class: 'k-btn primary', 'data-first': true }),
             active && button('Restart', act(() => play(item, true))),
             active && button('Close', act(stop)),
             button(item.favorite ? 'Remove from favorites' : 'Add to favorites', act(() => toggleFavorite(item))),
             isGame(item) && button('Collections', () => showCollections(item.id)),
             item.performance && button('Performance', () => showPerformance(item.id)),
             isGame(item) && button(item.hidden ? 'Show in the library' : 'Hide from the library', act(() => toggleHidden(item))),
+            item.store === 'own' && item.progress === null && button('Program and files', act(() => manageGame(item))),
             launcher && button(`Open ${launcher.name}`, act(() => play(launcher)))));
     options.root.hidden = false;
     sound('page');

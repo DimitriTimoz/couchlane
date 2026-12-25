@@ -212,6 +212,8 @@ body:not(.mouse) :is(.app, .now, .game):focus { outline: 0.2rem solid #fff; outl
 /* --- Options of a game --- */
 .sheet-back { position: fixed; inset: 0; z-index: 20; background: rgb(3 5 8 / 0.62); animation: appear 0.14s; }
 .sheet { position: absolute; right: 0; top: 0; bottom: 0; width: 27rem; padding: 3.4rem 2.2rem; overflow-y: auto; background: #0d1118; animation: slide 0.2s cubic-bezier(0.2, 0.8, 0.3, 1); --from: 3rem; }
+.sheet.added { width: 38rem; max-height: none; }
+.sheet.added .added-row .k-btn { min-height: 2.6rem; }
 .sheet-cover { height: 15rem; margin-bottom: 1.4rem; }
 .sheet-cover img { height: 100%; border-radius: 0.6rem; }
 .sheet-cover svg { width: 7rem; height: 100%; fill: #fff; }
@@ -260,3 +262,6 @@ body:not(.mouse) :is(.app, .now, .game):focus { outline: 0.2rem solid #fff; outl
 
 header .k-logo { margin-right: 0.6em; }
 header .corner { margin-left: auto; }
+
+.sheet.added h3 { margin: 1.8rem 0 0.7rem; }
+.sheet.added .added-row + .sheet-list { margin-top: 1rem; }

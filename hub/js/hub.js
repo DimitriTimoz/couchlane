@@ -4,6 +4,7 @@
  * this page only asks for it and shows the state it reports.
  */
 
+import { addGame } from './added.js';
 import { api, artwork, picture, token } from './api.js';
 import { Captures } from './captures.js';
 import { Games } from './games.js';
@@ -80,7 +81,7 @@ class Roms {
 
 const screens = [
     new Home({ show, openGames: () => select(1), openRoms: () => select(3) }),
-    new Games({ show, showOptions }),
+    new Games({ show, showOptions, addGame }),
     new Captures(), new Roms(), new Settings(),
 ];
 let tab = 0;
