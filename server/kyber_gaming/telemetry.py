@@ -121,6 +121,19 @@ def gpu_name(chosen):
     return _name[chosen["pci"]]
 
 
+def network_card(root="/"):
+    """Hardware address of the card on the local network, which can wake the machine up."""
+    try:
+        with open(os.path.join(root, "proc/net/route"), encoding="ascii") as f:
+            routes = [line.split() for line in f.readlines()[1:]]
+        name = next(route[0] for route in routes if route[1] == "00000000")
+        with open(os.path.join(root, "sys/class/net", name, "address"), encoding="ascii") as f:
+            address = f.read().strip()
+    except (OSError, StopIteration, IndexError):
+        return None
+    return address if re.fullmatch(r"(?!00:00:00:00:00:00)[0-9a-f]{2}(:[0-9a-f]{2}){5}", address) else None
+
+
 def system_info():
     report = gpu.load_report()
     mode = display.current_mode()
@@ -134,4 +147,5 @@ def system_info():
         "encoder": report.get("encoder"),
         "resolution": f"{mode['width']}x{mode['height']} {mode['rate']}Hz" if mode else None,
         "mode": mode,
+        "network_card": network_card(),
     }

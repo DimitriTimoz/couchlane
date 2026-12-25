@@ -93,6 +93,17 @@ class MachineTest(SandboxTest):
         self.assertEqual(env["DRI_PRIME"], "pci-0000_03_00_0")
         self.assertEqual(env["MESA_VK_DEVICE_SELECT"], "1002:1234")
 
+    def test_network_card(self):
+        self.assertIsNone(telemetry.network_card(self.path("")))
+        for path, text in (
+            ("proc/net/route", "Iface\tDestination\tGateway\ndocker0\t000011AC\t0\neth0\t00000000\t0101A8C0\n"),
+            ("sys/class/net/eth0/address", "02:00:5e:10:00:ff\n"),
+        ):
+            os.makedirs(os.path.dirname(self.path(path)), exist_ok=True)
+            with open(self.path(path), "w", encoding="ascii") as f:
+                f.write(text)
+        self.assertEqual(telemetry.network_card(self.path("")), "02:00:5e:10:00:ff")
+
     def test_amd_telemetry(self):
         device = "sys/bus/pci/devices/0000:03:00.0"
         self.write(f"{device}/gpu_busy_percent", "42\n")
