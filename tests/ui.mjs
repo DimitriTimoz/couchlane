@@ -456,7 +456,13 @@ const tauri = (port, token) => `(() => {
     window.__TAURI__ = { core: { async invoke(command, args = {}) {
         window.calls.push([command, args]);
         const untrusted = { kind: 'untrusted', changed: false, certificate: { fingerprint: 'AA:BB', public_key: 'key' } };
-        if (command === 'overview') return { servers, native: true, version: '9.9.9', settings: { resolution: 'auto', rate: 60, bitrate: 0, codec: 'h264', transport: 'quic', player: 'native', stats: false } };
+        if (command === 'overview') return { servers, native: true, version: '9.9.9', settings: window.common ||= { resolution: 'auto', rate: 60, bitrate: 0, codec: 'h264', transport: 'quic', player: 'native', stats: false } };
+        if (command === 'save_settings') {
+            const server = servers.find((s) => s.id === args.id);
+            if (server) server.settings = args.own ? args.settings : null;
+            if (!args.own) window.common = args.settings;
+            return null;
+        }
         if (command === 'scan') return [{ name: 'Attic', address: '192.0.2.9:8080' }];
         if (command === 'trust_certificate') { trusted = true; return null; }
         if (command === 'wake') { setTimeout(() => { awake = true; }, 500); return null; }
@@ -508,7 +514,18 @@ tests['desktop: trust, library, play, settings and wake up'] = async () => {
     await press('Picture');
     await page.shot('desktop-settings');
     await page.eval('document.querySelector("#settingsForm").elements.rate.value = "120"; document.querySelector("#settingsForm").requestSubmit()');
-    await page.until('calls.some(([c, a]) => c === "save_settings" && a.settings.rate === "120" && a.settings.bitrate === "0")');
+    await page.until('calls.some(([c, a]) => c === "save_settings" && a.settings.rate === "120" && a.settings.bitrate === "0" && a.id === "a" && !a.own)');
+    await page.until('!document.querySelector("#settingsDialog").open');
+    await press('Picture');
+    await page.eval('document.querySelector("#own").click(); document.querySelector("#settingsForm").elements.rate.value = "30"');
+    await page.shot('desktop-settings-own');
+    await page.eval('document.querySelector("#settingsForm").requestSubmit()');
+    await page.until('!document.querySelector("#settingsDialog").open');
+    await press('Picture');
+    assert.deepEqual(await page.eval('[document.querySelector("#own").checked, document.querySelector("#settingsForm").elements.rate.value]'), [true, '30']);
+    await page.eval('document.querySelector("#settingsCancel").click(); document.querySelector("#openSettings").click()');
+    assert.deepEqual(await page.eval('[document.querySelector("#ownField").hidden, document.querySelector("#settingsForm").elements.rate.value]'), [true, '120']);
+    await page.eval('document.querySelector("#settingsCancel").click()');
     await press('Captures');
     await page.until('document.querySelectorAll("#captures figure").length === 6');
     await press('Download');

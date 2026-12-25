@@ -21,6 +21,9 @@ pub struct Server {
     pub public_key: Option<String>,
     /// Hardware address of its network card, to wake it up.
     pub network_card: Option<String>,
+    /// Used instead of the common settings, for example for a server far away.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub settings: Option<Settings>,
 }
 
 impl Server {
@@ -123,6 +126,27 @@ pub struct Config {
     pub settings: Settings,
 }
 
+impl Config {
+    /// The settings for this server.
+    pub fn settings_of(&self, server: &Server) -> Settings {
+        server.settings.as_ref().unwrap_or(&self.settings).clone()
+    }
+
+    /// Change the common settings, or those of one server. Common settings chosen
+    /// from a server replace its own ones.
+    pub fn set_settings(&mut self, settings: Settings, id: Option<&str>, own: bool) -> Result<(), String> {
+        let settings = settings.cleaned();
+        if let Some(id) = id {
+            let server = self.servers.iter_mut().find(|server| server.id == id).ok_or("This server no longer exists.")?;
+            server.settings = own.then(|| settings.clone());
+        }
+        if !own {
+            self.settings = settings;
+        }
+        Ok(())
+    }
+}
+
 fn path() -> Result<PathBuf, String> {
     let dir = dirs::config_dir().ok_or("The configuration folder was not found")?.join("kyber");
     fs::create_dir_all(&dir).map_err(|e| format!("The configuration folder cannot be created: {e}"))?;
@@ -132,6 +156,9 @@ fn path() -> Result<PathBuf, String> {
 pub fn parse(text: &str) -> Result<Config, serde_json::Error> {
     let mut config: Config = serde_json::from_str(text)?;
     config.settings = config.settings.cleaned();
+    for server in &mut config.servers {
+        server.settings = server.settings.take().map(Settings::cleaned);
+    }
     Ok(config)
 }
 
@@ -206,6 +233,23 @@ mod tests {
     fn replaces_invalid_settings() {
         let settings = parse(r#"{"settings":{"resolution":"9x9","rate":9999,"bitrate":"x","codec":"--help"}}"#).unwrap().settings;
         assert_eq!(settings, Settings::default());
+    }
+
+    #[test]
+    fn a_server_can_have_its_own_settings() {
+        let mut config = parse(r#"{"servers":[{"id":"home"},{"id":"far","settings":{"rate":30,"codec":"--help"}}]}"#).unwrap();
+        let rate = |config: &Config, i: usize| config.settings_of(&config.servers[i]).rate;
+        assert_eq!((rate(&config, 0), rate(&config, 1)), (60, 30));
+        assert_eq!(config.settings_of(&config.servers[1]).codec, "h264");
+        let fast = Settings { rate: 120, ..Default::default() };
+        config.set_settings(fast.clone(), Some("home"), true).unwrap();
+        assert_eq!((rate(&config, 0), rate(&config, 1), config.settings.rate), (120, 30, 60));
+        // Back to the common ones.
+        config.set_settings(Settings { rate: 90, ..fast.clone() }, Some("home"), false).unwrap();
+        assert_eq!((rate(&config, 0), rate(&config, 1), config.settings.rate), (90, 30, 90));
+        config.set_settings(fast.clone(), None, false).unwrap();
+        assert_eq!((rate(&config, 0), rate(&config, 1)), (120, 30));
+        assert!(config.set_settings(fast, Some("gone"), true).is_err());
     }
 
     #[test]

@@ -11,6 +11,8 @@ It is written in Rust with Tauri 2.
   `docker exec kyber-gaming kyber-gaming doctor`. The connection is refused if it changes later.
 - **Play**: the display of the server takes the size of your screen, then the native player opens.
   `Ctrl+Q` (`Cmd+Q` on a Mac) closes it, and the application comes back.
+- **Picture**: the resolution, frame rate, quality and connection are the same for every server. In the Picture settings
+  of a server, "Only for" gives this one its own, for example when it is far away.
 - **Browser player**: used when there is no native player (Mac with an Intel processor), or when you choose it in
   the settings. It is a window with only the stream. It needs Chrome, Edge or Brave.
 
@@ -30,7 +32,8 @@ If a controller is not seen, quit other applications that use it, such as Chrome
 | macOS | `~/Library/Application Support/kyber` |
 | Windows | `%APPDATA%\kyber` |
 
-`config.json` holds the servers and settings, and the log of the last game is next to it. The file `web-cert-pins.json`
+`config.json` holds the servers and settings. The log of the last game is `player.log`, in the local data folder of
+`io.github.dimitritimoz.couchlane`. The file `web-cert-pins.json`
 of older versions is no longer used: accepted certificates are remembered with the server.
 
 ## Building it

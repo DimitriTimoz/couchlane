@@ -165,9 +165,15 @@ async function scan() {
 
 // --- Settings -----------------------------------------------------------------------
 
-function editSettings() {
+let tuned = null;
+/** The settings of one server, or the common ones. */
+function editSettings(id = null) {
+    const server = tuned = data.servers.find((s) => s.id === id) ?? null;
     const fields = $('settingsForm').elements;
-    for (const [name, value] of Object.entries(data.settings)) {
+    $('ownField').hidden = !server;
+    $('ownLabel').textContent = `Only for ${server?.name}`;
+    $('own').checked = Boolean(server?.settings);
+    for (const [name, value] of Object.entries(server?.settings ?? data.settings)) {
         const field = fields[name];
         if (!field) continue;
         if (![...field.options].some((option) => option.value === String(value))) field.add(new Option(value, value));
@@ -180,10 +186,10 @@ function editSettings() {
 
 $('settingsForm').addEventListener('submit', async (event) => {
     event.preventDefault();
-    const settings = { ...data.settings, ...Object.fromEntries(new FormData($('settingsForm'))) };
+    const settings = { ...(tuned?.settings ?? data.settings), ...Object.fromEntries(new FormData($('settingsForm'))) };
     try {
-        await invoke('save_settings', { settings });
-        data.settings = (await invoke('overview')).settings;
+        await invoke('save_settings', { settings, id: tuned?.id ?? null, own: Boolean(tuned) && $('own').checked });
+        data = await invoke('overview');
         $('settingsDialog').close();
     } catch (error) {
         toast(messageOf(error));
@@ -260,7 +266,7 @@ function lobbyOf(server) {
     });
     const header = $('lobby').querySelector('header');
     header.prepend(button('Servers', leave));
-    header.append(button('Picture', editSettings));
+    header.append(button('Picture', () => editSettings(server.id)));
     return lobby;
 }
 
@@ -284,7 +290,7 @@ async function start(server, item, before) {
     if (!$('lobby').hidden) current.lobby.open(message);
 }
 
-$('openSettings').addEventListener('click', editSettings);
+$('openSettings').addEventListener('click', () => editSettings());
 $('addServer').addEventListener('click', () => editServer(null));
 $('serverCancel').addEventListener('click', () => $('serverDialog').close());
 $('settingsCancel').addEventListener('click', () => $('settingsDialog').close());

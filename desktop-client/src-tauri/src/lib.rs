@@ -49,6 +49,7 @@ struct ServerView {
     user: String,
     has_password: bool,
     can_wake: bool,
+    settings: Option<Settings>,
 }
 
 #[derive(Serialize)]
@@ -69,6 +70,7 @@ fn overview(app: AppHandle, state: State<App>) -> Overview {
         user: server.user.clone().unwrap_or_default(),
         has_password: server.password.as_ref().is_some_and(|password| !password.is_empty()),
         can_wake: server.network_card.is_some(),
+        settings: server.settings.clone(),
     };
     Overview {
         servers: config.servers.iter().map(view).collect(),
@@ -120,8 +122,8 @@ fn delete_server(state: State<App>, id: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn save_settings(state: State<App>, settings: Settings) -> Result<(), String> {
-    state.change(|config| { config.settings = settings.cleaned(); Ok(()) })
+fn save_settings(state: State<App>, settings: Settings, id: Option<String>, own: bool) -> Result<(), String> {
+    state.change(|config| config.set_settings(settings, id.as_deref(), own))
 }
 
 #[tauri::command]
@@ -308,7 +310,7 @@ async fn play(app: AppHandle, state: State<'_, App>, window: tauri::Window, id: 
         return Err(refused("A stream is already open."));
     }
     let _playing = Playing(&state.playing);
-    let settings = state.config.lock().unwrap().settings.clone();
+    let settings = state.config.lock().unwrap().settings_of(&server);
     let connection = state.connections.get(&server).map_err(refused)?;
     // A new token, so the stream does not start with one about to expire.
     let token = connection.login(&server).await?;
