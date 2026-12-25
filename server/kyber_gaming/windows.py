@@ -1,9 +1,12 @@
 """Small X11 helper for the session manager."""
 
 from Xlib import X, Xutil, display as xdisplay, error, protocol
+from Xlib.protocol import request
 
 HUB_CLASS = "kyberhub"
 SHELL_CLASSES = {"tint2", "pcmanfm-desktop"}
+PROPERTIES = ("WM_CLASS", "WM_NAME", "WM_TRANSIENT_FOR", "WM_NORMAL_HINTS", "_NET_WM_NAME", "_NET_WM_STATE", "_NET_WM_WINDOW_TYPE",
+              "_NET_WM_USER_TIME", "_NET_WM_PID", "_MOTIF_WM_HINTS")
 
 
 class Window:
@@ -91,37 +94,59 @@ class Desktop:
         except error.XError:
             return None
 
-    def _describe(self, wid):
-        window = self.display.create_resource_object("window", wid)
-        try:
-            attributes = window.get_attributes()
-            geometry = window.get_geometry()
-            wm_class = window.get_wm_class() or ("", "")
-            title = self._property(window, "_NET_WM_NAME")
-            title = title.decode("utf-8", "replace") if isinstance(title, bytes) else window.get_wm_name()
-            transient = window.get_wm_transient_for()
-            hints = window.get_wm_normal_hints()
-            # The frame of the window manager is the parent, so ask for the place on the screen.
-            place = self.root.translate_coords(window, 0, 0)
-        except (error.XError, AttributeError, UnicodeDecodeError):
+    def _ask(self, wid):
+        """Send every question about a window, without waiting for an answer.
+
+        On a busy GPU, the display server needs a long time for each one that is waited for."""
+        connection = self.display.display
+        questions = {name: request.GetProperty(display=connection, defer=True, delete=False, window=wid, property=self.atom(name),
+                                               type=X.AnyPropertyType, long_offset=0, long_length=1024) for name in PROPERTIES}
+        questions["attributes"] = request.GetWindowAttributes(display=connection, defer=True, window=wid)
+        questions["geometry"] = request.GetGeometry(display=connection, defer=True, drawable=wid)
+        # The frame of the window manager is the parent, so ask for the place on the screen.
+        questions["place"] = request.TranslateCoords(display=connection, defer=True, src_wid=wid, dst_wid=self.root.id, src_x=0, src_y=0)
+        return questions
+
+    def _describe(self, wid, questions):
+        failed, values = False, {}
+        for name, question in questions.items():
+            # Every answer is read, also when the window is gone.
+            try:
+                question.reply()
+            except error.XError:
+                failed = True
+                continue
+            if name in PROPERTIES:
+                values[name] = question.value[1] if question.property_type else None
+        if failed:
             return None
-        states = list(self._property(window, "_NET_WM_STATE") or [])
-        kinds = list(self._property(window, "_NET_WM_WINDOW_TYPE") or [])
-        time = self._property(window, "_NET_WM_USER_TIME")
-        pid = self._property(window, "_NET_WM_PID")
-        motif = self._property(window, "_MOTIF_WM_HINTS")
+        attributes, geometry, place = (questions[name] for name in ("attributes", "geometry", "place"))
+
+        def text(name, encoding):
+            value = values[name]
+            return value.decode(encoding, "replace").rstrip("\0") if isinstance(value, bytes) else ""
+
+        def numbers(name):
+            value = values[name]
+            return [] if value is None or isinstance(value, bytes) else list(value)
+
+        states, kinds = numbers("_NET_WM_STATE"), numbers("_NET_WM_WINDOW_TYPE")
+        time, pid, motif = numbers("_NET_WM_USER_TIME"), numbers("_NET_WM_PID"), numbers("_MOTIF_WM_HINTS")
+        # Flags, four numbers that are not used anymore, then the smallest and the largest size.
+        hints = numbers("WM_NORMAL_HINTS")
         kind = next((k for k in ("DESKTOP", "DOCK", "DIALOG", "SPLASH", "NOTIFICATION", "UTILITY")
                      if self.atom("_NET_WM_WINDOW_TYPE_" + k) in kinds), "NORMAL")
         return Window(
-            id=wid, handle=window, wm_class=" ".join(wm_class).lower(),
-            title=str(title or ""), viewable=attributes.map_state == X.IsViewable,
+            id=wid, handle=self.display.create_resource_object("window", wid),
+            wm_class=text("WM_CLASS", "latin-1").replace("\0", " ").lower(),
+            title=text("_NET_WM_NAME", "utf-8") or text("WM_NAME", "latin-1"), viewable=attributes.map_state == X.IsViewable,
             iconic=self.atom("_NET_WM_STATE_HIDDEN") in states,
-            user_time=time[0] if time is not None and len(time) else None, kind=kind,
-            transient=bool(transient), x=place.x, y=place.y, width=geometry.width, height=geometry.height,
-            pid=pid[0] if pid is not None and len(pid) else None,
-            fixed=bool(hints and hints.flags & Xutil.PMinSize and hints.flags & Xutil.PMaxSize
-                       and hints.min_width == hints.max_width > 0 and hints.min_height == hints.max_height > 0),
-            bare=bool(motif is not None and len(motif) > 2 and motif[0] & 2 and motif[2] == 0),
+            user_time=time[0] if time else None, kind=kind,
+            transient=any(numbers("WM_TRANSIENT_FOR")), x=place.x, y=place.y, width=geometry.width, height=geometry.height,
+            pid=pid[0] if pid else None,
+            fixed=bool(len(hints) >= 9 and hints[0] & Xutil.PMinSize and hints[0] & Xutil.PMaxSize
+                       and hints[5] == hints[7] > 0 and hints[6] == hints[8] > 0),
+            bare=bool(len(motif) > 2 and motif[0] & 2 and motif[2] == 0),
             fullscreen=self.atom("_NET_WM_STATE_FULLSCREEN") in states)
 
     def list(self):
@@ -129,7 +154,8 @@ class Desktop:
         ids = self._property(self.root, "_NET_CLIENT_LIST_STACKING")
         if ids is None:
             ids = self._property(self.root, "_NET_CLIENT_LIST")
-        found = [self._describe(wid) for wid in (ids if ids is not None else [])]
+        asked = [(wid, self._ask(wid)) for wid in (ids if ids is not None else [])]
+        found = [self._describe(wid, questions) for wid, questions in asked]
         return [w for w in found if w]
 
     def active_id(self):
