@@ -16,7 +16,7 @@ const GUIDE = 16;
 const HOLD = 450;
 const TAP = 90;
 
-export const options = { muted: false, nintendo: false, touch: null };
+export const options = { muted: false, nintendo: false, touch: null, keyboard: false };
 const guide = { since: 0, held: false, tapUntil: 0 };
 
 /** An object that passes as a native one, with other values. */
@@ -46,7 +46,41 @@ function all() {
         const free = pads.findIndex((pad) => !pad);
         pads[free < 0 ? pads.length : free] = touch;
     }
-    return pads;
+    return options.keyboard && !pads.some((pad) => pad?.connected) ? [keyboard] : pads;
+}
+
+/*
+ * A guest has no keyboard on the server, so without a controller theirs becomes one. The places
+ * are the ones that emulators have always used, whatever is printed on the keys.
+ */
+const KEYS = {
+    ArrowUp: 12, ArrowDown: 13, ArrowLeft: 14, ArrowRight: 15, KeyZ: 0, KeyX: 1, KeyA: 2, KeyS: 3,
+    KeyQ: 4, KeyW: 5, Digit1: 6, Digit3: 7, ShiftLeft: 8, ShiftRight: 8, Enter: 9,
+};
+const keyboard = shadow(globalThis.Gamepad, {
+    id: 'Keyboard', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0],
+    buttons: Array(17).fill(RELEASED), vibrationActuator: null, hapticActuators: [],
+});
+let letters = { KeyZ: 'Z', KeyX: 'X' };
+navigator.keyboard?.getLayoutMap?.().then((map) => {
+    letters = Object.fromEntries(['KeyZ', 'KeyX'].map((code) => [code, (map.get(code) || letters[code]).toUpperCase()]));
+}).catch(() => {});
+
+/** Returns whether this key belongs to the controller. */
+export function pressKey(code, down) {
+    if (!options.keyboard || !(code in KEYS)) return false;
+    keyboard.buttons[KEYS[code]] = down ? PRESSED : RELEASED;
+    return true;
+}
+export const releaseKeys = () => keyboard.buttons.fill(RELEASED);
+
+export const describeKeys = () => `The arrows move, ${letters.KeyX} is A, ${letters.KeyZ} is B, Enter is Start and Shift is Select.`;
+
+/** What a guest will play with. */
+export function describePads() {
+    if (Array.from(read()).some((pad) => pad?.connected)) return 'Your controller is ready.';
+    return matchMedia('(pointer: coarse)').matches ? 'A controller appears on the screen, or connect your own.'
+        : `Play with a controller, or with the keyboard. ${describeKeys()}`;
 }
 
 if (navigator.getGamepads) navigator.getGamepads = () => all().map(present);

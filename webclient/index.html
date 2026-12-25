@@ -33,14 +33,30 @@
         </form>
     </section>
 
-    <section class="page" id="invited" hidden>
-        <div class="panel">
-            <img class="k-logo" src="shared/favicon.svg" alt="">
-            <h1>Play together</h1>
-            <p>A friend has invited you to their game. You see it here, and play along with your controller.</p>
+    <section class="scene" id="invited" hidden>
+        <img id="invitedPicture" alt="" hidden>
+        <div class="scene-text">
+            <p>A friend has invited you</p>
+            <h1 id="invitedName">Play together</h1>
+            <p>You see their game here, and play along.</p>
+            <div class="scene-buttons"><button class="k-btn primary big" id="join" type="button">Join the game</button></div>
             <p id="guestPads"></p>
-            <button class="k-btn primary" id="join" type="button">Join the game</button>
             <p class="k-error" id="invitedError" role="alert"></p>
+        </div>
+    </section>
+
+    <section class="scene" id="moment" hidden>
+        <video id="momentVideo" muted loop playsinline crossorigin="anonymous"></video>
+        <div class="scene-text">
+            <p>A friend has sent you this moment</p>
+            <h1 id="momentName"></h1>
+            <blockquote id="momentMessage"></blockquote>
+            <div class="scene-buttons">
+                <button class="k-btn primary big" id="momentPlay" type="button" disabled>Play from here</button>
+                <button class="k-btn big" id="momentSound" type="button" hidden>Sound on</button>
+            </div>
+            <p id="momentPads"></p>
+            <p class="k-error" id="momentError" role="alert"></p>
         </div>
     </section>
 
@@ -119,6 +135,7 @@
             <div class="menu" role="dialog" aria-label="Menu">
                 <div><h2 id="menuTitle"></h2><p id="menuInfo"></p></div>
                 <button class="k-btn primary" id="menuResume" type="button">Back to the game</button>
+                <button class="k-btn host" id="menuMoment" type="button" hidden>Save this moment</button>
                 <div class="menu-part" id="menuWindows" hidden></div>
                 <div class="menu-part two">
                     <button class="k-btn host" id="menuHub" type="button">Home screen</button>
@@ -130,13 +147,16 @@
                     <button class="k-btn host" id="menuInvite" type="button">Play together</button>
                     <button class="k-btn" id="menuFullscreen" type="button">Fullscreen</button>
                 </div>
+                <div class="menu-part"><h3>Volume on this device</h3><div class="line"><input id="volume" type="range" min="0" max="100" step="5" aria-label="Volume"><button class="k-btn" id="menuMute" type="button">Mute</button></div></div>
+                <button class="k-btn" id="menuMore" type="button" aria-expanded="false">Picture, keys and controls</button>
+                <div class="menu-part" id="menuRest" hidden>
                 <div class="menu-part" id="menuPerformance" hidden><h3>Frame limit of the game</h3><div class="keys" id="menuLimit"></div><button class="k-btn" id="menuOverlay" type="button">Measurements over the game</button></div>
                 <div class="menu-part host"><h3>Press keys</h3><div class="keys" id="menuKeys"></div></div>
-                <div class="menu-part"><h3>Volume on this device</h3><div class="line"><input id="volume" type="range" min="0" max="100" step="5" aria-label="Volume"><button class="k-btn" id="menuMute" type="button">Mute</button></div></div>
                 <div class="menu-part"><h3>Quality</h3><div class="keys" id="menuQuality"></div></div>
                 <div class="menu-part"><h3>Controls on the screen</h3><div class="keys" id="menuTouch"></div></div>
+                <button class="k-btn" id="menuStats" type="button">Statistics</button>
+                </div>
                 <div class="menu-part end">
-                    <button class="k-btn" id="menuStats" type="button">Statistics</button>
                     <button class="k-btn" id="menuDisconnect" type="button">Disconnect, the game stays open</button>
                     <button class="k-btn danger" id="menuClose" type="button" hidden></button>
                 </div>

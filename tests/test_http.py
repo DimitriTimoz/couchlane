@@ -71,8 +71,9 @@ class HttpTest(SandboxTest):
                         self.assertEqual(self.call(method, path, {} if method == "POST" else None, headers)[0], 401)
         public = {p for (_, p), (_, needs) in http_api.ROUTES.items() if not needs}
         self.assertEqual(public, {"/api/health", "/api/auth/login", "/api/roms/download", "/api/captures/download",
-                                  "/api/tls/fingerprint", "/api/shared", "/api/shared/file", "/api/shared/play"})
-        for method, path in (("GET", "/api/shared"), ("GET", "/api/shared/file?kind=clip"), ("POST", "/api/shared/play")):
+                                  "/api/tls/fingerprint", "/api/shared", "/api/shared/file", "/api/shared/play",
+                                  "/api/invited", "/api/invited/picture"})
+        for method, path in (("GET", "/api/invited"), ("GET", "/api/invited/picture"), ("GET", "/api/shared"), ("GET", "/api/shared/file?kind=clip"), ("POST", "/api/shared/play")):
             for value in (None, "Moment", "Moment x.y", "Moment 0123456789abcdef.", "Bearer x"):
                 self.server.auth.limiter = auth.RateLimiter()
                 headers = {"Authorization": value} if value else {}
@@ -281,6 +282,22 @@ class HttpTest(SandboxTest):
                 self.assertEqual(self.call("POST", "/api/shared/play", {}, link)[0], code)
         self.call("POST", "/api/moments/share", {"id": moment, "active": False}, BASIC)
         self.assertEqual(self.call("GET", "/api/shared", headers=link)[0], 401)
+
+    @patch.object(http_api.guests, "playing", return_value=0)
+    def test_a_guest_sees_which_game_it_is(self, _):
+        token = self.call("POST", "/api/guests", {"active": True}, BASIC)[1]["token"]
+        guest = {"Authorization": f"Bearer {token}"}
+        picture = self.write("hero.png", b"\x89PNG")
+        with patch.object(http_api.library, "games", return_value=[{"id": "steam-1", "name": "Game"}]), \
+                patch.object(http_api.library, "artwork", lambda game, kind: picture if (game, kind) == ("steam-1", "hero") else None):
+            for app, name, code in (("steam-1", "Game", 200), (None, None, 404), ("moment-x", None, 404)):
+                with self.subTest(app=app), patch.object(ipc, "status", return_value={"app": app}):
+                    self.assertEqual(self.call("GET", "/api/invited", headers=guest)[1]["name"], name)
+                    self.assertEqual(self.call("GET", "/api/invited/picture", headers=guest)[0], code)
+        login = self.call("POST", "/api/auth/login", {"user": CREDENTIALS["user"], "password": CREDENTIALS["password"]})[1]["token"]
+        self.assertEqual(self.call("GET", "/api/invited", headers={"Authorization": f"Bearer {login}"})[0], 401)
+        self.call("POST", "/api/guests", {"active": False}, BASIC)
+        self.assertEqual(self.call("GET", "/api/invited", headers=guest)[0], 401)
 
     def test_upload_and_download(self):
         path = ("/api/roms/upload_chunk?upload_id=a1&filename=Pok%C3%A9mon%20%5B1%5D.nsp&target_path=eglantine/games"

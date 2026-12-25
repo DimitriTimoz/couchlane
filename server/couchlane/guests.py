@@ -40,6 +40,12 @@ def _current():
     return (name, expires) if expires > time.time() else None
 
 
+def is_current(name):
+    """Whether this invitation still counts."""
+    current = _current()
+    return bool(current) and bool(name) and name == current[0]
+
+
 def playing():
     """How many guests are there. Each one has an input service of its own."""
     return sum("kynputserver" in name and "--guest" in name.split()

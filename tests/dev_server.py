@@ -22,7 +22,7 @@ import time
 from unittest.mock import patch
 
 from helpers import ROOT
-from couchlane import added, archives, auth, config, guests, http_api, launchers, library, microphone, performance, pictures, records, saves, telemetry, tls
+from couchlane import added, archives, auth, config, guests, http_api, launchers, library, microphone, moments, performance, pictures, records, saves, telemetry, tls
 
 CREDENTIALS = {"user": "gamer", "password": "test-password", "token_key": "ab" * 32, "kiosk_token": "kiosk"}
 
@@ -30,7 +30,8 @@ CREDENTIALS = {"user": "gamer", "password": "test-password", "token_key": "ab" *
 class FakeSession(socketserver.StreamRequestHandler):
     state = {"state": "idle", "view": "hub", "app": None, "next": None, "seconds": 0, "error": None, "windows": [],
              "menu": False, "paused": False, "background": False, "preview": None, "connected": True, "mouse": False,
-             "video": {"recording": False, "recorded": 0, "replay": 40, "saving": False, "error": None}}
+             "video": {"recording": False, "recorded": 0, "replay": 40, "saving": False, "error": None},
+             "moment": {"saving": False, "last": None, "error": None, "available": False, "playing": None}}
 
     def handle(self):
         request, state = json.loads(self.rfile.readline()), self.state
@@ -44,7 +45,18 @@ class FakeSession(socketserver.StreamRequestHandler):
                     state="running", seconds=4000, preview=int(time.time() * 1000), windows=[
                         {"id": 1, "title": "Main window", "minimized": False, "active": True},
                         {"id": 2, "title": "Mission planner", "minimized": True, "active": False}])).start()
+            state["moment"] = {**state["moment"], "available": request["app"].startswith("snes-"), "playing": None}
+        elif action == "play-moment":
+            playing = {**moments.playing(moments.PREFIX + request["id"]), "friend": request.get("friend", False)}
+            state.update(state="starting", app=moments.PREFIX + request["id"], error=None)
+            state["moment"] = {**state["moment"], "available": True, "playing": playing}
+            threading.Timer(1.5, lambda: state["app"] and state.update(
+                state="running", view="app" if playing["friend"] else "hub", preview=int(time.time() * 1000))).start()
+        elif action == "save-moment":
+            state["moment"] = {**state["moment"], "last": "0" * 16}
         elif action == "stop":
+            state["moment"] = {**state["moment"], "available": False, "playing": None}
+            state.update(view="hub")
             state.update(state="idle", app=None, menu=False, windows=[], preview=None, mouse=False)
         elif action == "mouse":
             state.update(mouse=request["enabled"], menu=False)
@@ -186,6 +198,16 @@ def main():
     with open(os.path.join(root, "captures", video), "wb") as f:
         f.write(bytes(4000))
     shutil.copy(os.path.join(root, "captures/steam-1005_2026-12-21_20-00-00.png"), os.path.join(root, f"captures/.posters/{video}.jpg"))
+    now = int(time.time())
+    for i, (game, message) in enumerate(((13, "Three hearts left. Can you do better?"), (20, ""), (27, ""))):
+        path = os.path.join(root, f"moments/{i + 1:016}")
+        os.makedirs(path)
+        shutil.copy(os.path.join(os.environ.get("COUCHLANE_ART") or root + "/art", f"hero{game % 12}.png"), os.path.join(path, "picture.png"))
+        config.write_json(os.path.join(path, "moment.json"), {
+            "app": games[game]["id"], "name": games[game]["name"], "when": now - i * 50000, "message": message})
+    with open(os.path.join(root, f"moments/{1:016}/clip.mp4"), "wb") as f:
+        f.write(bytes(4000))
+    patch.object(moments, "_runner", lambda app: ["retroarch", app]).start()
     backups = [{"game": name, "backups": [{"id": f"backup-{i}", "when": int(time.time()) - i * 90000, "bytes": 40000} for i in range(3)]}
                for name in NAMES[:4]]
     patch.multiple(saves, status=lambda: {"available": True, "running": False, "finished": int(time.time()), "error": None,

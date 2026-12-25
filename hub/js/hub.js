@@ -6,9 +6,9 @@
 
 import { addGame } from './added.js';
 import { api, artwork, picture, token } from './api.js';
-import { Captures } from './captures.js';
 import { Games } from './games.js';
 import { Home } from './home.js';
+import { Moments } from './moments.js';
 import { buttonLabel, close, current, focus, open, start as startNavigation, usesPad, whenDeviceChanges } from './navigation.js';
 import { facts, launch, menu, showOptions, syncLaunch, syncMenu } from './panels.js';
 import { changed, isGame, isRunning, nameOf, refreshLibrary, running, setSession, state, stop, watch } from './state.js';
@@ -22,7 +22,7 @@ let shownArt = '';
 let artTimer;
 
 function setArt(item) {
-    const wanted = item.hero ? artwork(item.id, 'hero') : `color:${item.color || ''}`;
+    const wanted = item.hero ? artwork(item.game || item.id, 'hero') : `color:${item.color || ''}`;
     if (wanted === shownArt) return;
     clearTimeout(artTimer);
     // While the player moves fast, only the last picture is worth loading.
@@ -82,7 +82,7 @@ class Roms {
 const screens = [
     new Home({ show, openGames: () => select(1), openRoms: () => select(3) }),
     new Games({ show, showOptions, addGame }),
-    new Captures(), new Roms(), new Settings(),
+    new Moments(), new Roms(), new Settings(),
 ];
 let tab = 0;
 

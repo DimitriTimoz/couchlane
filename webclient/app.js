@@ -8,10 +8,11 @@
  * control API: it refuses guests, and its port may not even be open to them.
  */
 
-import { connected } from './gamepads.js';
+import { describePads } from './gamepads.js';
 import * as lobby from './lobby.js';
+import { drawPads, openMoment } from './moment.js';
 import { $, screen } from './page.js';
-import { api, apiBase, guest, login, playerOnly, remember, whenExpired } from './server.js';
+import { api, guest, login, moment, picture, playerOnly, remember, whenExpired } from './server.js';
 import { connect, playing, whenEnded } from './stage.js';
 
 function logout(message = '') {
@@ -42,15 +43,7 @@ $('loginForm').addEventListener('submit', async (event) => {
         openLobby();
     } catch (error) {
         $('loginError').textContent = error.message;
-        if (error.code === 0 && location.protocol === 'https:') {
-            // Browsers accept a self-signed certificate for one port at a time.
-            const link = document.createElement('a');
-            link.href = `${apiBase}/api/health`;
-            link.target = '_blank';
-            link.rel = 'noopener';
-            link.textContent = 'Open it once to accept its certificate';
-            $('loginError').append(' ', link, ', then try again.');
-        }
+        if (error.certificate) $('loginError').append(' ', error.certificate, ', then try again.');
     } finally {
         submit.disabled = false;
     }
@@ -61,6 +54,16 @@ function openLobby(message) {
     lobby.open(message);
 }
 
+/** The page works without it too, for example where only the port of the stream is open. */
+async function drawGame() {
+    const { name } = await api('GET', '/api/invited');
+    if (!name) return;
+    $('invitedName').textContent = name;
+    const url = await picture('/api/invited/picture');
+    $('invitedPicture').src = url;
+    $('invitedPicture').hidden = false;
+}
+
 /** A guest waits here before and after the stream. */
 function invited(message = '') {
     screen('invited');
@@ -69,10 +72,8 @@ function invited(message = '') {
     $('join').focus();
 }
 function showGuestPads() {
-    const found = connected().length > 0;
-    $('guestPads').textContent = found ? 'Your controller is ready.'
-        : matchMedia('(pointer: coarse)').matches ? 'A controller appears on the screen, or connect your own.'
-            : 'Connect a controller and press one of its buttons.';
+    $('guestPads').textContent = describePads();
+    drawPads();
 }
 
 /** The bare player gives control back to the desktop client. */
@@ -85,7 +86,8 @@ function finished(message) {
 
 whenExpired(logout);
 whenEnded((message, kind) => {
-    if (guest) invited(kind === 'login' ? 'This invitation has ended. Ask for a new link.' : message || '');
+    if (moment) openMoment(kind === 'login' ? 'This moment has ended.' : message || '');
+    else if (guest) invited(kind === 'login' ? 'This invitation has ended. Ask for a new link.' : message || '');
     else if (playerOnly) finished(message);
     else if (kind === 'login' || !login) logout(message || '');
     else openLobby(message || '');
@@ -99,7 +101,11 @@ $('join').addEventListener('click', () => connect());
 lobby.setup(connect);
 $('logout').addEventListener('click', () => logout());
 
-if (guest) invited();
+if (moment) openMoment();
+else if (guest) {
+    invited();
+    drawGame().catch(() => {});
+}
 else if (playerOnly) {
     if (login.token) connect();
     else finished('This window must be opened from the Couchlane application.');

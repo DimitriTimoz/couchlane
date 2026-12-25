@@ -1,24 +1,25 @@
-/* Screenshots and videos, taken in the full quality of the server. */
+/* Moments, videos and screenshots of the games, taken in the full quality of the server. */
 
+import { EMPTY, loadTimeline, timeOf } from '/shared/timeline.js';
 import { api, picture } from './api.js';
 import { close, focus, focusFirst, open } from './navigation.js';
-import { nameOf } from './state.js';
-import { $, ago, bytes, button, el, notify } from './ui.js';
+import { nameOf, playMoment } from './state.js';
+import { $, bytes, button, el, notify } from './ui.js';
 
-const address = (capture) => `/api/captures/file?name=${encodeURIComponent(capture.name)}${capture.video ? '&poster=1' : ''}`;
+const BADGES = { moment: 'Playable', video: 'Video' };
 
-export class Captures {
+export class Moments {
     constructor() {
-        this.name = 'Captures';
-        this.root = el('section', { class: 'captures' });
-        this.grid = el('div', { class: 'captures-grid', 'data-page': true });
+        this.name = 'Moments';
+        this.root = el('section', { class: 'moments' });
+        this.grid = el('div', { class: 'moments-grid', 'data-page': true });
         this.root.append(this.grid);
-        this.captures = [];
+        this.items = [];
         this.observer = new IntersectionObserver((entries) => {
             for (const { target, isIntersecting } of entries) {
                 if (!isIntersecting) continue;
                 this.observer.unobserve(target);
-                picture(address(target.capture)).then((url) => { target.querySelector('img').src = url; }).catch(() => {});
+                picture(target.item.picture).then((url) => { target.querySelector('img').src = url; }).catch(() => {});
             }
         }, { rootMargin: '300px' });
         this.layer = { name: 'viewer', root: $('viewer'), back: () => this.closeViewer(), command: (name) => this.viewerCommand(name) };
@@ -27,25 +28,29 @@ export class Captures {
     draw() {}
 
     async open() {
+        let days = [];
         try {
-            this.captures = (await api('GET', '/api/captures')).captures;
+            days = await loadTimeline(api, nameOf);
         } catch (error) {
             notify(error.message);
         }
-        if (!this.captures.length) {
-            this.grid.replaceChildren(el('div', { class: 'empty', tabindex: 0 },
-                el('h2', { text: 'No capture yet' }),
-                el('p', { text: 'Hold the Guide button while you play, then take a screenshot or record a video. You can download your captures from the web client.' })));
+        this.items = days.flatMap((day) => day.items);
+        this.observer.disconnect();
+        if (!this.items.length) {
+            this.grid.replaceChildren(el('div', { class: 'empty', tabindex: 0 }, el('h2', { text: 'Nothing kept yet' }), el('p', { text: EMPTY })));
         } else {
-            this.grid.replaceChildren(...this.captures.map((capture, i) => {
-                const node = el('button', { type: 'button', class: `capture${capture.video ? ' video' : ''}`, onclick: () => this.view(i), 'aria-label': `${nameOf(capture.app)}, ${ago(capture.when)}` },
-                    el('img', { alt: '' }), el('span', {}, el('b', { text: capture.app === 'screen' ? 'Home screen' : nameOf(capture.app) }), el('i', { text: ago(capture.when) })));
-                node.capture = capture;
-                this.observer.observe(node);
-                return node;
-            }));
+            this.grid.replaceChildren(...days.flatMap(({ title, items }) => [el('h2', { text: title }), ...items.map((item) => this.tile(item))]));
         }
         if (!this.root.hidden) focusFirst(this.root);
+    }
+
+    tile(item) {
+        const node = el('button', { type: 'button', class: `kept ${item.kind}`, onclick: () => this.view(this.items.indexOf(item)) },
+            el('span', { class: 'kept-picture' }, el('img', { alt: '' }), BADGES[item.kind] && el('i', { text: BADGES[item.kind] })),
+            el('span', { class: 'kept-text' }, el('b', { text: item.title }), el('i', { text: timeOf(item.when) })));
+        node.item = item;
+        if (item.picture) this.observer.observe(node);
+        return node;
     }
 
     leave() {}
@@ -53,38 +58,43 @@ export class Captures {
 
     async view(index) {
         this.index = index;
-        const capture = this.captures[index];
+        const item = this.items[index];
         this.layer.root.querySelector('video')?.pause();
-        const image = capture.video ? el('video', { loop: true }) : el('img', { alt: `Capture of ${nameOf(capture.app)}` });
-        const pause = capture.video && button('Pause', () => (image.paused ? image.play() : image.pause()), { 'data-first': true });
+        const image = item.video ? el('video', { loop: true }) : el('img', { alt: item.title });
+        const go = item.kind === 'moment' && button('Play from here', () => { this.closeViewer(); playMoment(item); }, { class: 'k-btn primary', 'data-first': true });
+        if (go) go.disabled = !item.installed;
+        const pause = item.video && button('Pause the video', () => (image.paused ? image.play() : image.pause()), { 'data-first': !go });
         if (pause) {
-            image.onplay = () => { pause.textContent = 'Pause'; };
-            image.onpause = () => { pause.textContent = 'Play'; };
+            image.onplay = () => { pause.textContent = 'Pause the video'; };
+            image.onpause = () => { pause.textContent = 'Play the video'; };
             image.onerror = () => { if (image.src) notify('This video cannot be played'); };
         }
         this.layer.root.replaceChildren(image, el('div', { class: 'viewer-bar' },
-            el('div', {}, el('b', { text: capture.app === 'screen' ? 'Home screen' : nameOf(capture.app) }),
-                el('span', { text: `${new Date(capture.when * 1000).toLocaleString([], { dateStyle: 'long', timeStyle: 'short' })}, ${bytes(capture.size)}` })),
-            pause, button('Delete', () => this.remove(), { class: 'k-btn danger' }), button('Back', () => this.closeViewer(), { 'data-first': !capture.video })));
+            el('div', {}, el('b', { text: item.title }), el('span', {
+                text: go && !item.installed ? 'Its game is not installed anymore'
+                    : [new Date(item.when * 1000).toLocaleString([], { dateStyle: 'long', timeStyle: 'short' }), item.size && bytes(item.size)].filter(Boolean).join(', '),
+            })),
+            go, pause, button('Delete', () => this.remove(), { class: 'k-btn danger' }), button('Back', () => this.closeViewer(), { 'data-first': !item.video && !go })));
         if (this.layer.root.hidden) {
             this.layer.root.hidden = false;
             open(this.layer);
         }
         focusFirst(this.layer.root);
-        if (capture.video) {
+        if (item.video) {
+            if (item.picture) picture(item.picture).then((url) => { image.poster = url; }).catch(() => {});
             try {
-                image.src = (await api('POST', '/api/captures/ticket', { name: capture.name })).url;
+                image.src = (await api('POST', ...item.ticket)).url;
                 await image.play();
             } catch (error) {
                 if (error.code) notify(error.message);
             }
-        } else image.src = await picture(address(capture)).catch(() => '');
+        } else if (item.picture) image.src = await picture(item.picture).catch(() => '');
     }
 
     viewerCommand(name) {
         const step = { previous: -1, next: 1, jumpBack: -1, jump: 1 }[name];
         if (name === 'close') this.remove();
-        else if (step && this.captures[this.index + step]) this.view(this.index + step);
+        else if (step && this.items[this.index + step]) this.view(this.index + step);
         else return Boolean(step);
         return true;
     }
@@ -94,14 +104,14 @@ export class Captures {
         // Also ends its sound and its download.
         this.layer.root.replaceChildren();
         close(this.layer);
-        focus(this.grid.children[this.index], true);
+        focus(this.grid.querySelectorAll('.kept')[this.index], true);
     }
 
     async remove() {
-        const capture = this.captures[this.index];
-        if (!await window.couchlaneAsk({ title: 'Delete this capture?', text: 'It will be deleted for good.', action: 'Delete', danger: true })) return;
+        const item = this.items[this.index];
+        if (!await window.couchlaneAsk({ title: `Delete this ${item.label}?`, text: 'It will be deleted for good.', action: 'Delete', danger: true })) return;
         try {
-            await api('POST', '/api/captures/delete', { name: capture.name });
+            await api('POST', ...item.remove);
             this.closeViewer();
             await this.open();
         } catch (error) {

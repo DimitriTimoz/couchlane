@@ -363,15 +363,17 @@ def _opened(h):
 def shared_moment(h, _):
     moment = _opened(h)
     info = moments.shared(moment)
-    h.send_json({"status": "ok", **info, "video": _video(h, moment) if info["clip"] else None})
+    state = ipc.status()
+    ready = _played_by_friend(state) == moment and state.get("state") == "running" and state.get("view") == "app"
+    h.send_json({"status": "ok", **info, "video": _video(h, moment) if info["clip"] else None, "ready": ready})
 
 
 def shared_file(h, query):
     _moment_file(h, _opened(h), query.get("kind"))
 
 
-def _played_by_friend():
-    playing = (ipc.status().get("moment") or {}).get("playing") or {}
+def _played_by_friend(state):
+    playing = (state.get("moment") or {}).get("playing") or {}
     return playing.get("id") if playing.get("friend") else None
 
 
@@ -379,7 +381,7 @@ def play_shared(h, _):
     """Start the moment, and let the friend join with a controller."""
     moment = _opened(h)
     current = guests.status(h.server.auth)
-    if current["active"] and _played_by_friend() == moment:
+    if current["active"] and _played_by_friend(ipc.status()) == moment:
         # They come back after a lost connection, or bring somebody along.
         h.send_json({"status": "ok", "token": current["token"]})
         return
@@ -397,6 +399,34 @@ def play_shared(h, _):
     if result.get("status") != "ok" or result.get("state") == "idle":
         raise ApiError(409, result.get("error") or "The moment cannot be played now")
     h.send_json({"status": "ok", "token": token})
+
+
+def _invited_game(h):
+    """The game that a guest is about to see: its name and its picture, and nothing else."""
+    scheme, _, token = h.headers.get("Authorization", "").partition(" ")
+    h.check_rate()
+    if scheme.lower() != "bearer" or not guests.is_current(h.server.auth.guest(token.strip())):
+        h.server.auth.limiter.fail(h.client_key)
+        raise ApiError(401, "This invitation has ended")
+    app = ipc.status().get("app") or ""
+    try:
+        app = moments.source(app)
+    except moments.MomentError:
+        app = ""
+    return next((game for game in library.games() if game["id"] == app), None)
+
+
+def invited(h, _):
+    game = _invited_game(h)
+    h.send_json({"status": "ok", "name": game["name"] if game else None})
+
+
+def invited_picture(h, _):
+    game = _invited_game(h)
+    path = game and (library.artwork(game["id"], "hero") or library.artwork(game["id"], "cover"))
+    if not path:
+        raise ApiError(404, "There is no picture")
+    h.send_picture(path)
 
 
 def capture_ticket(h, body):
@@ -505,7 +535,9 @@ ROUTES = {
     ("POST", "/api/moments/ticket"): (moment_ticket, True),
     ("POST", "/api/moments/delete"): (_json(moments.delete, "id"), True),
     ("GET", "/api/moments/file"): (moment_file, True),
-    # These check the secret of a shared link themselves.
+    # These check the secret of a link themselves.
+    ("GET", "/api/invited"): (invited, False),
+    ("GET", "/api/invited/picture"): (invited_picture, False),
     ("GET", "/api/shared"): (shared_moment, False),
     ("GET", "/api/shared/file"): (shared_file, False),
     ("POST", "/api/shared/play"): (play_shared, False),

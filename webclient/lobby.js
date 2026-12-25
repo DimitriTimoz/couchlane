@@ -2,33 +2,20 @@
 
 import { createLobby } from './shared/lobby.js';
 import * as gamepads from './gamepads.js';
-import { $, button, el } from './page.js';
+import { $ } from './page.js';
 import { videoCodecs } from './player.js';
-import { address, api, download, guestLink, picture, request } from './server.js';
+import { address, api, download, guestLink, momentLink, picture, request } from './server.js';
 import { autoSize, save, screenSize, settings } from './settings.js';
 import { shortcutList } from './shortcuts.js';
 
 let connect;
 
-async function watch(name) {
-    // The login is in the address, because a video cannot send it. It is loaded with CORS, as this
-    // page only accepts what allows it.
-    const video = el('video', { controls: true, autoplay: true, playsinline: true, crossorigin: 'anonymous' });
-    video.src = await address('/api/captures/ticket', { name });
-    const dialog = el('dialog', { class: 'k-dialog watch' }, video,
-        el('div', { class: 'k-dialog-buttons' }, button('Close', () => dialog.close(), 'k-btn primary')));
-    dialog.addEventListener('close', () => { video.removeAttribute('src'); video.load(); dialog.remove(); });
-    document.body.append(dialog);
-    dialog.showModal();
-}
-
 const lobby = createLobby($('lobby'), {
     api, picture,
     sendChunk: (query, blob, signal) => request('POST', `/api/roms/upload_chunk?${new URLSearchParams(query)}`, { raw: blob, signal }),
     downloadFile: (path, name) => download('/api/roms/download_ticket', { path }, name),
-    downloadCapture: (name) => download('/api/captures/ticket', { name }, name),
-    watch,
-    guestLink,
+    download: (item) => download(...item.ticket, item.fileName),
+    address, guestLink, momentLink,
     connect: (item, before) => connect(item, before),
     deviceSettings: $('deviceSettings').content,
     onSettings: showPads,

@@ -259,7 +259,8 @@ function lobbyOf(server) {
             }).catch(fail);
         },
         downloadFile: (path, name) => download(`/api/roms/download?${new URLSearchParams({ path })}`, name),
-        downloadCapture: (name) => download(`/api/captures/file?${new URLSearchParams({ name })}`, name),
+        download: (item) => download(item.file, item.fileName),
+        momentLink: (key) => `https://${server.address}/webclient/#moment=${key}`,
         guestLink: (token) => `https://${server.address}/webclient/#guest=${token}`,
         connect: (item, before) => start(server, item, before),
         onSystem: (info) => {

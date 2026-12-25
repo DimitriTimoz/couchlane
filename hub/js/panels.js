@@ -10,6 +10,7 @@ import { volumeSlider } from './settings.js';
 
 /** Where a game comes from, and how much it was played. */
 export function facts(item) {
+    if (item.moment) return ['A moment', 'your own progress stays as it is'];
     if (!isGame(item)) return [item.tag, played(item.seconds || 0), item.last_played && `last used ${ago(item.last_played)}`].filter(Boolean);
     return [storeName(item.store), played(item.seconds), item.last_played ? `last played ${ago(item.last_played)}` : 'not played yet',
         item.size ? bytes(item.size) : ''].filter(Boolean);
@@ -26,18 +27,18 @@ export function showOptions(item) {
     const sheet = options.root.firstElementChild;
     const launcher = isGame(item) && find(item.launcher);
     const cover = el('div', { class: 'sheet-cover' });
-    if (isGame(item) && item.cover) picture(artwork(item.id, 'cover')).then((url) => cover.append(el('img', { src: url, alt: '' }))).catch(() => {});
+    if (isGame(item) && item.cover) picture(artwork(item.game || item.id, 'cover')).then((url) => cover.append(el('img', { src: url, alt: '' }))).catch(() => {});
     else if (item.icon) cover.append(icon(item.icon));
     sheet.replaceChildren(cover, el('h2', { text: item.name }), el('p', { text: facts(item).join(', ') }),
         el('div', { class: 'sheet-list' },
             button(active ? 'Resume' : item.setup ? 'Run its installer' : 'Play', act(() => play(item)), { class: 'k-btn primary', 'data-first': true }),
-            active && button('Restart', act(() => play(item, true))),
+            active && !item.moment && button('Restart', act(() => play(item, true))),
             active && button('Close', act(stop)),
-            button(item.favorite ? 'Remove from favorites' : 'Add to favorites', act(() => toggleFavorite(item))),
-            isGame(item) && button('Collections', () => showCollections(item.id)),
+            !item.moment && button(item.favorite ? 'Remove from favorites' : 'Add to favorites', act(() => toggleFavorite(item))),
+            isGame(item) && !item.moment && button('Collections', () => showCollections(item.id)),
             item.performance && button('Performance', () => showPerformance(item.id)),
-            isGame(item) && button(item.hidden ? 'Show in the library' : 'Hide from the library', act(() => toggleHidden(item))),
-            item.store === 'own' && item.progress === null && button('Program and files', act(() => manageGame(item))),
+            isGame(item) && !item.moment && button(item.hidden ? 'Show in the library' : 'Hide from the library', act(() => toggleHidden(item))),
+            !item.moment && item.store === 'own' && item.progress === null && button('Program and files', act(() => manageGame(item))),
             launcher && button(`Open ${launcher.name}`, act(() => play(launcher)))));
     options.root.hidden = false;
     sound('page');
@@ -102,7 +103,7 @@ $('options').addEventListener('click', (event) => { if (event.target === $('opti
 
 // --- Quick menu, over the picture of the game ---------------------------------------------
 
-export const menu = { name: 'menu', root: $('menu'), back: () => send('resume'), command: (name) => name === 'start' && (send('resume'), true) };
+export const menu = { name: 'menu', root: $('menu'), back: () => (part ? show(null) : send('resume')), command: (name) => name === 'start' && (send('resume'), true) };
 const KEYS = [['Esc', ['escape']], ['Enter', ['enter']], ['Tab', ['tab']], ['Alt+Enter', ['alt', 'enter']], ['F11', ['f11']]];
 let drawnFor = '';
 
@@ -121,40 +122,62 @@ async function type() {
 }
 
 async function record(enabled) {
-    if (await send('record', { enabled }) && !enabled) notify('The video will be in Captures in a moment', 'done');
+    if (await send('record', { enabled }) && !enabled) notify('The video will be in Moments shortly', 'done');
+}
+
+/** The rarer parts of the menu open over it, so that everything fits on the screen. */
+let part = null;
+function show(name) {
+    part = name;
+    drawnFor = '';
+    drawMenu();
+    focusFirst(menu.root);
+}
+
+function controlsPart(mouse) {
+    return [
+        button('Type text', type, { 'data-first': true }),
+        button(mouse ? 'Stop using the controller as a mouse' : 'Use the controller as a mouse', () => send('mouse', { enabled: !mouse })),
+        el('p', { class: 'hint', text: 'The left stick moves the pointer and the right one scrolls. A clicks, X right-clicks, B is Esc, Y is Enter.' }),
+        el('h3', { text: 'Press a key' }),
+        el('div', { class: 'keys', 'data-row': true }, ...KEYS.map(([label, keys]) => button(label, () => run(() => api('POST', '/api/keys', { keys }))))),
+    ];
 }
 
 function drawMenu() {
-    const { app, windows = [], seconds, preview, paused, mouse, video = {}, performance, guests } = state.session;
+    const { app, windows = [], seconds, preview, paused, mouse, video = {}, performance, guests, moment = {} } = state.session;
     const item = find(app) || { id: app, name: app };
-    const signature = JSON.stringify([app, windows, preview, paused, mouse, video.recording, video.replay > 0, video.saving, performance, guests]);
+    const signature = JSON.stringify([app, windows, preview, paused, mouse, video.recording, video.replay > 0, video.saving, performance, guests, moment.available, moment.saving]);
     if (signature === drawnFor) return;
     drawnFor = signature;
     const panel = menu.root.lastElementChild;
     const at = [...panel.querySelectorAll('button, input')].indexOf(document.activeElement);
-    panel.replaceChildren(
-        el('h2', { text: item.name }),
-        el('p', { text: [`This session: ${clock(seconds)}`, paused && 'paused', video.recording && 'recording'].filter(Boolean).join(', ') }),
-        button('Resume', () => send('resume'), { class: 'k-btn primary', 'data-first': true }),
-        windows.length > 1 && el('div', { class: 'windows' }, el('h3', { text: 'Windows' }), ...windows.map((w) => button(
-            w.title || 'Untitled window', () => send('resume', { window: w.id }), { class: `k-btn window${w.active ? ' active' : ''}` }))),
-        el('div', { class: 'quick-group' },
-            button('Take a screenshot', () => run(() => api('POST', '/api/captures', {}), 'The screenshot is in Captures')),
-            button(video.recording ? 'Stop recording' : 'Record a video', () => record(!video.recording)),
-            !video.recording && video.replay > 0 && button('Save the last minute', () => run(() => api('POST', '/api/session', { action: 'save-replay' }), 'The last minute will be in Captures in a moment')),
-            button('Type text', type),
-            button(mouse ? 'Stop using the controller as a mouse' : 'Use the controller as a mouse', () => send('mouse', { enabled: !mouse })),
-            mouse && el('p', { class: 'hint', text: 'The left stick moves the pointer and the right one scrolls. A clicks, X right-clicks, B is Esc, Y is Enter.' })),
-        ...(performance ? performanceControls(app, performance, async () => setSession(await api('GET', '/api/session'))) : []),
-        el('h3', { text: 'Press a key' }),
-        el('div', { class: 'keys', 'data-row': true }, ...KEYS.map(([label, keys]) => button(label, () => run(() => api('POST', '/api/keys', { keys }))))),
-        state.settings.volume !== null && state.settings.volume !== undefined && el('h3', { text: 'Volume' }),
-        state.settings.volume !== null && state.settings.volume !== undefined && volumeSlider(state.settings.volume),
-        el('div', { class: 'quick-group end' },
-            Number.isInteger(guests) && button(guests ? `End the invitation, ${guests} ${guests > 1 ? 'friends play' : 'friend plays'} along` : 'End the invitation',
-                () => run(async () => { await api('POST', '/api/guests', { active: false }); setSession(await api('GET', '/api/session')); }, 'The invitation has ended')),
-            button('Go to the home screen', () => send('hub')),
-            button(`Close ${item.name}`, stop, { class: 'k-btn danger' })));
+    const volume = state.settings.volume !== null && state.settings.volume !== undefined;
+    const head = [el('h2', { text: item.name }), el('p', { text: [item.moment ? 'A moment, your own progress stays as it is' : `This session: ${clock(seconds)}`, paused && 'paused', video.recording && 'recording'].filter(Boolean).join(', ') })];
+    if (part && (part !== 'performance' || performance)) {
+        panel.replaceChildren(...head,
+            ...(part === 'controls' ? controlsPart(mouse) : performanceControls(app, performance, async () => setSession(await api('GET', '/api/session')))),
+            el('div', { class: 'quick-group end' }, button('Back', () => show(null))));
+    } else {
+        panel.replaceChildren(...[...head,
+            button('Resume', () => send('resume'), { class: 'k-btn primary', 'data-first': true }),
+            moment.available && button(moment.saving ? 'Keeping this moment' : 'Save this moment', () => { if (!moment.saving) run(() => api('POST', '/api/moments', {})); }),
+            el('div', { class: 'row3', 'data-row': true },
+                button('Screenshot', () => run(() => api('POST', '/api/captures', {}), 'The screenshot is in Moments')),
+                button(video.recording ? 'Stop recording' : 'Record', () => record(!video.recording)),
+                !moment.available && !video.recording && video.replay > 0 && button('Last minute', () => run(() => api('POST', '/api/session', { action: 'save-replay' }), 'The last minute will be in Moments shortly'))),
+            windows.length > 1 && el('div', { class: 'windows' }, el('h3', { text: 'Windows' }), ...windows.map((w) => button(
+                w.title || 'Untitled window', () => send('resume', { window: w.id }), { class: `k-btn window${w.active ? ' active' : ''}` }))),
+            mouse ? button('Stop using the controller as a mouse', () => send('mouse', { enabled: false })) : null,
+            button('Text, mouse and keys', () => show('controls')),
+            performance && button('Performance', () => show('performance')),
+            volume && el('h3', { text: 'Volume' }), volume && volumeSlider(state.settings.volume),
+            el('div', { class: 'quick-group end' },
+                Number.isInteger(guests) && !moment.playing?.friend && button(guests ? `End the invitation, ${guests} ${guests > 1 ? 'friends play' : 'friend plays'} along` : 'End the invitation',
+                    () => run(async () => { await api('POST', '/api/guests', { active: false }); setSession(await api('GET', '/api/session')); }, 'The invitation has ended')),
+                button('Go to the home screen', () => send('hub')),
+                button(`Close ${item.name}`, stop, { class: 'k-btn danger' }))].filter(Boolean));
+    }
     const box = $('menuPicture');
     box.style.backgroundImage = '';
     if (preview) picture(`/api/session/preview?at=${preview}`).then((url) => { box.style.backgroundImage = `url("${url}")`; }).catch(() => {});
@@ -167,6 +190,7 @@ function drawMenu() {
 /** Follow what the server says about the quick menu. */
 export function syncMenu() {
     const wanted = Boolean(state.session.menu && state.session.view === 'hub' && running());
+    if (wanted && !isOpen(menu)) part = null;
     if (wanted) drawMenu();
     if (wanted && !isOpen(menu)) {
         api('GET', '/api/settings').then((settings) => Object.assign(state.settings, settings)).catch(() => {});
@@ -210,7 +234,7 @@ export function syncLaunch() {
         shownArt = item.id;
         const art = $('launchArt');
         art.replaceChildren(...(isGame(item) ? [] : [icon(item.icon)]));
-        if (isGame(item) && item.cover) picture(artwork(item.id, 'cover')).then((url) => { if (shownArt === item.id) art.replaceChildren(el('img', { src: url, alt: '' })); }).catch(() => {});
+        if (isGame(item) && item.cover) picture(artwork(item.game || item.id, 'cover')).then((url) => { if (shownArt === item.id) art.replaceChildren(el('img', { src: url, alt: '' })); }).catch(() => {});
     }
     if (!isOpen(launch)) {
         open(launch);

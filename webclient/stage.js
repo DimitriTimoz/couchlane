@@ -29,7 +29,7 @@ export async function connect(item, before) {
     navigator.keyboard?.lock?.().catch(() => {});
     navigator.wakeLock?.request('screen').then((lock) => { wakeLock = lock; }).catch(() => {});
     const current = player = new Player($('video'), {
-        playing: () => { cover(null); showTouch(); if (settings.microphone && !guest) speak(true); },
+        playing: () => { cover(null); showTouch(); showKeys(); if (settings.microphone && !guest) speak(true); },
         reconnecting: (attemptNumber, max) => cover('Reconnecting', `Attempt ${attemptNumber} of ${max}`),
         muted: () => { $('unmute').hidden = false; },
         ended: (message, kind) => { if (player === current) ended(message, kind); },
@@ -51,8 +51,16 @@ export async function connect(item, before) {
             token: login.token, clipboard: !guest, settings, volume: settings.muted ? 0 : settings.volume,
         });
     } catch (error) {
-        current.finish(`The stream could not start: ${error.message || error}`);
+        current.finish(error.refused ? error.message : `The stream could not start: ${error.message || error}`);
     }
+}
+
+let keysShown = false;
+/** Without a controller, the keyboard of a guest is one. */
+function showKeys() {
+    if (keysShown || !gamepads.connected().some((pad) => pad.id === 'Keyboard')) return;
+    keysShown = true;
+    toast(`${gamepads.describeKeys()} ${settings.shortcuts.menu.label} opens the menu.`);
 }
 
 function cover(title, text, item) {
@@ -128,11 +136,12 @@ const touch = gamepads.options.touch = new TouchControls($('touchLayer'), {
 });
 
 function showTouch() {
-    const physical = Array.from(gamepads.connected()).some((pad) => pad !== touch.pad);
+    const physical = Array.from(gamepads.connected()).some((pad) => pad !== touch.pad && pad.id !== 'Keyboard');
     const chosen = guest && settings.touch === 'mouse' ? 'gamepad' : settings.touch;
     const wanted = chosen === 'auto' ? (matchMedia('(pointer: coarse)').matches && !physical ? 'gamepad' : 'off') : chosen;
     document.body.classList.toggle('touching', wanted !== 'off');
     $('cursor').hidden = true;
+    gamepads.options.keyboard = guest && wanted === 'off';
     if (wanted === 'off') touch.hide();
     else touch.show(wanted);
     if (wanted === 'mouse') mouse({ type: 'move' });
@@ -169,7 +178,11 @@ function drawMenu() {
     const video = session?.video || {};
     $('menuRecord').hidden = !app;
     $('menuRecord').textContent = video.recording ? 'Stop recording' : 'Record a video';
-    $('menuReplay').hidden = !app || video.recording || !video.replay;
+    const kept = session?.moment || {};
+    $('menuMoment').hidden = !kept.available;
+    $('menuMoment').disabled = kept.saving;
+    // A moment has the last minute in it.
+    $('menuReplay').hidden = !app || video.recording || !video.replay || kept.available;
     const windows = session?.windows || [];
     $('menuWindows').hidden = windows.length < 2;
     $('menuWindows').replaceChildren(...windows.map((w) => {
@@ -234,9 +247,11 @@ async function tune(values) {
 function openMenu() {
     if (!player || menuOpen()) return;
     player.releaseKeys();
+    gamepads.releaseKeys();
     gamepads.options.muted = true;
     document.exitPointerLock?.();
     $('menu').hidden = false;
+    more(false);
     drawMenu();
     $('menuResume').focus();
     Promise.all([guest || refreshSession(), player?.readBitrate()]).then(() => { if (menuOpen()) drawMenu(); });
@@ -279,14 +294,35 @@ $('menuType').addEventListener('click', typeText);
 $('menuOverlay').addEventListener('click', () => tune({ overlay: !state.session.performance.overlay }));
 $('menuMicrophone').addEventListener('click', () => speak(!microphone.on));
 $('menuShot').addEventListener('click', async () => {
-    if (await attempt(() => api('POST', '/api/captures', {}), 'The screenshot is in Captures')) closeMenu();
+    if (await attempt(() => api('POST', '/api/captures', {}), 'The screenshot is in Moments')) closeMenu();
 });
 $('menuRecord').addEventListener('click', async () => {
     const enabled = !state.session?.video?.recording;
-    if (await attempt(() => api('POST', '/api/session', { action: 'record', enabled }), enabled ? 'Recording' : 'The video will be in Captures in a moment')) closeMenu();
+    if (await attempt(() => api('POST', '/api/session', { action: 'record', enabled }), enabled ? 'Recording' : 'The video will be in Moments shortly')) closeMenu();
 });
 $('menuReplay').addEventListener('click', async () => {
-    if (await attempt(() => api('POST', '/api/session', { action: 'save-replay' }), 'The last minute will be in Captures in a moment')) closeMenu();
+    if (await attempt(() => api('POST', '/api/session', { action: 'save-replay' }), 'The last minute will be in Moments shortly')) closeMenu();
+});
+$('menuMoment').addEventListener('click', async () => {
+    if (!await attempt(() => api('POST', '/api/moments', {}))) return;
+    closeMenu();
+    // The video of what led to it takes a little longer than the game.
+    for (let i = 0; i < 60; i += 1) {
+        const kept = (await refreshSession())?.moment;
+        if (kept && !kept.saving) {
+            toast(kept.error || 'This moment is kept. Play or share it from Moments');
+            return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+});
+function more(open) {
+    $('menuRest').hidden = !open;
+    $('menuMore').setAttribute('aria-expanded', String(open));
+}
+$('menuMore').addEventListener('click', () => {
+    more($('menuRest').hidden);
+    if (!$('menuRest').hidden) $('menuRest').scrollIntoView({ block: 'nearest' });
 });
 $('menuClose').addEventListener('click', async () => {
     if (await window.couchlaneAsk({ title: `Close ${nameOf(running())}?`, text: 'Progress that is not saved will be lost.', action: 'Close', danger: true })) act('stop');
@@ -399,7 +435,10 @@ for (const type of ['keydown', 'keyup']) {
             if (!event.target.closest?.('dialog')) event.stopImmediatePropagation();
             return;
         }
-        if (!menuOpen() && $('cover').hidden) return;
+        if (!menuOpen() && $('cover').hidden) {
+            if (gamepads.pressKey(event.code, type === 'keydown')) event.preventDefault();
+            return;
+        }
         event.stopImmediatePropagation();
         if (type === 'keyup' || !menuOpen()) return;
         if (event.key === 'Escape') closeMenu();

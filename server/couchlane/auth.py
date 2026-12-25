@@ -157,6 +157,11 @@ class Authenticator:
         """A login for the stream server only, see guests.py."""
         return self._sign({"sub": GUEST + invitation, "aud": AUDIENCE, "exp": expires})
 
+    def guest(self, token):
+        """The invitation that this login belongs to, or None."""
+        subject = str((self._verify(token, AUDIENCE) or {}).get("sub"))
+        return subject[len(GUEST):] if subject.startswith(GUEST) else None
+
     def issue_download(self, path):
         """A link the browser can open directly: one file, five minutes."""
         return self._sign({"aud": DOWNLOAD_AUDIENCE, "path": path,

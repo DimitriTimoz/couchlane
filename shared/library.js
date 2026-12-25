@@ -35,6 +35,9 @@ const letterOf = (name) => {
 
 export const storeName = (store) => STORES[store] || store;
 
+/** The same game is not written the same way everywhere. */
+export const sameName = (a, b) => plain(a).replace(/[^\p{L}\p{N}]/gu, '') === plain(b).replace(/[^\p{L}\p{N}]/gu, '');
+
 /** The collections made by the user. */
 export const collectionNames = (games) => [...new Set(games.flatMap((game) => game.collections || []))].sort(COLLATOR.compare);
 

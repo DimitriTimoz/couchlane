@@ -19,6 +19,25 @@ body { margin: 0; background: var(--k-bg); color: var(--k-text); font-family: va
 p:empty { display: none; }
 .panel a { color: var(--k-accent); }
 
+/* --- What a friend with a link sees --- */
+.scene { position: fixed; inset: 0; background: #000; }
+#invitedPicture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#momentVideo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.scene-text {
+    position: absolute;
+    inset: auto 0 0;
+    padding: 160px max(6vw, 24px) max(5vh, env(safe-area-inset-bottom));
+    background: linear-gradient(0deg, rgb(7 9 13 / 0.94) 30%, rgb(7 9 13 / 0.6) 68%, transparent);
+}
+.scene-text h1 { max-width: 18em; margin: 4px 0 0; font-size: clamp(2.2rem, 5.4vw, 4.4rem); letter-spacing: -0.035em; line-height: 1.04; text-wrap: balance; }
+.scene-text p { margin: 0; color: #cdd4de; }
+.scene-text blockquote { max-width: 34em; margin: 14px 0 0; font-size: 1.25rem; line-height: 1.4; overflow-wrap: anywhere; }
+.scene-text blockquote:empty { display: none; }
+.scene-text p.k-error { margin-top: 10px; color: var(--k-danger); }
+.scene-text a { color: var(--k-accent); }
+.scene-buttons { display: flex; flex-wrap: wrap; gap: 12px; margin: 26px 0 16px; }
+@media (orientation: portrait) { #momentVideo { object-position: center 24%; } }
+
 .k-btn[aria-pressed="true"] { border-color: transparent; background: #3a465a; }
 kbd { padding: 1px 7px; border: 1px solid var(--k-line); border-radius: 5px; color: var(--k-text); font: 0.85em var(--k-mono); }
 
@@ -58,6 +77,8 @@ kbd { padding: 1px 7px; border: 1px solid var(--k-line); border-radius: 5px; col
 .guest .menu-part.two { grid-template-columns: 1fr; }
 .window { justify-content: flex-start; overflow: hidden; }
 .menu input[type="range"] { flex: 1; min-height: 30px; accent-color: var(--k-text); }
+#menuMore::after { content: ''; width: 7px; height: 7px; margin: -4px 0 0 4px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+#menuMore[aria-expanded="true"]::after { margin-top: 4px; transform: rotate(225deg); }
 .menu .end { margin-top: auto; padding-top: 10px; }
 #unmute { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); min-height: 48px; }
 
