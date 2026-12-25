@@ -12,7 +12,7 @@ from . import config
 # Apple platforms refuse certificates valid for more than 825 days.
 VALID_DAYS = 825
 RENEW_BEFORE_DAYS = 60
-ORGANIZATION = "Kyber Gaming"
+ORGANIZATION = "Couchlane"
 
 
 def cert_der(path=None):
@@ -35,7 +35,7 @@ def _openssl(*args):
 
 
 def _names():
-    names = ["localhost", "kyber.local", socket.gethostname()]
+    names = ["localhost", "couchlane.local", "kyber.local", socket.gethostname()]
     names += re.split(r"[\s,]+", os.environ.get("KYBER_TLS_NAMES", ""))
     names.append(os.environ.get("DOMAIN", ""))
     addresses = ["127.0.0.1", "::1"]
@@ -61,12 +61,12 @@ def ensure_certificate(owner):
                          "-checkend", str(RENEW_BEFORE_DAYS * 86400)).returncode == 0
         info = _openssl("x509", "-in", cert, "-noout", "-subject", "-issuer").stdout
         subject, issuer = (re.sub(r"^\w+\s*=\s*", "", x).strip() for x in (info + "\n\n").split("\n")[:2])
-        ours = subject == issuer and re.search(r"O\s*=\s*Kyber", subject) is not None
+        ours = subject == issuer and re.search(r"O\s*=\s*(Kyber|Couchlane)", subject) is not None
         if valid:
             return
         if not ours:
             print(f"[setup] WARNING: the certificate in {cert} expires soon or is invalid. "
-                  "It was not created by Kyber Gaming, so it has to be renewed by hand.")
+                  "It was not created by Couchlane, so it has to be renewed by hand.")
             return
     dns, ips = _names()
     san = ",".join([f"DNS:{n}" for n in dns] + [f"IP:{a}" for a in ips])
@@ -74,7 +74,7 @@ def ensure_certificate(owner):
     key_args = ["-key", key] if have_key else ["-newkey", "rsa:2048", "-nodes", "-keyout", key]
     tmp = cert + ".new"
     res = _openssl("req", "-x509", *key_args, "-out", tmp, "-days", str(VALID_DAYS),
-                   "-subj", f"/O={ORGANIZATION}/CN=kyber.local", "-addext", f"subjectAltName={san}")
+                   "-subj", f"/O={ORGANIZATION}/CN=couchlane.local", "-addext", f"subjectAltName={san}")
     if res.returncode != 0:
         raise SystemExit(f"[setup] Could not create the TLS certificate: {res.stderr.strip()[-300:]}")
     os.replace(tmp, cert)

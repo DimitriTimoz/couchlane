@@ -2,16 +2,16 @@
 
 ## Supported Versions
 
-The following versions of Kyber Cloud Gaming currently receive security updates:
+The following versions of Couchlane currently receive security updates:
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 1.0.x   | Yes                |
-| < 1.0.0 | No                 |
+| 2.0.x   | Yes                |
+| < 2.0.0 | No                 |
 
 ## Reporting a Vulnerability
 
-If you discover a potential security vulnerability in Kyber Cloud Gaming, please do not disclose it publicly via GitHub issues or discussions.
+If you discover a potential security vulnerability in Couchlane, please do not disclose it publicly via GitHub issues or discussions.
 
 Instead, please report security issues through GitHub Private Security Advisories:
 1. Navigate to the **Security** tab of this repository.

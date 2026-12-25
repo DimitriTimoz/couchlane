@@ -79,7 +79,7 @@ function showGuestPads() {
 function finished(message) {
     if (!message) window.close();
     screen('over');
-    $('overText').textContent = message || 'You can close this window and return to Kyber Gaming.';
+    $('overText').textContent = message || 'You can close this window and return to Couchlane.';
     $('overRetry').hidden = !message;
 }
 
@@ -102,6 +102,6 @@ $('logout').addEventListener('click', () => logout());
 if (guest) invited();
 else if (playerOnly) {
     if (login.token) connect();
-    else finished('This window must be opened from the Kyber Gaming application.');
+    else finished('This window must be opened from the Couchlane application.');
 } else if (login?.token) openLobby();
 else screen('login');

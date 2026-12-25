@@ -282,16 +282,7 @@
       <fullscreen>yes</fullscreen>
     </application>
 
-    <!-- Kyber Console OS Hub Kiosk (evaluated last so it always wins) -->
-    <application title="*Kyber Console OS*">
-      <decor>no</decor>
-      <maximized>yes</maximized>
-      <fullscreen>yes</fullscreen>
-      <position force="yes">
-        <x>0</x>
-        <y>0</y>
-      </position>
-    </application>
+    <!-- Home screen (evaluated last so it always wins) -->
     <application class="*KyberHub*">
       <decor>no</decor>
       <maximized>yes</maximized>

@@ -1,5 +1,5 @@
 /*
- * On-screen touch controls for Kyber Gaming.
+ * On-screen touch controls for Couchlane.
  *
  * Exposes a standard-mapping virtual Gamepad object (merged into navigator.getGamepads
  * by the host client) and a multi-touch trackpad mode delivering synthetic pointer,

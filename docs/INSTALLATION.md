@@ -98,7 +98,7 @@ The driver lets one program at a time control the video outputs. When the host s
 screen on the same GPU, the container uses the `nvidia-headless` display: games are rendered by the GPU as
 usual, but VSync has no effect. Set a frame limit in games that use more of the GPU than you want.
 
-Run a single Kyber Gaming container per host: virtual keyboards and controllers are visible to all of them.
+Run a single Couchlane container per host: virtual keyboards and controllers are visible to all of them.
 
 ### AMD and Intel
 
@@ -247,7 +247,10 @@ Compare your `docker-compose.yml` with the new one if you changed it: the contai
 - **AMD and Intel**: instead of editing `docker-compose.yml`, set `COMPOSE_FILE` in `.env`.
 - **Caddy**: `docker-compose.caddy.yml` now completes `docker-compose.yml`. Set `COMPOSE_FILE` and `DOMAIN` in `.env`.
 - **Settings** written directly in `docker-compose.yml` move to `.env`.
-- **Desktop client**: 1.0 clients cannot control a newer server.
+- **Name**: the project was called Kyber Gaming. The image, the container, the volumes and the settings keep their names, so
+  nothing has to be moved.
+- **Desktop client**: 1.0 clients cannot control a newer server. The new application is called Couchlane and is installed
+  beside the old one, which can be removed. It keeps your servers.
 - **Shortcuts**: `F1`, `F11` and `Shift+Esc` belong to the games again. See the [new ones](../README.md#shortcuts).
 
 ## Troubleshooting

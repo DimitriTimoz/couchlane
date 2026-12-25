@@ -1,8 +1,8 @@
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=Kyber Hub
-Comment=Console OS Home & Launcher
+Name=Home screen
+Comment=The home screen of Couchlane
 Exec=/usr/local/bin/kyber-gaming hub
 Icon=applications-games
 Terminal=false

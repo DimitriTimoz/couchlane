@@ -187,7 +187,7 @@ impl Connection {
         let request = self.client.post(format!("{}/api/auth/login", self.base)).json(&body);
         let answer: serde_json::Value = self.send(request).await?.json().await.unwrap_or_default();
         answer["token"].as_str().map(str::to_string).ok_or(Failure::Unreachable {
-            message: "The server runs an older version of Kyber Gaming. Update it first.".into(),
+            message: "The server runs an older version of Couchlane. Update it first.".into(),
         })
     }
 

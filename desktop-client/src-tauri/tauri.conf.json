@@ -1,14 +1,14 @@
 {
-  "productName": "Kyber Gaming",
+  "productName": "Couchlane",
   "version": "1.0.5",
-  "identifier": "com.kyber.gaming",
+  "identifier": "io.github.dimitritimoz.couchlane",
   "build": {
     "frontendDist": "../ui"
   },
   "app": {
     "windows": [
       {
-        "title": "Kyber Gaming",
+        "title": "Couchlane",
         "width": 1280,
         "height": 800,
         "minWidth": 640,

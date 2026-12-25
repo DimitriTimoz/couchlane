@@ -15,7 +15,7 @@ import { attempt, button, bytes, day, el, played, toast } from './page.js';
 
 const MARKUP = `
     <header>
-        <div class="server"><h1 id="serverName">Kyber Gaming</h1><p id="serverInfo"></p></div>
+        <div class="server"><h1 id="serverName">Couchlane</h1><p id="serverInfo"></p></div>
         <nav id="tabs" aria-label="Screens"></nav>
     </header>
     <p class="k-error" id="lobbyError" role="alert"></p>

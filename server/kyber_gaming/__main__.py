@@ -7,7 +7,7 @@ from . import config
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="kyber-gaming", description="Kyber Gaming server")
+    parser = argparse.ArgumentParser(prog="kyber-gaming", description="Couchlane server")
     parser.add_argument("--version", action="version", version=config.version())
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
     commands.add_parser("doctor", help="check GPU acceleration, devices and services")

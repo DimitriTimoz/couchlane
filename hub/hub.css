@@ -257,3 +257,6 @@ body:not(.mouse) :is(.app, .now, .game):focus { outline: 0.2rem solid #fff; outl
 
 /* Turned on by hub.js when the machine cannot draw the page fast enough. */
 .lite *, .lite *::before { animation: none !important; transition: none !important; }
+
+header .k-logo { margin-right: 0.6em; }
+header .corner { margin-left: auto; }

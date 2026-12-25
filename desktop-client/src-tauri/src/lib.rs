@@ -278,7 +278,7 @@ async fn scan() -> Result<Vec<Discovered>, String> {
         let port = answer["port"].as_u64().and_then(|port| u16::try_from(port).ok()).unwrap_or(8080);
         let address = format!("{}:{port}", from.ip());
         if !found.iter().any(|server| server.address == address) {
-            let name = answer["name"].as_str().unwrap_or("Kyber Gaming").chars().take(60).collect();
+            let name = answer["name"].as_str().unwrap_or("Couchlane").chars().take(60).collect();
             found.push(Discovered { name, address });
         }
     }

@@ -21,4 +21,4 @@
 - Decouple persistent game data (/games) from container images and ephemeral configuration.
 - Prevent regressions across updates by using self-healing startup routines and defensive defaults.
 - Avoid hardcoding specific private IP addresses, personal credentials, or local environment paths in default configs.
-- Require authentication for endpoints by default, including read-only endpoints, because some users expose Kyber Gaming to the public internet.
+- Require authentication for endpoints by default, including read-only endpoints, because some users expose Couchlane to the public internet.

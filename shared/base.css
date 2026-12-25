@@ -140,3 +140,5 @@ button, input, select { font: inherit; color: inherit; }
 .osk-key.accept { background: var(--k-text); color: #0a0d12; }
 .osk-hints { margin: 12px 0 0; color: var(--k-muted); font-size: 0.85em; }
 @media (hover: none) { .osk-hints { display: none; } }
+
+.k-logo { flex: none; width: 2.6em; height: 2.6em; }

@@ -1,4 +1,4 @@
-# Kyber Gaming desktop client
+# Couchlane desktop client
 
 A small application for macOS, Windows and Linux: your servers, their ROM library, and the native Kyber player.
 It is written in Rust with Tauri 2.

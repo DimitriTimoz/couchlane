@@ -1,6 +1,8 @@
 <div align="center">
 
-# KYBER CLOUD GAMING
+<img src="shared/favicon.svg" alt="" width="112" height="112" />
+
+# COUCHLANE
 
 **Your own cloud gaming server, in one container**
 
@@ -15,7 +17,7 @@ Steam, Heroic and emulators on a Linux machine without a monitor, played from a 
 
 <br/>
 
-<img src="docs/images/hero.png" alt="Kyber Cloud Gaming Console OS Hub" width="100%" style="border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.5);" />
+<img src="docs/images/hero.png" alt="The home screen of Couchlane" width="100%" style="border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.5);" />
 
 </div>
 
@@ -23,7 +25,7 @@ Steam, Heroic and emulators on a Linux machine without a monitor, played from a 
 
 ## Overview
 
-Kyber Gaming runs your games on a Linux server and streams them with
+Couchlane runs your games on a Linux server and streams them with
 [Kyber](https://gitlab.com/kyber), the low-latency protocol made by VideoLAN developers. The GPU
 renders and encodes, and no monitor or dummy plug is needed.
 
@@ -124,10 +126,11 @@ options of a game and View searches. With a keyboard, typing on the Games screen
 
 ## Legal Disclaimer & Emulation Notice
 
-Kyber Cloud Gaming is an infrastructure platform and integration environment for personal remote gaming and home-server virtualization.
+Couchlane is an infrastructure platform and integration environment for personal remote gaming and home-server virtualization.
 
-- **No Copyrighted Files**: Kyber Gaming does not host, distribute, or bundle copyrighted ROMs, Nintendo Switch system encryption keys (`prod.keys`, `title.keys`), or official console firmware images (`.nca`).
+- **No Copyrighted Files**: Couchlane does not host, distribute, or bundle copyrighted ROMs, Nintendo Switch system encryption keys (`prod.keys`, `title.keys`), or official console firmware images (`.nca`).
 - **User Responsibility**: Users must provide their own legally acquired game backups, encryption keys, and system firmware extracted from hardware they own, in full compliance with local copyright legislation.
+- **Independent project**: Couchlane streams with [Kyber](https://gitlab.com/kyber), but it is not affiliated with, endorsed by or supported by Kyber SAS or VideoLAN. "Kyber" is their name, used here only to say which software this project builds on. Technical names such as `kyber-gaming` in this repository come from before the project had a name of its own.
 - **Trademarks**: Steam and the Steam logo are trademarks or registered trademarks of Valve Corporation. Nintendo Switch is a trademark of Nintendo Co., Ltd. Epic Games is a trademark of Epic Games, Inc. All other product names, trademarks, and registered trademarks belong to their respective holders.
 
 ---

@@ -225,7 +225,7 @@ def write_xauthority(owner):
 def main():
     account = pwd.getpwnam(config.GAMER)
     owner = (account.pw_uid, account.pw_gid)
-    print(f"[setup] Kyber Gaming {config.version()}")
+    print(f"[setup] Couchlane {config.version()}")
 
     os.makedirs(config.RUN_DIR, exist_ok=True)
     os.chown(config.RUN_DIR, *owner)

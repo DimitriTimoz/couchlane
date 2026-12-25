@@ -33,7 +33,7 @@ def main():
         if problem:
             problems.append(problem)
 
-    print(f"Kyber Gaming {config.version()}\n")
+    print(f"Couchlane {config.version()}\n")
     report, backend = gpu.load_report(), gpu.active_display()
     if not report:
         print("The container is not set up yet. Look at its log for errors.")

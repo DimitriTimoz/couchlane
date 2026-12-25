@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Kyber Gaming - Adaptive Multiarch NVIDIA Xorg, GLX, Vulkan & NvFBC Installer
+# Couchlane - Adaptive Multiarch NVIDIA Xorg, GLX, Vulkan & NvFBC Installer
 #
 # Detects the exact host NVIDIA driver version, validates ABI compatibility,
 # and automatically installs both 64-bit and 32-bit userspace acceleration

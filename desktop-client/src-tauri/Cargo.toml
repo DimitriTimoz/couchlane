@@ -1,7 +1,7 @@
 [package]
 name = "kyber-desktop"
 version = "1.0.5"
-description = "Desktop client of Kyber Gaming"
+description = "Desktop client of Couchlane"
 authors = ["Kyber Contributors"]
 edition = "2021"
 

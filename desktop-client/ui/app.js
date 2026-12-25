@@ -64,7 +64,7 @@ async function refresh() {
     $('version').textContent = `Version ${data.version}`;
     $('servers').replaceChildren(...data.servers.map(card));
     if (!data.servers.length) {
-        $('servers').append(el('div', { class: 'none', text: 'No server yet. Add the address of your Kyber Gaming server, or pick one found on this network.' }));
+        $('servers').append(el('div', { class: 'none', text: 'No server yet. Add the address of your Couchlane server, or pick one found on this network.' }));
     }
     scan();
 }

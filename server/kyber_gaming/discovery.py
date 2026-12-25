@@ -18,7 +18,7 @@ def _serve():
         return
     answer = json.dumps({
         "type": "kyber_server_announce",
-        "name": os.environ.get("SERVER_NAME") or f"Kyber Gaming ({socket.gethostname()})",
+        "name": os.environ.get("SERVER_NAME") or f"Couchlane ({socket.gethostname()})",
         "port": config.STREAM_PORT,
         "control_port": config.CONTROL_PORT,
         "version": config.version(),

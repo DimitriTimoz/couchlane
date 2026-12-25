@@ -1,4 +1,4 @@
-# Kyber Gaming on a server with an NVIDIA GPU.
+# Couchlane on a server with an NVIDIA GPU.
 #
 # AMD, Intel or no GPU:  add docker-compose.no-nvidia.yml (see .env.example).
 # HTTPS with a domain:   use docker-compose.caddy.yml.
