@@ -63,6 +63,14 @@ class MomentTest(SandboxTest):
         self.take()
         self.assertEqual(os.listdir(self.states), [])
 
+    def test_a_game_with_the_same_name_on_another_console(self):
+        self.write("games/retroarch/saves/Another/Some Game [!].srm", b"not mine")
+        self.assertEqual(self.read(f"games/moments/{self.take()}/save"), b"progress")
+        os.unlink(self.path("games/retroarch/saves/Some Game [!].srm"))
+        self.assertFalse(os.path.exists(self.path(f"games/moments/{self.take()}/save")))
+        self.write("games/retroarch/saves/Nestopia/Some Game [!].srm", b"mine")
+        self.assertEqual(self.read(f"games/moments/{self.take()}/save"), b"mine")
+
     def test_a_moment_is_played_away_from_the_saves_of_the_player(self):
         argv = moments.command(self.take())
         self.assertEqual(argv[-1], self.rom)

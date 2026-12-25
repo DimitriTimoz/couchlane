@@ -204,10 +204,22 @@ def command(moment):
 
 # --- Taking one --------------------------------------------------------------
 
+def _base(app, kind):
+    return os.path.join(_private() if app.startswith(PREFIX) else os.path.join(config.GAMES_DIR, "retroarch"), kind)
+
+
 def _found(app, kind, stem, suffix):
-    base = _private() if app.startswith(PREFIX) else os.path.join(config.GAMES_DIR, "retroarch")
-    return glob.glob(os.path.join(glob.escape(os.path.join(base, kind)), "**", glob.escape(stem) + suffix),
-                     recursive=True)
+    return glob.glob(os.path.join(glob.escape(_base(app, kind)), "**", glob.escape(stem) + suffix), recursive=True)
+
+
+def _save_beside(app, state, stem):
+    """The save that belongs to a state, or None. Another console can have a game with the same file name."""
+    core = os.path.relpath(os.path.dirname(state), _base(app, "states"))
+    for place in (core, "."):
+        path = os.path.join(_base(app, "saves"), place, f"{stem}.srm")
+        if os.path.isfile(path):
+            return path
+    return None
 
 
 def _signature(paths):
@@ -254,13 +266,14 @@ class Snapshot:
         before = _signature(kept)
         pipe.write(b"SAVE_STATE\n")
         pipe.flush()
-        end, last = time.monotonic() + ANSWER_SECONDS, None
+        end, last, written = time.monotonic() + ANSWER_SECONDS, None, None
         try:
             while time.monotonic() < end:
                 time.sleep(0.1)
                 now = {p: s for p, s in _signature(states()).items() if before.get(p) != s and s[2] and not p.endswith(".png")}
                 if now and now == last:
-                    with open(next(iter(now)), "rb") as f:
+                    written = next(iter(now))
+                    with open(written, "rb") as f:
                         self.state = f.read()
                     break
                 last = now
@@ -274,8 +287,9 @@ class Snapshot:
                     os.utime(path, ns=(modified, modified))
         if not self.state:
             raise MomentError("The emulator did not answer. Its core may have no save states")
-        for path in _found(self.app, "saves", stem, ".srm")[:1]:
-            with open(path, "rb") as f:
+        save = _save_beside(self.app, written, stem)
+        if save:
+            with open(save, "rb") as f:
                 self.save = f.read()
 
 
