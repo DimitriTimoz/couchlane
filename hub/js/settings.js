@@ -83,6 +83,8 @@ export class Settings {
             row('The running game', 'Counts from the moment nobody is connected. A download in progress is never interrupted.',
                 choice(IDLE, set.idle_minutes, (value) => this.change({ idle_minutes: value }))),
             row('Pause it', 'Freezes the game after 45 seconds and continues when you are back. Online games lose their connection.', toggle('pause')),
+            el('h2', { text: 'Videos' }),
+            row('Keep the last minute', 'After a great moment, open the quick menu and save it as a video. Costs a little of the graphics card while you play.', toggle('replay')),
             el('h2', { text: 'Sound' }),
             set.volume === null || set.volume === undefined ? '' : row('Volume of the server', '', volumeSlider(set.volume)),
             row('Sounds of this menu', '', toggle('sounds')),

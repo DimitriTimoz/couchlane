@@ -26,7 +26,8 @@ CREDENTIALS = {"user": "gamer", "password": "test-password", "token_key": "ab" *
 
 class FakeSession(socketserver.StreamRequestHandler):
     state = {"state": "idle", "view": "hub", "app": None, "next": None, "seconds": 0, "error": None, "windows": [],
-             "menu": False, "paused": False, "background": False, "preview": None, "connected": True, "mouse": False}
+             "menu": False, "paused": False, "background": False, "preview": None, "connected": True, "mouse": False,
+             "video": {"recording": False, "recorded": 0, "replay": 40, "saving": False, "error": None}}
 
     def handle(self):
         request, state = json.loads(self.rfile.readline()), self.state
@@ -44,6 +45,9 @@ class FakeSession(socketserver.StreamRequestHandler):
             state.update(state="idle", app=None, menu=False, windows=[], preview=None, mouse=False)
         elif action == "mouse":
             state.update(mouse=request["enabled"], menu=False)
+        elif action == "record":
+            state["video"] = {**state["video"], "recording": request["enabled"]}
+            state.update(menu=state["menu"] and not request["enabled"])
         elif action in ("menu", "hub", "resume"):
             # The browser of the tests always shows the hub, as if the game was left at once.
             state.update(menu=action == "menu")
@@ -152,6 +156,12 @@ def main():
     os.makedirs(os.path.join(root, "captures"))
     for i in range(5):
         shutil.copy(os.path.join(os.environ.get("KYBER_ART") or root + "/art", f"hero{i}.png"), os.path.join(root, f"captures/steam-{1000 + i * 5}_2026-12-2{i}_20-00-00.png"))
+    # Not a real video: the pages are tested, not the decoder.
+    os.makedirs(os.path.join(root, "captures/.posters"))
+    video = "steam-1000_2026-12-25_20-00-00.mp4"
+    with open(os.path.join(root, "captures", video), "wb") as f:
+        f.write(bytes(4000))
+    shutil.copy(os.path.join(root, "captures/steam-1005_2026-12-21_20-00-00.png"), os.path.join(root, f"captures/.posters/{video}.jpg"))
     backups = [{"game": name, "backups": [{"id": f"backup-{i}", "when": int(time.time()) - i * 90000, "bytes": 40000} for i in range(3)]}
                for name in NAMES[:4]]
     patch.multiple(saves, status=lambda: {"available": True, "running": False, "finished": int(time.time()), "error": None,

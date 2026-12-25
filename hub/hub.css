@@ -167,6 +167,8 @@ body:not(.mouse) :is(.app, .now, .game):focus { outline: 0.2rem solid #fff; outl
 .capture { padding: 0; border: 0; border-radius: 0.7rem; background: none; text-align: left; cursor: pointer; }
 .capture img { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 0.7rem; background: #151b25; object-fit: cover; }
 .capture span { display: flex; justify-content: space-between; gap: 1rem; padding: 0.6rem 0.3rem; }
+.capture.video { position: relative; }
+.capture.video::before { content: 'Video'; position: absolute; top: 0.7rem; left: 0.7rem; z-index: 1; padding: 0.15rem 0.6rem; border-radius: 0.4rem; background: #05070acc; font-size: 0.85rem; font-weight: 600; }
 .capture i { color: var(--k-muted); font-style: normal; }
 
 .empty:focus { outline: none; }
@@ -175,7 +177,7 @@ body:not(.mouse) :is(.app, .now, .game):focus { outline: 0.2rem solid #fff; outl
 .empty p { color: var(--k-muted); font-size: 1.1rem; line-height: 1.55; }
 
 .viewer { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; background: #05070a; }
-.viewer img { flex: 1; min-height: 0; object-fit: contain; }
+.viewer img, .viewer video { flex: 1; min-height: 0; object-fit: contain; }
 .viewer-bar { display: flex; align-items: center; gap: 1rem; padding: 1.1rem 3.4rem; }
 .viewer-bar div { flex: 1; display: flex; gap: 1.5rem; }
 .viewer-bar span { color: var(--k-muted); }

@@ -39,8 +39,10 @@ export function setSession(session) {
         const app = session.error.split(' ')[0];
         notify(find(app) ? session.error.replace(app, nameOf(app)) : session.error);
     }
-    const { seconds, ...rest } = session;
-    const { seconds: _, ...old } = before;
+    if (before.status && session.video?.error && session.video.error !== before.video?.error) notify(session.video.error);
+    // These change all the time, and nothing has to be drawn again for them.
+    const quiet = ({ seconds, video, ...rest }) => ({ ...rest, video: video && [video.recording, video.replay > 0, video.saving] });
+    const [rest, old] = [quiet(session), quiet(before)];
     if (JSON.stringify(rest) !== JSON.stringify(old)) changed('session');
     return before;
 }

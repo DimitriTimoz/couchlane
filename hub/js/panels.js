@@ -92,22 +92,28 @@ async function type() {
     if (text) run(() => api('POST', '/api/text', { text }));
 }
 
+async function record(enabled) {
+    if (await send('record', { enabled }) && !enabled) notify('The video will be in Captures in a moment', 'done');
+}
+
 function drawMenu() {
-    const { app, windows = [], seconds, preview, paused, mouse } = state.session;
+    const { app, windows = [], seconds, preview, paused, mouse, video = {} } = state.session;
     const item = find(app) || { id: app, name: app };
-    const signature = JSON.stringify([app, windows, preview, paused, mouse]);
+    const signature = JSON.stringify([app, windows, preview, paused, mouse, video.recording, video.replay > 0, video.saving]);
     if (signature === drawnFor) return;
     drawnFor = signature;
     const panel = menu.root.lastElementChild;
     const at = [...panel.querySelectorAll('button, input')].indexOf(document.activeElement);
     panel.replaceChildren(
         el('h2', { text: item.name }),
-        el('p', { text: [`This session: ${clock(seconds)}`, paused && 'paused'].filter(Boolean).join(', ') }),
+        el('p', { text: [`This session: ${clock(seconds)}`, paused && 'paused', video.recording && 'recording'].filter(Boolean).join(', ') }),
         button('Resume', () => send('resume'), { class: 'k-btn primary', 'data-first': true }),
         windows.length > 1 && el('div', { class: 'windows' }, el('h3', { text: 'Windows' }), ...windows.map((w) => button(
             w.title || 'Untitled window', () => send('resume', { window: w.id }), { class: `k-btn window${w.active ? ' active' : ''}` }))),
         el('div', { class: 'quick-group' },
             button('Take a screenshot', () => run(() => api('POST', '/api/captures', {}), 'The screenshot is in Captures')),
+            button(video.recording ? 'Stop recording' : 'Record a video', () => record(!video.recording)),
+            !video.recording && video.replay > 0 && button('Save the last minute', () => run(() => api('POST', '/api/session', { action: 'save-replay' }), 'The last minute will be in Captures in a moment')),
             button('Type text', type),
             button(mouse ? 'Stop using the controller as a mouse' : 'Use the controller as a mouse', () => send('mouse', { enabled: !mouse })),
             mouse && el('p', { class: 'hint', text: 'The left stick moves the pointer and the right one scrolls. A clicks, X right-clicks, B is Esc, Y is Enter.' })),

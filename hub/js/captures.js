@@ -1,11 +1,11 @@
-/* Screenshots, taken in the full quality of the server. */
+/* Screenshots and videos, taken in the full quality of the server. */
 
 import { api, picture } from './api.js';
 import { close, focus, focusFirst, open } from './navigation.js';
 import { nameOf } from './state.js';
 import { $, ago, bytes, button, el, notify } from './ui.js';
 
-const address = (capture) => `/api/captures/file?name=${encodeURIComponent(capture.name)}`;
+const address = (capture) => `/api/captures/file?name=${encodeURIComponent(capture.name)}${capture.video ? '&poster=1' : ''}`;
 
 export class Captures {
     constructor() {
@@ -35,10 +35,10 @@ export class Captures {
         if (!this.captures.length) {
             this.grid.replaceChildren(el('div', { class: 'empty', tabindex: 0 },
                 el('h2', { text: 'No capture yet' }),
-                el('p', { text: 'Hold the Guide button while you play, then choose "Take a screenshot". You can download your captures from the web client.' })));
+                el('p', { text: 'Hold the Guide button while you play, then take a screenshot or record a video. You can download your captures from the web client.' })));
         } else {
             this.grid.replaceChildren(...this.captures.map((capture, i) => {
-                const node = el('button', { type: 'button', class: 'capture', onclick: () => this.view(i), 'aria-label': `${nameOf(capture.app)}, ${ago(capture.when)}` },
+                const node = el('button', { type: 'button', class: `capture${capture.video ? ' video' : ''}`, onclick: () => this.view(i), 'aria-label': `${nameOf(capture.app)}, ${ago(capture.when)}` },
                     el('img', { alt: '' }), el('span', {}, el('b', { text: capture.app === 'screen' ? 'Home screen' : nameOf(capture.app) }), el('i', { text: ago(capture.when) })));
                 node.capture = capture;
                 this.observer.observe(node);
@@ -54,17 +54,31 @@ export class Captures {
     async view(index) {
         this.index = index;
         const capture = this.captures[index];
-        const image = el('img', { alt: `Capture of ${nameOf(capture.app)}` });
+        this.layer.root.querySelector('video')?.pause();
+        const image = capture.video ? el('video', { loop: true }) : el('img', { alt: `Capture of ${nameOf(capture.app)}` });
+        const pause = capture.video && button('Pause', () => (image.paused ? image.play() : image.pause()), { 'data-first': true });
+        if (pause) {
+            image.onplay = () => { pause.textContent = 'Pause'; };
+            image.onpause = () => { pause.textContent = 'Play'; };
+            image.onerror = () => { if (image.src) notify('This video cannot be played'); };
+        }
         this.layer.root.replaceChildren(image, el('div', { class: 'viewer-bar' },
             el('div', {}, el('b', { text: capture.app === 'screen' ? 'Home screen' : nameOf(capture.app) }),
                 el('span', { text: `${new Date(capture.when * 1000).toLocaleString([], { dateStyle: 'long', timeStyle: 'short' })}, ${bytes(capture.size)}` })),
-            button('Delete', () => this.remove(), { class: 'k-btn danger' }), button('Back', () => this.closeViewer(), { 'data-first': true })));
+            pause, button('Delete', () => this.remove(), { class: 'k-btn danger' }), button('Back', () => this.closeViewer(), { 'data-first': !capture.video })));
         if (this.layer.root.hidden) {
             this.layer.root.hidden = false;
             open(this.layer);
         }
         focusFirst(this.layer.root);
-        image.src = await picture(address(capture)).catch(() => '');
+        if (capture.video) {
+            try {
+                image.src = (await api('POST', '/api/captures/ticket', { name: capture.name })).url;
+                await image.play();
+            } catch (error) {
+                if (error.code) notify(error.message);
+            }
+        } else image.src = await picture(address(capture)).catch(() => '');
     }
 
     viewerCommand(name) {
@@ -77,6 +91,8 @@ export class Captures {
 
     closeViewer() {
         this.layer.root.hidden = true;
+        // Also ends its sound and its download.
+        this.layer.root.replaceChildren();
         close(this.layer);
         focus(this.grid.children[this.index], true);
     }
