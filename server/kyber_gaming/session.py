@@ -299,6 +299,9 @@ class Session:
         self.origin = None
         # The player's choice to use the controller as a mouse. None leaves it to the profile.
         self.mouse = None
+        # A game that has only shown the questions of Steam so far is still starting.
+        self.own_window = False
+        self.answered = False
         self.unsaved = 0.0
         self.counted = time.monotonic()
 
@@ -489,6 +492,7 @@ class Manager:
         app.app, app.profile, app.origin = name, profile, origin
         app.started = app.counted = time.monotonic()
         app.window_seen, app.windows, app.focus, app.windowless_since, app.mouse = False, [], None, None, None
+        app.own_window = app.answered = False
         self.show_hub()
         self.spawn(profile.command(argv), app.id, name)
         return True
@@ -779,6 +783,8 @@ class Manager:
         app.profile.adjust(self, mine)
         app.windows = [w for w in mine if app.profile.accept(w) and (w.viewable or w.iconic)]
         shown = [w for w in app.windows if w.shown]
+        if isinstance(app.profile, SteamGame):
+            self.wait_for_game(app, alive)
         if app.app != "desktop":
             self.follow(app, shown, now)
             screen = self.desktop.size()
@@ -800,6 +806,22 @@ class Manager:
                 print(f"[session] The windows of {app.app} were closed.")
                 self.stop_app()
         return None
+
+    def wait_for_game(self, app, alive):
+        """Show that the game is starting between the last question of Steam and its first window."""
+        app.own_window = app.own_window or any(not w.is_steam for w in app.windows)
+        if app.windows:
+            # Steam can ask more than one question.
+            app.answered = False
+        if app.own_window or app.windows or app.window_seen == app.answered:
+            return
+        running = any(app.profile.game.search(processes.name(pid)) for pid in alive)
+        if running and app.window_seen:
+            app.window_seen, app.answered = False, True
+            self.show_hub()
+        elif not running and app.answered:
+            # It ended before it showed anything.
+            app.window_seen, app.answered = True, False
 
     def follow(self, app, shown, now):
         """Show the application while it has a window on the screen, and the hub otherwise.

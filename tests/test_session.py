@@ -255,6 +255,32 @@ class WindowsTest(helpers.SandboxTest):
         self.manager.handle({"action": "mouse", "enabled": False})
         self.assertFalse(used())
 
+    def test_a_game_is_still_starting_after_the_questions_of_steam(self):
+        from kyber_gaming import session
+        app = self.manager.app
+        app.profile, app.app = session.SteamGame(), "steam-1"
+        for ending in ("window", "crash"):
+            session.processes.name.return_value = "steam"
+            question = self.open(2, "Launch options", "steamwebhelper steam", user_time=5, transient=True)
+            self.wait(1)
+            self.assertEqual((self.manager.status()["state"], self.manager.view), ("running", "app"))
+            session.processes.name.return_value = "reaper SteamLaunch AppId=1"
+            self.desktop.windows.remove(question)
+            self.wait(20)
+            self.assertEqual((self.manager.status()["state"], self.manager.view), ("starting", "hub"))
+            if ending == "crash":
+                session.processes.name.return_value = "steam"
+                self.wait(10)
+                self.assertEqual(self.manager.status()["state"], "stopping")
+                return
+            game = self.open(3)
+            self.wait(1)
+            self.assertEqual((self.manager.status()["state"], self.manager.view), ("running", "app"))
+            self.desktop.windows.remove(game)
+            self.wait(4)
+            self.assertEqual(self.manager.status()["state"], "running", "It has been shown before")
+            app.own_window = app.answered = False
+
     def test_quick_menu(self):
         self.open(2)
         self.wait(1)

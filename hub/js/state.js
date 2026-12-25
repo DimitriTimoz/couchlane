@@ -29,6 +29,10 @@ export function setSession(session) {
         const done = session.state === 'running' && session.app === state.launching;
         if (done || (session.state === 'idle' && !session.next)) state.launching = null;
         changed('launch');
+    } else if (session.state === 'starting' && before.state === 'running' && before.app === session.app) {
+        // Steam has its answer, and the game has not opened its window yet.
+        state.launching = session.app;
+        changed('launch');
     }
     // An error from before this page was opened is old news.
     if (before.status && session.error && session.error !== before.error) {
