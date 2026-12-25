@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from . import (archives, auth, captures, config, discovery, display, gpu, guests, ipc, keyboard, launchers,
-               library, performance, records, saves, storage, telemetry, tls, uploads)
+               library, microphone, performance, records, saves, storage, telemetry, tls, uploads)
 
 MAX_BODY = 1024 * 1024
 MAX_PICTURE = 64 * 1024 * 1024
@@ -329,6 +329,19 @@ def upload_chunk(h, query):
     h.send_json(result)
 
 
+def speak(h, query):
+    rate, length = _integer(query, "rate", 48000), h.content_length()
+    if rate not in microphone.RATES or length % 2 or length > microphone.MAX_BYTES:
+        raise ApiError(400, "This is not a piece of sound")
+    data = h.rfile.read(length)
+    h.body_read = True
+    try:
+        h.server.microphone.play(data, rate)
+    except OSError as e:
+        raise ApiError(503, f"The microphone does not work: {e.strerror}") from None
+    h.send_json({"status": "ok"})
+
+
 def _json(function, *names):
     return lambda h, values: h.send_json(function(*(values.get(n) for n in names)))
 
@@ -367,6 +380,7 @@ ROUTES = {
     ("GET", "/api/captures/download"): (capture_download, False),
     ("POST", "/api/resize"): (resize, True),
     ("POST", "/api/volume"): (volume, True),
+    ("POST", "/api/microphone"): (speak, True),
     ("GET", "/api/roms/browse"): (_json(storage.browse, "path"), True),
     ("GET", "/api/roms/download"): (download, False),
     ("POST", "/api/roms/download_ticket"): (download_ticket, True),
@@ -381,6 +395,8 @@ ROUTES = {
     # Kept for desktop clients up to 1.0.5. Safe as a GET because the login header is required.
     ("GET", "/api/resize"): (resize, True),
 }
+# Their body is data, and their values are in the address.
+RAW = {"/api/roms/upload_chunk", "/api/microphone"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -492,7 +508,7 @@ class Handler(BaseHTTPRequestHandler):
             handler, needs_login = route
             if needs_login:
                 self.require_login()
-            if method == "GET" or path == "/api/roms/upload_chunk":
+            if method == "GET" or path in RAW:
                 query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
                 return handler(self, {k: v[0] for k, v in query.items()})
             return handler(self, self.read_json())
@@ -589,7 +605,7 @@ class Handler(BaseHTTPRequestHandler):
     def log_request(self, code="-", size="-"):
         path = self.route_path()
         # Polled several times per minute: only problems are interesting.
-        if path in ("/api/health", "/api/telemetry", "/api/session") and str(int(code)) < "400":
+        if path in ("/api/health", "/api/telemetry", "/api/session", "/api/microphone") and str(int(code)) < "400":
             return
         self.log_message("%s %s -> %s", self.command or "?", path, int(code))
 
@@ -611,6 +627,7 @@ class Server(ThreadingHTTPServer):
 
     def __init__(self, address, authenticator, tls_context=None):
         self.auth = authenticator
+        self.microphone = microphone.Microphone()
         self.tls_context = tls_context
         self.allow_http = config.env_flag("KYBER_ALLOW_HTTP")
         self.allowed_origins = {

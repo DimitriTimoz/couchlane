@@ -33,6 +33,7 @@ renders and encodes, and no monitor or dummy plug is needed.
 - **Videos of your games**: record from the quick menu, or keep the last minute ready and save it after a great moment. Made on the server in full quality, without the menu in the picture, and playable from the sofa.
 - **Smooth on any machine**: limit the frames of each game, and show its frame rate, GPU and memory over the picture. Both change at once, without restarting the game, for the games of every store.
 - **Play together from anywhere**: send a link, and a friend joins the running game with a controller or a phone. They see your screen, play while a game is in front, and can do nothing else on your server, and their connection does not slow down yours.
+- **Talk in your games**: the web client gives the microphone of your device to the game.
 - **Your saves are kept**: they are backed up after each game with [Ludusavi](https://github.com/mtkennerly/ludusavi), and any of the last five versions can be restored.
 - **Nobody is playing**: pause the game, or close it after a time you choose.
 - **NVIDIA, AMD, Intel or no GPU**: the encoder and the display driver are chosen at startup, with a fallback when one does not work.

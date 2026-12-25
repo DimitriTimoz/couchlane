@@ -7,7 +7,7 @@ const MAX_PIXELS = 2560 * 1600;
 /** Bitrate 0 follows the connection. */
 export const settings = {
     resolution: 'auto', rate: 60, bitrate: 0, codec: 'h264', transport: 'quic',
-    nintendo: false, volume: 1, muted: false, stats: false, touch: 'auto',
+    nintendo: false, volume: 1, muted: false, stats: false, touch: 'auto', microphone: false,
 };
 try {
     Object.assign(settings, JSON.parse(localStorage.getItem('kyber-settings')));

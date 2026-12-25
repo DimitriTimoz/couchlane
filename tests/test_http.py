@@ -74,6 +74,17 @@ class HttpTest(SandboxTest):
                                   "/api/tls/fingerprint"})
         self.assertEqual(self.call("GET", "/api/roms/download?path=x")[0], 401)
 
+    def test_microphone(self):
+        played = []
+        with patch.object(self.server.microphone, "play", lambda data, rate: played.append((data, rate))):
+            for path, sound, code in (("?rate=44100", b"\0\1" * 480, 200), ("", b"\0\1", 200), ("?rate=1", b"\0\1", 400),
+                                      ("?rate=x", b"\0\1", 400), ("", b"\0", 400)):
+                with self.subTest(path, size=len(sound)):
+                    self.assertEqual(self.call("POST", "/api/microphone" + path, sound, BASIC)[0], code)
+            head = "\r\n".join(f"{k}: {v}" for k, v in {"Host": "x", "Content-Length": "400000", **BASIC}.items())
+            self.assertIn(b" 400 ", self.raw(f"POST /api/microphone HTTP/1.1\r\n{head}\r\n\r\n".encode())[:20])
+        self.assertEqual(played, [(b"\0\1" * 480, 44100), (b"\0\1", 48000)])
+
     def test_logins(self):
         for headers in (BASIC, KIOSK):
             for secure in (False, True):

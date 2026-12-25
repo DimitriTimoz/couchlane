@@ -108,6 +108,13 @@ this token is `guest:<invitation>`, and it opens the stream only:
 - A guest has an encoder and a bitrate of their own, up to 15 Mbps. The host's picture does not follow a slower
   connection.
 
+## Microphone
+
+Kyber has no sound from the client to the server. The web client records the microphone and sends it to
+`POST /api/microphone`, one request after the other, each with what was recorded during the last one. The control API
+plays it into a virtual microphone that PipeWire always offers, so that a game finds it when it starts. Sound that is
+late is dropped. Guests have no microphone, and neither has the native player.
+
 ## Clients
 
 The desktop client starts the native Kyber player, or, when

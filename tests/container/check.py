@@ -1,11 +1,13 @@
 #!/usr/bin/python3
 """Test of a running container. Runs inside it, as the gamer user. See run.sh."""
 
+import array
 import base64
 import contextlib
 import hashlib
 import hmac
 import json
+import math
 import os
 import resource
 import signal
@@ -29,8 +31,8 @@ desktop = Desktop(config.DISPLAY)
 token = None
 
 
-def request(url, body=None, method=None, authorization=None):
-    data = json.dumps(body).encode() if body is not None else None
+def request(url, body=None, method=None, authorization=None, data=None):
+    data = json.dumps(body).encode() if body is not None else data
     headers = {"Content-Type": "application/json"}
     if authorization:
         headers["Authorization"] = authorization
@@ -415,6 +417,42 @@ def test_frame_limit():
     session("stop")
     until(lambda: state() == "idle", "The game did not stop")
     assert api("/api/library/performance", {"id": "retroarch", "fps": 30})[0] == 400
+
+
+def test_microphone():
+    sound = {**os.environ, "XDG_RUNTIME_DIR": f"/run/user/{os.getuid()}"}
+
+    def pactl(*words):
+        return subprocess.run(["pactl", *words], capture_output=True, text=True, check=True, env=sound).stdout.strip()
+
+    def loudest():
+        """What a game hears in half a second."""
+        with subprocess.Popen(["parec", "--format=s16le", "--rate=48000", "--channels=1", "--latency-msec=20"],
+                              stdout=subprocess.PIPE, env=sound) as recorder:
+            data = recorder.stdout.read(48000)
+            recorder.kill()
+        return max(map(abs, array.array("h", data)))
+
+    def speak():
+        while not finished.is_set():
+            code, reply = request(f"{CONTROL}/api/microphone?rate=48000", authorization=f"Bearer {token}", data=tone)
+            answers.append((code, reply))
+            time.sleep(0.05)
+
+    assert pactl("get-default-source") == "KyberMicrophone"
+    assert pactl("get-default-sink") == "KyberAudioSink", "Games would play into the microphone"
+    assert loudest() < 100, "The microphone is not silent"
+    tone = array.array("h", [round(16000 * math.sin(i * math.tau / 48)) for i in range(2400)]).tobytes()
+    finished, answers = threading.Event(), []
+    speaker = threading.Thread(target=speak)
+    speaker.start()
+    try:
+        until(lambda: loudest() > 5000, "Nothing is heard", 10)
+    finally:
+        finished.set()
+        speaker.join()
+    assert all(code == 200 for code, _ in answers), answers
+    until(lambda: not pids("pacat"), "The microphone stays open", 15)
 
 
 def test_pause_without_a_client():

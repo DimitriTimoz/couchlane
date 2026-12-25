@@ -4,6 +4,7 @@ import { showInvitation } from './shared/invite.js';
 import { FRAME_LIMITS, artwork } from './shared/library.js';
 import * as gamepads from './gamepads.js';
 import { nameOf, refreshSession, running, state } from './lobby.js';
+import { Microphone } from './microphone.js';
 import { $, attempt, button, screen, toast } from './page.js';
 import { Player } from './player.js';
 import { api, guest, guestLink, login, picture, playerOnly } from './server.js';
@@ -27,7 +28,7 @@ export async function connect(item, before) {
     navigator.keyboard?.lock?.().catch(() => {});
     navigator.wakeLock?.request('screen').then((lock) => { wakeLock = lock; }).catch(() => {});
     const current = player = new Player($('video'), {
-        playing: () => { cover(null); showTouch(); },
+        playing: () => { cover(null); showTouch(); if (settings.microphone && !guest) speak(true); },
         reconnecting: (attemptNumber, max) => cover('Reconnecting', `Attempt ${attemptNumber} of ${max}`),
         muted: () => { $('unmute').hidden = false; },
         ended: (message, kind) => { if (player === current) ended(message, kind); },
@@ -71,6 +72,7 @@ function cover(title, text, item) {
 
 function ended(message, kind) {
     player = null;
+    microphone.stop();
     closeMenu();
     touch.hide();
     $('cursor').hidden = true;
@@ -201,9 +203,24 @@ function drawMenu() {
             closeMenu();
         });
     $('menuMute').textContent = settings.muted ? 'Sound on' : 'Mute';
+    $('menuMicrophone').setAttribute('aria-pressed', String(microphone.on));
 }
 document.body.classList.toggle('guest', guest);
 if (guest) $('menuDisconnect').textContent = 'Leave';
+
+// --- Microphone ---
+
+const microphone = new Microphone((message) => { toast(message); if (menuOpen()) drawMenu(); });
+
+/** The choice is kept for the next game. */
+async function speak(on) {
+    if (!on) microphone.stop();
+    else if (!await attempt(() => microphone.start())) return;
+    if (!player) microphone.stop();
+    settings.microphone = on;
+    save();
+    if (menuOpen()) drawMenu();
+}
 
 /** The frame limit and the measurements, which change at once in the game. */
 async function tune(values) {
@@ -259,6 +276,7 @@ $('menuResume').addEventListener('click', closeMenu);
 $('menuHub').addEventListener('click', () => act('hub'));
 $('menuType').addEventListener('click', typeText);
 $('menuOverlay').addEventListener('click', () => tune({ overlay: !state.session.performance.overlay }));
+$('menuMicrophone').addEventListener('click', () => speak(!microphone.on));
 $('menuShot').addEventListener('click', async () => {
     if (await attempt(() => api('POST', '/api/captures', {}), 'The screenshot is in Captures')) closeMenu();
 });

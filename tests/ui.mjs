@@ -22,6 +22,7 @@ const info = await new Promise((resolve, reject) => {
 });
 const profile = mkdtempSync(join(tmpdir(), 'kyber-ui-'));
 const browser = spawn(chrome, ['--headless=new', '--no-sandbox', '--no-first-run', '--window-size=1920,1080',
+    '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream',
     '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
 
 async function connect() {
@@ -379,8 +380,14 @@ const tests = {
         assert.equal(await page.eval('document.activeElement.id'), 'menuShot');
         await page.key('ArrowRight');
         assert.equal(await page.eval('document.activeElement.id'), 'menuType');
+        await page.eval('window.sent = 0; const real = window.fetch; window.fetch = (url, ...rest) => { window.sent += String(url).includes("/api/microphone"); return real(url, ...rest); }; document.querySelector("#menuMicrophone").click()');
+        await page.until('document.querySelector("#menuMicrophone").getAttribute("aria-pressed") === "true" && window.sent > 3');
+        await page.shot('web-phone-microphone');
         await page.eval('document.querySelector("#menuDisconnect").click()');
         await page.until('!document.querySelector("#lobby").hidden');
+        const sent = await page.eval('window.sent');
+        await new Promise((resolve) => { setTimeout(resolve, 500); });
+        assert.ok(await page.eval('window.sent') <= sent + 1, 'the microphone is off after the game');
         assert.equal(await page.eval('navigator.getGamepads().filter(Boolean).length'), 0);
         await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
         await page.shot('web-phone-portrait');
