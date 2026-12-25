@@ -1,0 +1,25 @@
+diff --git a/kycontroller/src/main.rs b/kycontroller/src/main.rs
+index ebce2ef..487a13e 100644
+--- a/kycontroller/src/main.rs
++++ b/kycontroller/src/main.rs
+@@ -832,9 +832,17 @@ async fn real_main(config: config::Config) -> Result<()> {
+ 
+             if let Some(webclient_root) = &webclient_root {
+                 app.service(web::redirect("/webclient", "/webclient/"))
+-                    .service(web::scope("/webclient").wrap(webclient::WebClient).service(
+-                        actix_files::Files::new("", webclient_root).index_file("index.html"),
+-                    ))
++                    .service(
++                        web::scope("/webclient")
++                            .wrap(webclient::WebClient)
++                            // The module is a third of its size. Browsers never cache it
++                            // when the certificate is self-signed.
++                            .wrap(actix_web::middleware::Compress::default())
++                            .service(
++                                actix_files::Files::new("", webclient_root)
++                                    .index_file("index.html"),
++                            ),
++                    )
+             } else {
+                 app
+             }
