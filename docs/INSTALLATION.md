@@ -145,7 +145,7 @@ Everything works, but games are drawn by the CPU. This is enough for the interfa
 |-- saves/                Standalone emulator saves
 `-- roms/
     |-- eglantine/
-    |   |-- games/        Base game ROMs (.nsp, .xci, .nsz)
+    |   |-- games/        Base game ROMs (.nsp, .xci, .nsz, .nup)
     |   |-- updates/      Title update patches (.nsp)
     |   |-- dlc/          Downloadable content packages (.nsp)
     |   |-- keys/         Switch encryption keys (prod.keys, title.keys)

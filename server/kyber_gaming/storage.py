@@ -8,7 +8,7 @@ import stat
 from . import config
 
 EXTENSIONS = {
-    "rom": {".nsp", ".xci", ".nsz", ".xcz", ".iso", ".chd", ".cso", ".rvz", ".wbfs", ".gcm", ".cue", ".bin",
+    "rom": {".nsp", ".xci", ".nsz", ".xcz", ".nup", ".iso", ".chd", ".cso", ".rvz", ".wbfs", ".gcm", ".cue", ".bin",
             ".3ds", ".cia", ".nds", ".gba", ".gbc", ".gb", ".sfc", ".smc", ".nes", ".n64", ".z64", ".v64",
             ".elf", ".dol", ".pbp", ".md", ".gen", ".smd"},
     "key": {".keys"},

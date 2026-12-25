@@ -17,7 +17,7 @@ PICTURES = (".png", ".jpg", ".jpeg", ".webp")
 
 # Console: folders, extensions, cores from the preferred one.
 CONSOLES = {
-    "switch": (("eglantine/games", "switch"), ("nsp", "xci", "nsz", "xcz", "nro"), ()),
+    "switch": (("eglantine/games", "switch"), ("nsp", "xci", "nsz", "xcz", "nup", "nro"), ()),
     "nes": (("nes", "famicom"), ("nes", "fds", "unf"), ("mesen", "fceumm", "nestopia")),
     "snes": (("snes", "sfc"), ("sfc", "smc"), ("snes9x", "bsnes")),
     "n64": (("n64",), ("z64", "n64", "v64"), ("mupen64plus_next", "parallel_n64")),
