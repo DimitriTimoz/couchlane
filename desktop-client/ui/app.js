@@ -323,25 +323,37 @@ async function follow(server, version) {
 }
 
 const warned = new Set();
-/** Only one application can use some wired controllers. Returns whether to go on. */
-async function controllerIsFree() {
-    const owner = await invoke('controller_owner').catch(() => null);
-    if (!owner || warned.has(owner)) return true;
-    const anyway = await window.couchlaneAsk({
-        title: `${owner} is using your controller`,
-        text: `Only one application can use this controller at a time. To play with it, unplug it, quit ${owner} completely, and plug it in again.`,
-        action: 'Play without it',
-    });
+/** Some wired controllers belong to the first application that finds them. Returns whether to go on. */
+async function controllerIsFree(server) {
+    const blocked = await invoke('controller_blocked', { id: server.id }).catch(() => null);
+    if (!blocked || warned.has(blocked.owner)) return true;
     // Whoever plays with a keyboard is not asked again.
-    if (anyway) warned.add(owner);
-    return Boolean(anyway);
+    warned.add(blocked.owner);
+    const title = `${blocked.owner} is using your controller`;
+    if (!blocked.helper) {
+        return Boolean(await window.couchlaneAsk({
+            title, action: 'Play without it',
+            text: `Only one application can use this controller at a time. To play with it, unplug it, quit ${blocked.owner} completely, and plug it in again.`,
+        }));
+    }
+    if (await window.couchlaneAsk({
+        title, action: 'Take it back',
+        text: 'Couchlane can keep your controller for itself while you play, whatever else is open. This installs a small helper, and your Mac asks for your password this one time.',
+    })) {
+        try {
+            await invoke('install_controller_helper');
+        } catch (error) {
+            toast(messageOf(error));
+        }
+    }
+    return true;
 }
 
 /** Open the stream. The answer comes when the player is closed. */
 async function start(server, item, before) {
     if (playing || updating) return;
     playing = true;
-    if (!await controllerIsFree()) {
+    if (!await controllerIsFree(server)) {
         playing = false;
         return;
     }

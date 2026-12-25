@@ -1,5 +1,10 @@
 //! Wired Xbox controllers on a Mac. The system has no driver for many of them, so applications
-//! talk to them over USB, and only one application can hold a controller at a time.
+//! talk to them over USB, and only one application can hold a controller at a time. The helper in helper/
+//! takes it back for the native player. It has to be installed once.
+
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
 /// Subclass and protocol of the USB interface: Xbox One and newer, then Xbox 360.
 const INTERFACES: [(&str, &str); 2] = [("71", "208"), ("93", "1")];
@@ -25,12 +30,55 @@ fn owner_in(listing: &str) -> Option<String> {
 }
 
 /// The name of the other application that uses the controller, or None. Asked while no stream is open.
-pub fn owner() -> Option<String> {
-    if !cfg!(target_os = "macos") {
+fn owner() -> Option<String> {
+    let output = Command::new("/usr/sbin/ioreg").args(["-r", "-c", "IOUSBHostDevice", "-l", "-w0"]).output().ok()?;
+    owner_in(&String::from_utf8_lossy(&output.stdout))
+}
+
+const INSTALLED: &str = "/Library/PrivilegedHelperTools/couchlane-controller";
+
+/// What stands between the player and the controller.
+#[derive(Serialize)]
+pub struct Blocked {
+    owner: String,
+    /// The helper can take it back, and is not installed yet.
+    helper: bool,
+}
+
+/// ``native`` is whether the native player will be used. A browser cannot use the helper.
+pub fn blocked(resources: Option<PathBuf>, native: bool) -> Option<Blocked> {
+    if !cfg!(target_os = "macos") || (native && Path::new(INSTALLED).is_file()) {
         return None;
     }
-    let output = std::process::Command::new("/usr/sbin/ioreg").args(["-r", "-c", "IOUSBHostDevice", "-l", "-w0"]).output().ok()?;
-    owner_in(&String::from_utf8_lossy(&output.stdout))
+    let owner = owner()?;
+    Some(Blocked { owner, helper: native && helper(resources).is_some() })
+}
+
+/// The helper and its installer, shipped with the application.
+fn helper(resources: Option<PathBuf>) -> Option<(PathBuf, PathBuf)> {
+    let folder = resources?.join("binaries");
+    let found = (folder.join("install-controller.sh"), folder.join("couchlane-controller"));
+    (found.0.is_file() && found.1.is_file()).then_some(found)
+}
+
+/// macOS asks for the password of an administrator. Returns whether the user has agreed.
+pub fn install(resources: Option<PathBuf>) -> Result<bool, String> {
+    let (installer, program) = helper(resources).ok_or("This package has no controller helper.")?;
+    // The paths are arguments, so nothing in them can become a part of the script.
+    let output = Command::new("/usr/bin/osascript")
+        .args(["-e", "on run argv", "-e",
+            "do shell script \"/bin/sh \" & quoted form of item 1 of argv & \" \" & quoted form of item 2 of argv with prompt \"Couchlane wants to keep your controller for itself while you play.\" with administrator privileges",
+            "-e", "end run"])
+        .args([installer, program])
+        .output()
+        .map_err(|e| e.to_string())?;
+    let errors = String::from_utf8_lossy(&output.stderr);
+    match output.status.success() {
+        true => Ok(true),
+        // The user has closed the question.
+        false if errors.contains("-128") => Ok(false),
+        false => Err(format!("The controller helper was not installed: {}", errors.trim())),
+    }
 }
 
 #[cfg(test)]

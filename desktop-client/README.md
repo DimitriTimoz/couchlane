@@ -24,8 +24,16 @@ macOS supports Xbox controllers over Bluetooth and some of them over USB. For th
 controllers and many made by third parties, the player talks to the controller over USB by itself. Plug it in before or
 during the game. Nothing has to be installed. This relies on SDL 3, see [KYCLIENT.md](KYCLIENT.md).
 
-If a controller is not seen, quit other applications that use it, such as Chrome or Steam: only one can hold it.
-The application tells you which one it is before a game starts.
+Only one application can hold such a controller, and every browser takes it, like every application that is made with
+one. When this happens, the application offers to take it back. It installs a small helper once, with the password of an
+administrator. From then on the controller belongs to Couchlane during a stream, whatever else is open, and to the others
+again afterwards. The helper only runs during a stream and touches nothing but Xbox controllers. To remove it:
+
+```sh
+sudo sh /Applications/Couchlane.app/Contents/Resources/binaries/install-controller.sh remove
+```
+
+The browser player cannot use the helper. There, quit the other application instead.
 
 ### Files
 
