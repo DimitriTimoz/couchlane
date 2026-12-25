@@ -44,6 +44,17 @@ class WatchTest(unittest.TestCase):
         self.assertFalse(steam.game.search("/x/steam-runtime/pressure-vessel/bin/pv-adverb -- steam"))
         self.assertTrue(steam.game.search("/x/reaper SteamLaunch AppId=70 -- hl.sh"))
 
+    def test_the_launch_window_of_steam_is_shown_only_when_it_stays(self):
+        from kyber_gaming import session
+        game = session.SteamGame()
+        launching = Mock(title="Launching...", wm_class="steamwebhelper steam", is_steam=True, is_placeholder=False,
+                         kind="NORMAL", viewable=True)
+        for now, shown in ((100, False), (107, False), (109, True)):
+            with patch.object(session.time, "monotonic", return_value=now):
+                self.assertEqual(game.accept(launching), shown, now)
+        self.assertTrue(session.SteamGame().accept(Mock(title="Game", wm_class="game game", is_steam=False,
+                                                        is_placeholder=False, kind="NORMAL", viewable=True)))
+
 
 SCREEN = (1920, 1080)
 

@@ -154,9 +154,17 @@ class SteamGame(Steam):
     def reopen(self, argv):
         return None
 
+    launching = None
+
     def accept(self, window):
         # Its questions and errors still have to be answered, only the client stays hidden.
-        return super().accept(window) and not (window.is_steam and self.client.fullmatch(window.title.strip()))
+        if not super().accept(window) or window.is_steam and self.client.fullmatch(window.title.strip()):
+            return False
+        if window.is_steam and window.title.startswith("Launching"):
+            # Usually gone at once. When it stays, it prepares shaders and offers to skip that.
+            self.launching = self.launching or time.monotonic()
+            return time.monotonic() - self.launching > 8
+        return True
 
     def patience(self, app, names):
         return self.windowless
