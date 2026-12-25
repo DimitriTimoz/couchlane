@@ -66,7 +66,7 @@ git clone https://github.com/DimitriTimoz/couchlane.git
 cd couchlane
 cp .env.example .env
 docker compose up -d
-docker logs kyber-gaming
+docker logs couchlane
 ```
 
 The log shows the login and the detected hardware. **With an AMD or Intel GPU, or no GPU**, first
@@ -79,7 +79,7 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.no-nvidia.yml
 Check the installation at any time:
 
 ```bash
-docker exec kyber-gaming kyber-gaming doctor
+docker exec couchlane couchlane doctor
 ```
 
 ## Play
@@ -131,7 +131,7 @@ Couchlane is an infrastructure platform and integration environment for personal
 
 - **No Copyrighted Files**: Couchlane does not host, distribute, or bundle copyrighted ROMs, Nintendo Switch system encryption keys (`prod.keys`, `title.keys`), or official console firmware images (`.nca`).
 - **User Responsibility**: Users must provide their own legally acquired game backups, encryption keys, and system firmware extracted from hardware they own, in full compliance with local copyright legislation.
-- **Independent project**: Couchlane streams with [Kyber](https://gitlab.com/kyber), but it is not affiliated with, endorsed by or supported by Kyber SAS or VideoLAN. "Kyber" is their name, used here only to say which software this project builds on. Technical names such as `kyber-gaming` in this repository come from before the project had a name of its own.
+- **Independent project**: Couchlane streams with [Kyber](https://gitlab.com/kyber), but it is not affiliated with, endorsed by or supported by Kyber SAS or VideoLAN. "Kyber" is their name, used here only to say which software this project builds on. A few folders and volumes still carry it, from before the project had a name of its own.
 - **Trademarks**: Steam and the Steam logo are trademarks or registered trademarks of Valve Corporation. Nintendo Switch is a trademark of Nintendo Co., Ltd. Epic Games is a trademark of Epic Games, Inc. All other product names, trademarks, and registered trademarks belong to their respective holders.
 
 ---

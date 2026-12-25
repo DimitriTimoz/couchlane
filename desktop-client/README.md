@@ -8,7 +8,7 @@ It is written in Rust with Tauri 2.
 - **Servers**: servers on the local network are listed by themselves. Others are added by address. The
   application asks for the login once and stores it in a file that only your user can read.
 - **Certificate**: at the first connection, the application shows the fingerprint of the server. Compare it with
-  `docker exec kyber-gaming kyber-gaming doctor`. The connection is refused if it changes later.
+  `docker exec couchlane couchlane doctor`. The connection is refused if it changes later.
 - **Play**: the display of the server takes the size of your screen, then the native player opens.
   `Ctrl+Q` (`Cmd+Q` on a Mac) closes it, and the application comes back.
 - **Picture**: the resolution, frame rate, quality and connection are the same for every server. In the Picture settings

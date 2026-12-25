@@ -45,7 +45,7 @@ Then start it and read the login in the log:
 
 ```bash
 docker compose up -d
-docker logs kyber-gaming
+docker logs couchlane
 ```
 
 `docker compose build` builds the image from the sources instead of using the published one. It takes
@@ -79,7 +79,7 @@ permission. Please report it.
 ## GPUs
 
 The GPU, the encoder and the display are detected at startup. If one does not work, the next one is
-tried. `docker exec kyber-gaming kyber-gaming doctor` shows the result.
+tried. `docker exec couchlane couchlane doctor` shows the result.
 
 ### NVIDIA
 
@@ -106,29 +106,29 @@ Use `docker-compose.no-nvidia.yml` as shown above. Mesa and the VA-API drivers a
 virtual display (`xvnc`) renders on the GPU and needs no monitor. When a monitor is connected, a real Xorg
 is tried first.
 
-With several GPUs, choose one with `KYBER_GPU`: a vendor, a PCI address or a render node.
+With several GPUs, choose one with `COUCHLANE_GPU`: a vendor, a PCI address or a render node.
 
 ### AMD with rootless Podman
 
-`KYBER_DISPLAY_BACKEND=xvnc` is a GPU-accelerated virtual X11 display without a monitor, a DRM primary node, or `CAP_SYS_ADMIN`. Xvnc uses DRI3 for rendering, Kyber captures the X11 display (`xcb`), and VA-API encodes the stream. Both X11 and VNC TCP listeners are disabled; the browser still connects to Kyber.
+`COUCHLANE_DISPLAY_BACKEND=xvnc` is a GPU-accelerated virtual X11 display without a monitor, a DRM primary node, or `CAP_SYS_ADMIN`. Xvnc uses DRI3 for rendering, Kyber captures the X11 display (`xcb`), and VA-API encodes the stream. Both X11 and VNC TCP listeners are disabled; the browser still connects to Couchlane.
 
 Map the selected Radeon render node to `/dev/dri/renderD128` inside the container. With rootless Podman, grant the host account running Podman read/write access to that node directly; a host supplementary `render` group alone may not survive the switch to `gamer` inside the container. For example, run `sudo setfacl -m "u:$(id -u):rw" /dev/dri/renderD128` from the account running Podman. Apply that permission through your host's device rules if it needs to persist when the node is recreated.
 
 For the `keep-id` mapping below, leave `PUID=1000` and `PGID=1000` in `.env`. If you choose different in-container IDs, change the `uid` and `gid` in `keep-id` to match. For a graphics-only smoke test using an image built from this source:
 
 ```bash
-podman run --rm --name kyber-gaming \
+podman run --rm --name couchlane \
   --userns=keep-id:uid=1000,gid=1000 --user 0:0 \
   --device /dev/dri/renderD128:/dev/dri/renderD128 \
-  -e KYBER_DISPLAY_BACKEND=xvnc -e LAUNCHER=desktop \
+  -e COUCHLANE_DISPLAY_BACKEND=xvnc -e LAUNCHER=desktop \
   --env-file .env \
   -p 127.0.0.1:8080:8080/tcp -p 127.0.0.1:8081:8081/tcp \
-  kyber-gaming:latest
+  couchlane:latest
 ```
 
-Open `https://localhost:8080/webclient/` and set Connection to WebSocket, because this command publishes no UDP port. Add your normal storage and input configuration for daily use. To confirm GPU rendering, run `podman exec kyber-gaming kyber-gaming doctor`; OpenGL should name the Radeon GPU, not `llvmpipe`. If a Vulkan app stalls with FIFO presentation, try `MESA_VK_WSI_PRESENT_MODE=immediate` for that app. This setting disables waiting for vertical refresh.
+Open `https://localhost:8080/webclient/` and set Connection to WebSocket, because this command publishes no UDP port. Add your normal storage and input configuration for daily use. To confirm GPU rendering, run `podman exec couchlane couchlane doctor`; OpenGL should name the Radeon GPU, not `llvmpipe`. If a Vulkan app stalls with FIFO presentation, try `MESA_VK_WSI_PRESENT_MODE=immediate` for that app. This setting disables waiting for vertical refresh.
 
-With rootful Docker, pass the same render node using `--device` and omit the Podman `--userns=keep-id` option. Kyber adds `gamer` to the device's mapped group if needed; it does not change the device permissions. With Docker user namespace remapping, the device group must be mapped or `gamer` must already have access.
+With rootful Docker, pass the same render node using `--device` and omit the Podman `--userns=keep-id` option. Couchlane adds `gamer` to the device's mapped group if needed; it does not change the device permissions. With Docker user namespace remapping, the device group must be mapped or `gamer` must already have access.
 
 ### Without a GPU
 
@@ -208,7 +208,7 @@ Launch the shortcut with Proton once to create its prefix, then close the applic
 Run the following command using the shortcut's numeric Steam app ID:
 
 ```bash
-docker exec --user gamer kyber-gaming install_steam_webview2.sh APP_ID
+docker exec --user gamer couchlane install_steam_webview2.sh APP_ID
 ```
 
 Non-Steam shortcuts also have an app ID. While the shortcut is running, its
@@ -219,7 +219,7 @@ arguments.
 
 The command installs Microsoft's 64-bit Evergreen runtime only when needed.
 WebView2 stays in that shortcut's Proton prefix on the `kyber_games` volume.
-Keep the volume and the existing Steam shortcut when updating Kyber. A new
+Keep the volume and the existing Steam shortcut when updating Couchlane. A new
 shortcut or a deleted prefix can require a separate installation.
 
 ## Remote access
@@ -227,7 +227,7 @@ shortcut or a deleted prefix can require a separate installation.
 **Local network**: `https://<address of the server>:8080/webclient/`.
 
 **Tailscale or another VPN**: the simplest way to play from outside. Use the VPN address of the server, and add
-it to `KYBER_TLS_NAMES` so that the certificate contains it.
+it to `COUCHLANE_TLS_NAMES` so that the certificate contains it.
 
 **Your own domain**: Caddy gets a certificate that browsers accept. Point the domain to the server and set in `.env`:
 
@@ -245,14 +245,14 @@ is then at `https://gaming.example.com/`. If 8080 UDP cannot be opened, set Conn
 the server signs its own certificate.
 
 **Desktop client**: see [its documentation](../desktop-client/README.md). At the first connection it shows the
-fingerprint of the server. Compare it with the one printed by `kyber-gaming doctor`.
+fingerprint of the server. Compare it with the one printed by `couchlane doctor`.
 
 ## Updating
 
 ```bash
 git pull
 docker compose pull
-docker compose up -d
+docker compose up -d --remove-orphans
 ```
 
 Games and settings are in volumes and are kept.
@@ -265,21 +265,36 @@ for the password of the system. Version 2.0.0 has to be updated by hand one last
 Compare your `docker-compose.yml` with the new one if you changed it: the container does not need
 `privileged: true` anymore.
 
+### From 2.1 or older
+
+The project was called Kyber Gaming. The names that were left of it are now `couchlane`:
+
+| | Before | Now |
+|---|---|---|
+| Container and Compose service | `kyber-gaming` | `couchlane` |
+| Command in the container | `kyber-gaming doctor` | `couchlane doctor` |
+| Settings in `.env` | `KYBER_PORT`, `KYBER_GPU`... | `COUCHLANE_PORT`, `COUCHLANE_GPU`... |
+
+- The old command and the old settings still work.
+- `--remove-orphans` above removes the container with the old name. Without it, both would use the same ports.
+- In a `docker-compose.override.yml`, rename the service to `couchlane`. Scripts that name the container need it too.
+- An installation that keeps its own `docker-compose.yml` keeps its container name, and works as before.
+- The volumes (`kyber_games`, `kyber_config`), the `kyber_tls` folder and `/etc/kyber` keep their names, so that no game,
+  save or login has to be moved.
+
 ### From 2.0
 
 The repository and the image are now called `couchlane`. The old addresses still work, and the image is published under
 both names. Stay in the folder you have: Docker Compose names the volumes after it, so a new folder would start without
-your games and settings. The container and its command are still called `kyber-gaming`.
+your games and settings.
 
 ### From 1.0
 
 - **Login**: the published default password `kybergaming` no longer works. Without `AUTH_PASSWORD`, one is generated:
-  read it with `docker logs kyber-gaming`.
+  read it with `docker logs couchlane`.
 - **AMD and Intel**: instead of editing `docker-compose.yml`, set `COMPOSE_FILE` in `.env`.
 - **Caddy**: `docker-compose.caddy.yml` now completes `docker-compose.yml`. Set `COMPOSE_FILE` and `DOMAIN` in `.env`.
 - **Settings** written directly in `docker-compose.yml` move to `.env`.
-- **Name**: the project was called Kyber Gaming. The container, the volumes and the settings keep their names, so nothing
-  has to be moved.
 - **Desktop client**: 1.0 clients cannot control a newer server. The new application is called Couchlane and is installed
   beside the old one, which can be removed. It keeps your servers.
 - **Shortcuts**: `F1`, `F11` and `Shift+Esc` belong to the games again. See the [new ones](../README.md#shortcuts).
@@ -289,7 +304,7 @@ your games and settings. The container and its command are still called `kyber-g
 Start with the diagnostics, which end with a list of problems and what to do:
 
 ```bash
-docker exec kyber-gaming kyber-gaming doctor
+docker exec couchlane couchlane doctor
 ```
 
 | Problem | What to do |
@@ -299,14 +314,14 @@ docker exec kyber-gaming kyber-gaming doctor
 | The picture stutters | Lower the bitrate, use a cable, show Statistics in the menu of the web client |
 | Controllers do nothing | `sudo modprobe uinput` on the host, then restart the container |
 | A launcher ignores the controller | Hold Guide, then choose "Use the controller as a mouse" |
-| Windows games of Steam do not start | Look at the `sandbox` line of `kyber-gaming doctor`. On Ubuntu 24.04 hosts, it says which setting to change |
+| Windows games of Steam do not start | Look at the `sandbox` line of `couchlane doctor`. On Ubuntu 24.04 hosts, it says which setting to change |
 | Docker: `no such file /dev/uinput` | Load the `uinput` module, see [Requirements](#requirements) |
-| An application does not start | Its output is in `/tmp/kyber-logs` in the container |
+| An application does not start | Its output is in `/tmp/couchlane-logs` in the container |
 | A game is frozen | Go back to the hub and close it there. It is killed if it does not answer |
 
 The log of each service is in `/var/log/supervisor`. To list or restart them:
 
 ```bash
-docker exec kyber-gaming supervisorctl status
-docker exec kyber-gaming supervisorctl restart control
+docker exec couchlane supervisorctl status
+docker exec couchlane supervisorctl restart control
 ```

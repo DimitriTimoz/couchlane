@@ -4,8 +4,8 @@
 python3 -m unittest discover -s tests        # server
 CHROME=/path/to/chrome node tests/ui.mjs     # hub, web client and desktop interface, needs Node 22
 tests/desktop.sh                             # desktop client, needs Rust
-docker build -t kyber-gaming:test .
-tests/container/run.sh kyber-gaming:test     # the whole container, without a GPU
+docker build -t couchlane:test .
+tests/container/run.sh couchlane:test     # the whole container, without a GPU
 ```
 
 The same tests run for every pull request. Work on the interfaces without a container with

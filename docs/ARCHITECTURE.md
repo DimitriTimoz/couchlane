@@ -10,7 +10,7 @@ One container runs the display, the applications and the stream. Two clients tal
           |  8082 UDP: discovery on the local network
           v                             v
  +---------------- container ------------------------------------+
- |  kycontroller (stream)          control (server/kyber_gaming) |
+ |  kycontroller (stream)          control (server/couchlane) |
  |     captures the X display         |                          |
  |     creates virtual inputs         | unix socket              |
  |                                    v                          |
@@ -23,7 +23,7 @@ One container runs the display, the applications and the stream. Two clients tal
 
 ## Startup
 
-1. `scripts/entrypoint.sh` sets the user, then runs `kyber-gaming setup` as root.
+1. `scripts/entrypoint.sh` sets the user, then runs `couchlane setup` as root.
 2. `setup` repairs the volumes, detects the GPU, installs matching NVIDIA libraries when they are
    missing, creates the certificate and the login, and writes `/run/kyber`.
 3. Supervisor starts the services as the `gamer` user. Only the display server runs as root.
@@ -31,7 +31,7 @@ One container runs the display, the applications and the stream. Two clients tal
 Setup runs at every start and never overwrites user data. Files that cannot be moved stay where
 they are, and conflicts are kept in a separate folder.
 
-## Server modules (`server/kyber_gaming`)
+## Server modules (`server/couchlane`)
 
 | Module | Role |
 | :--- | :--- |
@@ -60,7 +60,7 @@ It uses the Python standard library and `python3-xlib`, nothing else.
 | AMD, Intel | VA-API | xvnc (modesetting first when a monitor is connected), dummy |
 | none | x264 | dummy |
 
-The encoder is tested before it is used. `kyber-gaming doctor` shows what was chosen and why.
+The encoder is tested before it is used. `couchlane doctor` shows what was chosen and why.
 
 ## Security
 
