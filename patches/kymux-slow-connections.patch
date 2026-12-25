@@ -1,0 +1,178 @@
+diff --git a/kycom/src/connection.rs b/kycom/src/connection.rs
+index 3fa0f63..e1b9415 100644
+--- a/kycom/src/connection.rs
++++ b/kycom/src/connection.rs
+@@ -25,7 +25,7 @@ use std::net::{Ipv4Addr, SocketAddr};
+ use std::pin::Pin;
+ use std::task::{Context, Poll};
+ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, ReadBuf};
+-use tokio::net::{TcpListener, TcpStream};
++use tokio::net::{TcpListener, TcpSocket, TcpStream};
+ use tokio::sync::mpsc;
+ 
+ pub(crate) struct Connection {
+@@ -97,9 +97,27 @@ pub(crate) struct Server {
+     _listen_task: Task,
+ }
+ 
++/// The system lets the buffers of a local connection grow to several megabytes.
++/// When the network is slow, that would be seconds of video waiting here.
++const RECEIVE_BUFFER: u32 = 64 * 1024;
++
+ impl Server {
++    fn bind(addr: SocketAddr) -> std::io::Result<TcpListener> {
++        let socket = if addr.is_ipv4() {
++            TcpSocket::new_v4()?
++        } else {
++            TcpSocket::new_v6()?
++        };
++        #[cfg(not(windows))]
++        socket.set_reuseaddr(true)?;
++        // Accepted connections inherit it. It must be set before listen().
++        socket.set_recv_buffer_size(RECEIVE_BUFFER)?;
++        socket.bind(addr)?;
++        socket.listen(1024)
++    }
++
+     pub async fn start_on_addr(addr: SocketAddr) -> std::io::Result<Self> {
+-        let listener = TcpListener::bind(addr).await?;
++        let listener = Self::bind(addr)?;
+         // Use the address that was actually bound. This is meaningful especially
+         // if the input address uses port 0.
+         let addr = listener.local_addr()?;
+diff --git a/kynet/src/driver/common.rs b/kynet/src/driver/common.rs
+index 6478494..899f187 100644
+--- a/kynet/src/driver/common.rs
++++ b/kynet/src/driver/common.rs
+@@ -22,6 +22,7 @@ use crate::Connection;
+ use crate::cert::{Certificate, PrivateKey};
+ use crate::error::ConnectionError;
+ 
++use std::collections::VecDeque;
+ use std::net::{Ipv6Addr, SocketAddr};
+ use std::sync::Arc;
+ use std::time::Duration;
+@@ -79,6 +80,11 @@ impl CommonServer {
+                 .map_err(|_| ConnectionError("Invalid max_idle_timeout".to_string()))?,
+         );
+         transport_config.keep_alive_interval(options.keep_alive_interval);
++        // Cubic takes every lost packet for a full connection. On a wireless one
++        // that loses 1 %, it does not even leave room for 3 Mbps. BBR looks at
++        // what is delivered.
++        transport_config
++            .congestion_controller_factory(Arc::new(quinn::congestion::BbrConfig::default()));
+         server_config.transport_config(Arc::new(transport_config));
+ 
+         // Create UDP socket with dual-stack support when binding to IPv6.
+@@ -157,6 +163,7 @@ impl CommonServer {
+                     ConnectionError(format!("WebTransport session accept failed: {:?}", e))
+                 })?;
+ 
++                bound_send_buffer(wt_conn.quic_connection().clone());
+                 return Ok(Connection::from(wt_conn));
+             }
+         }
+@@ -165,10 +172,53 @@ impl CommonServer {
+         let quinn_connection = quinn_connecting
+             .await
+             .map_err(|e| ConnectionError(format!("Connection failed: {:?}", e)))?;
++        bound_send_buffer(quinn_connection.clone());
+         Ok(quinn_connection.into())
+     }
+ }
+ 
++/// Bytes that a connection may always have in its send buffer.
++const SMALLEST_SEND_WINDOW: u64 = 256 * 1024;
++const SEND_WINDOW_INTERVAL: Duration = Duration::from_millis(250);
++
++/// Keep the send buffer as small as the connection permits.
++///
++/// Data that waits in the buffer is late when it leaves: the default of several
++/// megabytes is many seconds of video on a slow connection. With a small buffer
++/// the producer notices at once that it must skip frames.
++///
++/// The window is twice what the connection delivers in one round trip, so that
++/// it never limits a fast connection and can grow with it.
++fn bound_send_buffer(connection: quinn::Connection) {
++    tokio::spawn(async move {
++        let mut sent = connection.stats().udp_tx.bytes;
++        let mut rate = 0.0f64; // recent maximum, in bytes per second
++        // The shortest of the last ten seconds: the network can change.
++        let mut round_trips = VecDeque::from([connection.rtt()]);
++        loop {
++            let round_trip = round_trips.iter().min().copied().unwrap_or_default();
++            let wanted = (2.0 * rate * round_trip.as_secs_f64()) as u64;
++            connection.set_send_window(wanted.max(SMALLEST_SEND_WINDOW));
++
++            if tokio::time::timeout(SEND_WINDOW_INTERVAL, connection.closed())
++                .await
++                .is_ok()
++            {
++                return;
++            }
++            let now = connection.stats().udp_tx.bytes;
++            let latest = now.saturating_sub(sent) as f64 / SEND_WINDOW_INTERVAL.as_secs_f64();
++            // Forget a fast moment slowly: a still picture needs almost nothing.
++            rate = latest.max(rate * 0.995);
++            sent = now;
++            if round_trips.len() == 40 {
++                round_trips.pop_front();
++            }
++            round_trips.push_back(connection.rtt());
++        }
++    });
++}
++
+ #[async_trait]
+ impl super::Server for CommonServer {
+     async fn accept(&self) -> Option<super::AcceptFuture> {
+diff --git a/kyproto/src/protocol/driver/av/video_gopstream.rs b/kyproto/src/protocol/driver/av/video_gopstream.rs
+index 396ae67..20f3371 100644
+--- a/kyproto/src/protocol/driver/av/video_gopstream.rs
++++ b/kyproto/src/protocol/driver/av/video_gopstream.rs
+@@ -97,6 +97,12 @@ use log::{debug, error, warn};
+ use tokio::io::{AsyncReadExt, AsyncWriteExt};
+ use tokio::sync::mpsc;
+ 
++/// How long the stream of a GOP stays after the next keyframe.
++///
++/// On a slow connection, even its first bytes can wait that long. A stream that
++/// is reset before the receiver knows what it is prevents all the next ones.
++const ABANDON_DELAY: runtime::Duration = runtime::Duration::from_secs(2);
++
+ pub(crate) struct VideoGopStreamProtocolSendDriver {
+     ky_channel: KyChannel,
+     current_stream: Option<SendStream>,
+@@ -122,6 +128,19 @@ impl VideoGopStreamProtocolSendDriver {
+             config_packet: None,
+         })
+     }
++
++    /// Reset the stream of the previous GOP, once its last frames had a chance
++    /// to arrive.
++    ///
++    /// The receiver does not read an old stream to its end. Only a reset gives
++    /// back the flow control credit of the data that it leaves there. Without
++    /// it, a few abandoned streams block the whole connection forever.
++    fn abandon(mut stream: SendStream) {
++        runtime::spawn(async move {
++            runtime::sleep(ABANDON_DELAY).await;
++            stream.reset();
++        });
++    }
+ }
+ 
+ #[cfg_attr(target_family = "wasm", async_trait(?Send))]
+@@ -175,10 +194,8 @@ impl ProtocolSendDriver for VideoGopStreamProtocolSendDriver {
+                             .map_err(ProtocolError::new)?;
+                         new_stream.flush().await.map_err(ProtocolError::new)?;
+ 
+-                        if let Some(mut old_stream) = self.current_stream.replace(new_stream)
+-                            && let Err(err) = old_stream.finish().await
+-                        {
+-                            warn!("Could not close stream: {err}");
++                        if let Some(old_stream) = self.current_stream.replace(new_stream) {
++                            Self::abandon(old_stream);
+                         }
+                     }
+ 
