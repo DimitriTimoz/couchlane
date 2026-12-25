@@ -305,6 +305,7 @@ $('menuReplay').addEventListener('click', async () => {
 });
 $('menuMoment').addEventListener('click', async () => {
     if (!await attempt(() => api('POST', '/api/moments', {}))) return;
+    toast('Saving this moment');
     closeMenu();
     // The video of what led to it takes a little longer than the game.
     for (let i = 0; i < 120; i += 1) {
@@ -406,7 +407,10 @@ async function runShortcut(action) {
         $('menuMute').click();
         toast(settings.muted ? 'The sound is off' : 'The sound is on');
     } else if (guest) return;
-    else if (action === 'shot') $('menuShot').click();
+    else if (action === 'moment') {
+        if ((await refreshSession())?.moment?.available) $('menuMoment').click();
+        else toast('Moments can only be saved in console games');
+    } else if (action === 'shot') $('menuShot').click();
     else if (action === 'record') {
         // It may have been changed somewhere else.
         await refreshSession();

@@ -21,7 +21,7 @@ ID = re.compile(r"[0-9a-f]{16}")
 ANSWER_SECONDS = 5
 MAX_LISTED = 500
 MAX_MESSAGE = 200
-FILES = {"picture": "picture.png", "clip": "clip.mp4"}
+FILES = {"picture": "picture.png", "clip": "clip.mp4", "try": "try.mp4"}
 # RetroArch writes this one to the settings of the player when it closes, where it does nothing by itself.
 LISTEN = {"stdin_cmd_enable": "true"}
 ALONE = {
@@ -65,6 +65,14 @@ def _public(moment, info):
             "installed": runner(info["app"]) is not None}
 
 
+def _tried(moment):
+    """When a friend last played it. The end of that is kept as a video."""
+    try:
+        return int(os.stat(os.path.join(_path(moment), FILES["try"])).st_mtime)
+    except OSError:
+        return None
+
+
 def listing():
     found = []
     for path in glob.glob(os.path.join(glob.escape(folder()), "*", "moment.json")):
@@ -73,7 +81,7 @@ def listing():
             info = _read(moment)
         except MomentError:
             continue
-        found.append({**_public(moment, info), "shared": bool(info.get("secret"))})
+        found.append({**_public(moment, info), "shared": bool(info.get("secret")), "tried": _tried(moment)})
     found.sort(key=lambda m: (m["when"], m["id"]), reverse=True)
     return {"status": "ok", "moments": found[:MAX_LISTED]}
 

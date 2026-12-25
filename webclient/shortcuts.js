@@ -4,7 +4,7 @@ import { $, button, el, toast } from './page.js';
 import { save, settings } from './settings.js';
 
 const ACTIONS = {
-    menu: 'Menu', shot: 'Screenshot', record: 'Record a video', microphone: 'Microphone', mute: 'Mute', stats: 'Statistics',
+    menu: 'Menu', moment: 'Save this moment', shot: 'Screenshot', record: 'Record a video', microphone: 'Microphone', mute: 'Mute', stats: 'Statistics',
 };
 const MODIFIERS = [['ctrlKey', 'Ctrl'], ['altKey', 'Alt'], ['shiftKey', 'Shift'], ['metaKey', 'Meta']];
 const ALONE = /^F\d+$/;

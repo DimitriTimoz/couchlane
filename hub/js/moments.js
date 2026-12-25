@@ -46,7 +46,7 @@ export class Moments {
 
     tile(item) {
         const node = el('button', { type: 'button', class: `kept ${item.kind}`, onclick: () => this.view(this.items.indexOf(item)) },
-            el('span', { class: 'kept-picture' }, el('img', { alt: '' }), BADGES[item.kind] && el('i', { text: BADGES[item.kind] })),
+            el('span', { class: 'kept-picture' }, el('img', { alt: '' }), BADGES[item.kind] && el('i', { text: item.tried ? 'Played by a friend' : BADGES[item.kind] })),
             el('span', { class: 'kept-text' }, el('b', { text: item.title }), el('i', { text: timeOf(item.when) })));
         node.item = item;
         if (item.picture) this.observer.observe(node);
@@ -60,10 +60,19 @@ export class Moments {
         this.index = index;
         const item = this.items[index];
         this.layer.root.querySelector('video')?.pause();
-        const image = item.video ? el('video', { loop: true }) : el('img', { alt: item.title });
+        let theirs = !item.video;
+        const image = item.video || item.tried ? el('video', { loop: true }) : el('img', { alt: item.title });
         const go = item.kind === 'moment' && button('Play from here', () => { this.closeViewer(); playMoment(item); }, { class: 'k-btn primary', 'data-first': true });
         if (go) go.disabled = !item.installed;
-        const pause = item.video && button('Pause the video', () => (image.paused ? image.play() : image.pause()), { 'data-first': !go });
+        const pause = (item.video || item.tried) && button('Pause the video', () => (image.paused ? image.play() : image.pause()), { 'data-first': !go });
+        const swap = button('See their try', async () => {
+            theirs = !theirs;
+            swap.textContent = theirs ? 'See your video' : 'See their try';
+            try {
+                image.src = (await api('POST', item.ticket[0], { ...item.ticket[1], try: theirs })).url;
+                await image.play();
+            } catch (error) { if (error.code) notify(error.message); }
+        });
         if (pause) {
             image.onplay = () => { pause.textContent = 'Pause the video'; };
             image.onpause = () => { pause.textContent = 'Play the video'; };
@@ -74,16 +83,16 @@ export class Moments {
                 text: go && !item.installed ? 'Its game is not installed anymore'
                     : [new Date(item.when * 1000).toLocaleString([], { dateStyle: 'long', timeStyle: 'short' }), item.size && bytes(item.size)].filter(Boolean).join(', '),
             })),
-            go, pause, button('Delete', () => this.remove(), { class: 'k-btn danger' }), button('Back', () => this.closeViewer(), { 'data-first': !item.video && !go })));
+            go, item.tried && item.video && swap, pause, button('Delete', () => this.remove(), { class: 'k-btn danger' }), button('Back', () => this.closeViewer(), { 'data-first': !item.video && !go })));
         if (this.layer.root.hidden) {
             this.layer.root.hidden = false;
             open(this.layer);
         }
         focusFirst(this.layer.root);
-        if (item.video) {
+        if (item.video || item.tried) {
             if (item.picture) picture(item.picture).then((url) => { image.poster = url; }).catch(() => {});
             try {
-                image.src = (await api('POST', ...item.ticket)).url;
+                image.src = (await api('POST', item.ticket[0], { ...item.ticket[1], ...(theirs && { try: true }) })).url;
                 await image.play();
             } catch (error) {
                 if (error.code) notify(error.message);

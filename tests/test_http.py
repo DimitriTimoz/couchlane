@@ -264,7 +264,11 @@ class HttpTest(SandboxTest):
             self.assertEqual(self.call("GET", address)[1], b"video")
         self.assertNotIn("secret", json.dumps(info))
         self.assertEqual(self.call("GET", "/api/shared/file?kind=clip", headers=link)[1], b"video")
-        self.assertEqual(self.call("GET", "/api/shared/file?kind=state", headers=link)[0], 404)
+        self.write(f"games/moments/{moment}/try.mp4", b"friend")
+        for kind in ("state", "try"):
+            self.assertEqual(self.call("GET", f"/api/shared/file?kind={kind}", headers=link)[0], 404)
+        ticket = self.call("POST", "/api/moments/ticket", {"id": moment, "try": True}, BASIC)[1]["url"]
+        self.assertEqual(self.call("GET", ticket)[1], b"friend")
         self.assertEqual(self.call("GET", "/api/shared", headers={"Authorization": f"Moment {other}.{key[17:]}"})[0], 401)
         for path in ("/api/moments", "/api/session", f"/api/moments/file?id={moment}&kind=clip"):
             self.assertEqual(self.call("GET", path, headers=link)[0], 401, path)

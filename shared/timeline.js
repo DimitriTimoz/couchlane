@@ -24,10 +24,10 @@ function gameName(app, nameOf) {
 }
 
 function fromMoment(moment, nameOf) {
-    const { id, app, clip, picture, when, shared, installed, message } = moment;
+    const { id, app, clip, picture, when, shared, installed, message, tried } = moment;
     const file = (kind) => `/api/moments/file?id=${id}&kind=${kind}`;
     return {
-        kind: 'moment', key: id, id, app, when, shared, installed, message, video: clip,
+        kind: 'moment', key: id, id, app, when, shared, installed, message, tried, video: clip,
         title: moment.name || gameName(app, nameOf), picture: picture ? file('picture') : null,
         ticket: ['/api/moments/ticket', { id }], file: file('clip'), fileName: `moment-${id}.mp4`,
         remove: ['/api/moments/delete', { id }], label: 'moment',

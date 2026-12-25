@@ -279,7 +279,7 @@ export function createLobby(root, host) {
         $('moments').replaceChildren(...days.flatMap(({ title, items }) => [el('h2', { text: title }), ...items.map((item) => {
             const image = el('img', { alt: '', 'data-path': item.picture });
             if (item.picture) openPictures.observe(image);
-            const badge = { moment: item.shared ? 'Playable, shared' : 'Playable', video: 'Video' }[item.kind];
+            const badge = { moment: item.tried ? 'Played by a friend' : item.shared ? 'Playable, shared' : 'Playable', video: 'Video' }[item.kind];
             return el('button', { type: 'button', class: `kept ${item.kind}`, onclick: () => showMoment(item) },
                 el('span', { class: 'kept-picture' }, image, badge && el('span', { class: 'badge', text: badge })),
                 el('span', { class: 'kept-text' }, el('b', { text: item.title }), el('i', { text: timeOf(item.when) })));
@@ -290,12 +290,24 @@ export function createLobby(root, host) {
         return start({ ...find(item.app), id: item.app, name: item.title }, () => api('POST', '/api/moments/play', { id: item.id }));
     }
 
+    /** Changes between what the player did and what their friend made of it. */
+    function attemptButton(item, video) {
+        let theirs = false;
+        const node = button('See their try', () => attempt(async () => {
+            theirs = !theirs;
+            node.textContent = theirs && item.video ? 'See your video' : 'See their try';
+            if (!item.video) theirs = true;
+            video.src = await host.address('/api/moments/ticket', { id: item.id, try: theirs });
+        }));
+        return node;
+    }
+
     async function showMoment(item) {
         const dialog = el('dialog', { class: 'k-dialog watch' });
         const still = el('img', { alt: `${item.title}, ${day(item.when)}` });
         // The login is in the address, because a video cannot send it. It is loaded with CORS, as the
         // web client only accepts what allows it.
-        const video = item.video && host.address && el('video', { controls: true, autoplay: true, loop: true, playsinline: true, crossorigin: 'anonymous' });
+        const video = (item.video || item.tried) && host.address && el('video', { controls: true, autoplay: true, loop: true, playsinline: true, crossorigin: 'anonymous' });
         if (item.picture) picture(item.picture).then((url) => { if (video) video.poster = url; else still.src = url; }).catch(() => {});
         const act = (action) => () => { dialog.close(); return action(); };
         const go = item.kind === 'moment' && button('Play from here', act(() => playMoment(item)), 'k-btn primary');
@@ -308,12 +320,13 @@ export function createLobby(root, host) {
                     if (await attempt(() => api('POST', ...item.remove))) { dialog.close(); openMoments(); }
                 }, 'k-btn danger'),
                 (item.kind !== 'moment' || item.video) && button('Download', () => attempt(async () => { const saved = await host.download(item); if (saved) toast(saved); })),
+                item.tried && host.address && video && attemptButton(item, video),
                 go && button('Share', act(async () => { await shareMoment(host, item); openMoments(); })),
                 button('Close', () => dialog.close()), go)));
         dialog.addEventListener('close', () => { if (video) { video.removeAttribute('src'); video.load(); } dialog.remove(); });
         document.body.append(dialog);
         dialog.showModal();
-        if (video) attempt(async () => { video.src = await host.address(...item.ticket); });
+        if (video && item.video) attempt(async () => { video.src = await host.address(...item.ticket); });
     }
 
     // --- Files -----------------------------------------------------------------------------

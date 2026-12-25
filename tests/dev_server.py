@@ -207,6 +207,7 @@ def main():
             "app": games[game]["id"], "name": games[game]["name"], "when": now - i * 50000, "message": message})
     with open(os.path.join(root, f"moments/{1:016}/clip.mp4"), "wb") as f:
         f.write(bytes(4000))
+    shutil.copy(os.path.join(root, f"moments/{1:016}/clip.mp4"), os.path.join(root, f"moments/{1:016}/try.mp4"))
     patch.object(resume, "games", lambda: {games[0]["id"]}).start()
     patch.object(moments, "runner", lambda app: ["retroarch", app]).start()
     backups = [{"game": name, "backups": [{"id": f"backup-{i}", "when": int(time.time()) - i * 90000, "bytes": 40000} for i in range(3)]}

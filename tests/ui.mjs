@@ -345,6 +345,9 @@ const tests = {
         await page.shot('web-moments');
         await page.eval('document.querySelector("#moments .moment").click()');
         await page.until('document.querySelector(".watch video")?.src.includes("ticket=")');
+        await page.eval('window.first = document.querySelector(".watch video").src; [...document.querySelectorAll(".watch button")].find((b) => b.textContent === "See their try").click()');
+        await page.until('document.querySelector(".watch video").src !== window.first');
+        assert.equal(await page.eval('fetch(document.querySelector(".watch video").src).then((r) => r.headers.get("Content-Type"))'), 'video/mp4');
         await page.shot('web-moment');
         await page.eval('document.querySelector(".watch").close()');
         await page.until('!document.querySelector(".watch")');

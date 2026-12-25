@@ -357,14 +357,14 @@ def moment_file(h, query):
     _moment_file(h, query.get("id"), query.get("kind"))
 
 
-def _video(h, moment):
+def _video(h, moment, kind="clip"):
     """An address for the player of a browser, which cannot send a login."""
-    moments.file(moment, "clip")
-    return f"/api/captures/download?ticket={h.server.auth.issue_download('moments:' + moment)}"
+    moments.file(moment, kind)
+    return f"/api/captures/download?ticket={h.server.auth.issue_download(f'moments:{moment}:{kind}')}"
 
 
 def moment_ticket(h, body):
-    h.send_json({"status": "ok", "url": _video(h, body.get("id"))})
+    h.send_json({"status": "ok", "url": _video(h, body.get("id"), "try" if body.get("try") else "clip")})
 
 
 def _opened(h):
@@ -387,7 +387,10 @@ def shared_moment(h, _):
 
 
 def shared_file(h, query):
-    _moment_file(h, _opened(h), query.get("kind"))
+    moment, kind = _opened(h), query.get("kind")
+    if kind not in ("picture", "clip"):
+        raise ApiError(404, "There is no such file")
+    _moment_file(h, moment, kind)
 
 
 def _played_by_friend(state):
@@ -457,7 +460,7 @@ def capture_download(h, query):
     kind, _, name = (h.server.auth.download_path(query.get("ticket", "")) or "").partition(":")
     if kind not in ("captures", "moments"):
         raise ApiError(401, "This download link has expired")
-    h.send_file(captures.path(name) if kind == "captures" else moments.file(name, "clip"))
+    h.send_file(captures.path(name) if kind == "captures" else moments.file(*name.split(":")))
 
 
 def download_ticket(h, body):

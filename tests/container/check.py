@@ -736,6 +736,7 @@ def test_moments():
         until(lambda: state() == "idle", "The server waits for a friend who has left", 60)
         until(lambda: not os.path.exists("/run/kyber/invitation"), "The friend can still come back")
         assert files() == before, "A friend changed the files of the player"
+        until(lambda: next(m for m in api("/api/moments")[1]["moments"] if m["id"] == made[0])["tried"], "The try of the friend is lost", 60)
     finally:
         session("stop")
         connection.close()

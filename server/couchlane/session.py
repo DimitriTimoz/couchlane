@@ -30,6 +30,8 @@ TITLE_BAR = 26
 # A lost connection comes back within seconds, so a game is not frozen at once.
 FREEZE_SECONDS = 45
 SAVE_SECONDS = 60
+# Less than this is no try.
+TRY_SECONDS = 8
 PAGE_SECONDS = 60
 # A friend who left does not keep the server, and neither does one who never leaves.
 FRIEND_LEFT_SECONDS, FRIEND_SECONDS = 30, 3600
@@ -677,6 +679,7 @@ class Manager:
         if not app or app.stopping:
             return
         self.wake()
+        self.keep_try(app)
         print(f"[session] Stopping {app.app}.")
         app.stopping = time.monotonic()
         command = app.profile.stop_command()
@@ -697,6 +700,7 @@ class Manager:
             if self.app.pipe and not self.app.moment:
                 self.remember_state(self.app)
             if self.app.friend:
+                self.keep_try(self.app)
                 # The link was for this moment, not for what is played next.
                 guests.end()
             if self.app.pipe:
@@ -874,7 +878,11 @@ class Manager:
         if self.recorder.recording and not self.present:
             self.recorder.finish()
         playing = bool(app and app.window_seen and self.view == "app" and app.blank_since is None and self.present)
-        self.recorder.update(app.app if app else None, playing, records.settings()["replay"], self.desktop.size())
+        friend = bool(app and app.friend)
+        if friend:
+            # Nobody sees what happens after they left.
+            playing = playing and not app.stopping and app.visited == self.checked
+        self.recorder.update(app.app if app else None, playing, friend or records.settings()["replay"], self.desktop.size())
 
     def update(self):
         processes.reap()
@@ -971,6 +979,15 @@ class Manager:
             app.unsaved += elapsed
             if app.unsaved >= SAVE_SECONDS:
                 self.save_activity(app)
+
+    def keep_try(self, app):
+        """The end of what a friend has played, for the player who has sent the moment."""
+        if not app.friend or not app.moment or self.recorder.status()["replay"] < TRY_SECONDS:
+            return
+        folder = os.path.join(moments.folder(), app.moment["id"])
+        # It was perhaps deleted meanwhile.
+        if os.path.isdir(folder):
+            self.recorder.save_clip(os.path.join(folder, moments.FILES["try"]), threading.Event())
 
     @staticmethod
     def remember_state(app):
