@@ -13,6 +13,7 @@ compat=2.32.76
 output=${1:?Usage: $0 DIRECTORY}
 export MACOSX_DEPLOYMENT_TARGET=13.0
 
+helper=$(cd "$(dirname "$0")/../desktop-client/helper" && pwd)
 mkdir -p "$output"
 output=$(cd "$output" && pwd)
 work=$(mktemp -d)
@@ -48,6 +49,10 @@ echo "[sdl] Building libusb $libusb."
     { tail -n 40 libusb.log; exit 1; }
 
 echo "[sdl] Building SDL $sdl3."
+# Controllers that another application holds come from the helper, see desktop-client/helper/.
+cp "$helper/SDL_hidapi_steamxbox.h" "$helper/protocol.h" "SDL3-$sdl3/src/hidapi/"
+[ "$(grep -c '^#ifdef SDL_JOYSTICK_HIDAPI_STEAMXBOX$' "SDL3-$sdl3/src/hidapi/SDL_hidapi.c")" = 2 ] || { echo "[sdl] SDL has changed." >&2; exit 1; }
+sed -i '' 's/^#ifdef SDL_JOYSTICK_HIDAPI_STEAMXBOX$/#ifdef SDL_PLATFORM_MACOS/' "SDL3-$sdl3/src/hidapi/SDL_hidapi.c"
 export PKG_CONFIG_LIBDIR="$work/prefix/lib/pkgconfig"
 build "SDL3-$sdl3" -DSDL_STATIC=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DSDL_X11=OFF \
     -DSDL_HIDAPI_LIBUSB=ON -DSDL_HIDAPI_LIBUSB_SHARED=OFF \
@@ -70,6 +75,7 @@ for library in "$output"/libSDL3.dylib "$output"/libSDL2-2.0.0.dylib; do
         exit 1
     fi
 done
+grep -q couchlane-controller "$output/libSDL3.dylib" || { echo "[sdl] SDL was built without the helper." >&2; exit 1; }
 [ "$(nm "$output/libSDL3.dylib" | grep -c ' _libusb_')" -gt 0 ] || { echo "[sdl] SDL was built without libusb." >&2; exit 1; }
 {
     printf 'libusb %s, LGPL 2.1 (linked into libSDL3.dylib)\n\n' "$libusb"
