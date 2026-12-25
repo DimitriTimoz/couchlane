@@ -63,7 +63,7 @@
       "category": "emulators",
       "name": "RetroArch",
       "tag": "Retro consoles",
-      "desc": "One interface for many older consoles. Download the core of each system from its Online Updater menu.",
+      "desc": "One interface for many older consoles. Your games are also in the library, and more systems can be added in Online Updater.",
       "command": "retroarch",
       "icon": "retroarch",
       "color": "#818cf8"
