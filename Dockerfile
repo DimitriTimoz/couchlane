@@ -209,9 +209,11 @@ RUN curl -fsSL --retry 3 -o /tmp/heroic.deb \
     apt-get update && apt-get install -y --no-install-recommends /tmp/heroic.deb && \
     rm -f /tmp/heroic.deb && rm -rf /var/lib/apt/lists/*
 
-# 8. RetroArch and the Eglantine emulator
+# 8. RetroArch with a core for each console that Ubuntu has one for, and the Eglantine emulator
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        retroarch retroarch-assets libretro-core-info && \
+        retroarch retroarch-assets libretro-core-info \
+        libretro-nestopia libretro-snes9x libretro-gambatte libretro-mgba libretro-desmume \
+        libretro-genesisplusgx libretro-beetle-pce-fast libretro-beetle-psx && \
     rm -rf /var/lib/apt/lists/*
 ARG EGLANTINE_VERSION=v1.1.0
 ARG EGLANTINE_SHA256=c2bb2cbf7c6fd25cbddca1f2eefbbf075c28d0e9478253a4bb2a1ceaf82770b8
