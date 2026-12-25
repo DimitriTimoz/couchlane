@@ -32,7 +32,7 @@ wait_healthy() {
 
 check() {
     docker exec -u gamer -e DISPLAY=:20 -e XAUTHORITY=/home/gamer/.Xauthority "$name" \
-        python3 /opt/kyber-tests/check.py "$password"
+        python3 /opt/kyber-tests/check.py "$password" "$@"
 }
 
 # The same permissions and network as docker-compose.yml. udev announces controllers on the network
@@ -51,4 +51,5 @@ check
 echo "Restarting the container."
 docker restart -t 20 "$name" >/dev/null
 wait_healthy
-check
+# What depends on the start of the container. The rest was just tested.
+check logins hub_is_shown launch_resume_and_stop controller_returns_to_the_hub keyboard_and_mouse microphone saves real_applications

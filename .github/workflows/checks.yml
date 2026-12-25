@@ -62,6 +62,8 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: desktop-client/src-tauri
+          # A branch reads the cache of main. The space of the repository is needed by the image.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev

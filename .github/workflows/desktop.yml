@@ -49,6 +49,8 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: desktop-client/src-tauri
+          # A branch reads the cache of main. The space of the repository is needed by the image.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install Linux dependencies
         if: matrix.os == 'linux'
@@ -57,7 +59,17 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf \
             libinput10 libva2 libva-drm2 libva-wayland2 libva-x11-2 libvdpau1 libxcb-shape0
 
+      # Built from pinned sources: the script changes when they do.
+      - name: SDL for the native client on a Mac
+        if: matrix.os == 'macos'
+        uses: actions/cache@v5
+        with:
+          path: ~/sdl-macos
+          key: sdl-macos-${{ hashFiles('scripts/build_sdl_macos.sh') }}
+
       - name: Prepare the native Kyber client
+        env:
+          SDL_CACHE: ${{ matrix.os == 'macos' && '~/sdl-macos' || '' }}
         run: scripts/prepare_kyclient_sidecar.sh ${{ matrix.os }}
 
       - uses: actions/setup-node@v7

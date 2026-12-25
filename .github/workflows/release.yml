@@ -37,6 +37,7 @@ jobs:
           python3 scripts/update_manifest.py "${GITHUB_REF_NAME#v}" \
             "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME" packages > latest.json
           rm packages/*.sig
+          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
 
       - name: Checksums
         working-directory: packages
@@ -45,7 +46,7 @@ jobs:
       - uses: softprops/action-gh-release@v3
         with:
           body: |
-            Docker image: `ghcr.io/${{ github.repository }}:${{ github.ref_name }}`
+            Docker image: `ghcr.io/${{ github.repository }}:${{ env.VERSION }}`
 
             Update the server. The desktop client then updates itself (from version 2.1.0). Read the
             [upgrade notes](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/INSTALLATION.md#updating) first.

@@ -61,9 +61,12 @@ case "$1" in
         rm -f "$work/out/kyclient.app/Contents/MacOS/"*.pem
         # Replaces SDL 2, which cannot see wired Xbox controllers on a Mac.
         frameworks="$work/out/kyclient.app/Contents/Frameworks"
-        scripts/build_sdl_macos.sh "$work/sdl"
-        cp "$work/sdl/libSDL3.dylib" "$work/sdl/libSDL2-2.0.0.dylib" "$frameworks/"
-        cp "$work/sdl/SDL-LICENSES.txt" "$work/out/"
+        # The build takes minutes. SDL_CACHE names a folder that keeps its result.
+        sdl=${SDL_CACHE:-$work/sdl}
+        sdl=${sdl/#\~/$HOME}
+        [ -s "$sdl/SDL-LICENSES.txt" ] || scripts/build_sdl_macos.sh "$sdl"
+        cp "$sdl/libSDL3.dylib" "$sdl/libSDL2-2.0.0.dylib" "$frameworks/"
+        cp "$sdl/SDL-LICENSES.txt" "$work/out/"
         notices="$work/out"
         ;;
     windows)

@@ -601,9 +601,13 @@ def test_console_game():
         os.unlink(path)
 
 
+chosen = sys.argv[2:]
+unknown = [name for name in chosen if f"test_{name}" not in globals()]
+if unknown:
+    sys.exit(f"No such test: {', '.join(unknown)}")
 failed = 0
 for name, test in list(globals().items()):
-    if name.startswith("test_"):
+    if name.startswith("test_") and (not chosen or name[5:] in chosen):
         begin = time.monotonic()
         try:
             test()
