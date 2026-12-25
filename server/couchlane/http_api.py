@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from . import (added, archives, auth, captures, config, discovery, display, gpu, guests, ipc, keyboard, launchers,
-               library, microphone, performance, records, saves, storage, telemetry, tls, uploads)
+               library, microphone, moments, performance, records, saves, storage, telemetry, tls, uploads)
 
 MAX_BODY = 1024 * 1024
 MAX_PICTURE = 64 * 1024 * 1024
@@ -314,6 +314,91 @@ def capture_file(h, query):
         raise ApiError(404, "This video has no picture")
 
 
+# --- Moments ---------------------------------------------------------------------
+
+def save_moment(h, _):
+    result = ipc.request("save-moment")
+    h.send_json(result, 200 if result.get("status") == "ok" else 409)
+
+
+def play_moment(h, body):
+    result = ipc.request("play-moment", id=body.get("id"))
+    h.send_json(result, 200 if result.get("status") == "ok" else 409)
+
+
+def share_moment(h, body):
+    h.send_json(moments.share(body.get("id"), _flag(body, "active"), body.get("message")))
+
+
+def _moment_file(h, moment, kind):
+    path = moments.file(moment, kind)
+    h.send_picture(path) if kind == "picture" else h.send_file(path)
+
+
+def moment_file(h, query):
+    _moment_file(h, query.get("id"), query.get("kind"))
+
+
+def _video(h, moment):
+    """An address for the player of a browser, which cannot send a login."""
+    moments.file(moment, "clip")
+    return f"/api/captures/download?ticket={h.server.auth.issue_download('moments:' + moment)}"
+
+
+def moment_ticket(h, body):
+    h.send_json({"status": "ok", "url": _video(h, body.get("id"))})
+
+
+def _opened(h):
+    """The moment of the link in the header. It opens this moment and nothing else."""
+    scheme, _, key = h.headers.get("Authorization", "").partition(" ")
+    h.check_rate()
+    moment = moments.opened(key.strip()) if scheme.lower() == "moment" else None
+    if not moment:
+        h.server.auth.limiter.fail(h.client_key)
+        raise ApiError(401, "This link does not work anymore")
+    return moment
+
+
+def shared_moment(h, _):
+    moment = _opened(h)
+    info = moments.shared(moment)
+    h.send_json({"status": "ok", **info, "video": _video(h, moment) if info["clip"] else None})
+
+
+def shared_file(h, query):
+    _moment_file(h, _opened(h), query.get("kind"))
+
+
+def _played_by_friend():
+    playing = (ipc.status().get("moment") or {}).get("playing") or {}
+    return playing.get("id") if playing.get("friend") else None
+
+
+def play_shared(h, _):
+    """Start the moment, and let the friend join with a controller."""
+    moment = _opened(h)
+    current = guests.status(h.server.auth)
+    if current["active"] and _played_by_friend() == moment:
+        # They come back after a lost connection, or bring somebody along.
+        h.send_json({"status": "ok", "token": current["token"]})
+        return
+    if current["active"]:
+        raise ApiError(409, "Somebody is playing. Try again later")
+    # Invited first: the session manager ends the invitation together with the moment.
+    guests.invite()
+    token = guests.status(h.server.auth)["token"]
+    result = {}
+    try:
+        result = ipc.request("play-moment", id=moment, friend=True)
+    finally:
+        if result.get("status") != "ok" or result.get("state") == "idle":
+            guests.end()
+    if result.get("status") != "ok" or result.get("state") == "idle":
+        raise ApiError(409, result.get("error") or "The moment cannot be played now")
+    h.send_json({"status": "ok", "token": token})
+
+
 def capture_ticket(h, body):
     captures.path(body.get("name"))
     ticket = h.server.auth.issue_download("captures:" + body["name"])
@@ -322,9 +407,9 @@ def capture_ticket(h, body):
 
 def capture_download(h, query):
     kind, _, name = (h.server.auth.download_path(query.get("ticket", "")) or "").partition(":")
-    if kind != "captures":
+    if kind not in ("captures", "moments"):
         raise ApiError(401, "This download link has expired")
-    h.send_file(captures.path(name))
+    h.send_file(captures.path(name) if kind == "captures" else moments.file(name, "clip"))
 
 
 def download_ticket(h, body):
@@ -413,6 +498,17 @@ ROUTES = {
     ("GET", "/api/saves"): (list_saves, True),
     ("POST", "/api/saves/backup"): (back_up_saves, True),
     ("POST", "/api/saves/restore"): (restore_save, True),
+    ("GET", "/api/moments"): (_json(moments.listing), True),
+    ("POST", "/api/moments"): (save_moment, True),
+    ("POST", "/api/moments/play"): (play_moment, True),
+    ("POST", "/api/moments/share"): (share_moment, True),
+    ("POST", "/api/moments/ticket"): (moment_ticket, True),
+    ("POST", "/api/moments/delete"): (_json(moments.delete, "id"), True),
+    ("GET", "/api/moments/file"): (moment_file, True),
+    # These check the secret of a shared link themselves.
+    ("GET", "/api/shared"): (shared_moment, False),
+    ("GET", "/api/shared/file"): (shared_file, False),
+    ("POST", "/api/shared/play"): (play_shared, False),
     ("GET", "/api/captures"): (_json(captures.listing), True),
     ("POST", "/api/captures"): (screenshot, True),
     ("GET", "/api/captures/file"): (capture_file, True),
@@ -510,7 +606,7 @@ class Handler(BaseHTTPRequestHandler):
         self.started = False
         try:
             self.dispatch()
-        except (ApiError, storage.StorageError, saves.SavesError) as e:
+        except (ApiError, storage.StorageError, saves.SavesError, moments.MomentError) as e:
             self.send_json({"status": "error", "error": str(e)}, e.code)
         except ipc.SessionUnavailable as e:
             self.send_json({"status": "error", "error": str(e)}, 503)

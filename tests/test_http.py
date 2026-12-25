@@ -71,7 +71,13 @@ class HttpTest(SandboxTest):
                         self.assertEqual(self.call(method, path, {} if method == "POST" else None, headers)[0], 401)
         public = {p for (_, p), (_, needs) in http_api.ROUTES.items() if not needs}
         self.assertEqual(public, {"/api/health", "/api/auth/login", "/api/roms/download", "/api/captures/download",
-                                  "/api/tls/fingerprint"})
+                                  "/api/tls/fingerprint", "/api/shared", "/api/shared/file", "/api/shared/play"})
+        for method, path in (("GET", "/api/shared"), ("GET", "/api/shared/file?kind=clip"), ("POST", "/api/shared/play")):
+            for value in (None, "Moment", "Moment x.y", "Moment 0123456789abcdef.", "Bearer x"):
+                self.server.auth.limiter = auth.RateLimiter()
+                headers = {"Authorization": value} if value else {}
+                with self.subTest(path, value=value):
+                    self.assertEqual(self.call(method, path, {} if method == "POST" else None, headers)[0], 401)
         self.assertEqual(self.call("GET", "/api/roms/download?path=x")[0], 401)
 
     def test_microphone(self):
@@ -239,6 +245,42 @@ class HttpTest(SandboxTest):
         self.assertEqual((code, headers["Content-Type"], headers["Content-Range"]), (206, "video/mp4", "bytes 4-9/10"))
         self.assertEqual(self.call("POST", "/api/captures/delete", {"name": name}, BASIC)[0], 200)
         self.assertEqual(os.listdir(os.path.join(self.root, "games/captures/.posters")), [])
+
+    @patch.object(http_api.guests, "playing", return_value=0)
+    def test_a_shared_moment(self, _):
+        moment = "0123456789abcdef"
+        self.write(f"games/moments/{moment}/moment.json", json.dumps({"app": "rom-1", "name": "Game", "when": 5}))
+        self.write(f"games/moments/{moment}/clip.mp4", b"video")
+        other = "f" * 16
+        self.write(f"games/moments/{other}/moment.json", json.dumps({"app": "rom-1"}))
+        self.assertEqual(self.call("GET", "/api/moments", headers=BASIC)[1]["moments"][0]["name"], "Game")
+        key = self.call("POST", "/api/moments/share", {"id": moment, "active": True, "message": " Beat \n this "}, BASIC)[1]["key"]
+        link = {"Authorization": f"Moment {key}"}
+        status, info, _ = self.call("GET", "/api/shared", headers=link)
+        self.assertEqual((status, info["name"], info["clip"], info["message"]), (200, "Game", True, "Beat this"))
+        ticket = self.call("POST", "/api/moments/ticket", {"id": moment}, BASIC)[1]["url"]
+        for address in (info["video"], ticket):
+            self.assertEqual(self.call("GET", address)[1], b"video")
+        self.assertNotIn("secret", json.dumps(info))
+        self.assertEqual(self.call("GET", "/api/shared/file?kind=clip", headers=link)[1], b"video")
+        self.assertEqual(self.call("GET", "/api/shared/file?kind=state", headers=link)[0], 404)
+        self.assertEqual(self.call("GET", "/api/shared", headers={"Authorization": f"Moment {other}.{key[17:]}"})[0], 401)
+        for path in ("/api/moments", "/api/session", f"/api/moments/file?id={moment}&kind=clip"):
+            self.assertEqual(self.call("GET", path, headers=link)[0], 401, path)
+        # The friend is invited only while the moment is played.
+        for reply, code in (({"status": "error", "error": "Somebody is playing"}, 409),
+                            ({"status": "ok", "state": "idle"}, 409), ({"status": "ok", "state": "starting"}, 200)):
+            with patch.object(ipc, "request", return_value=reply) as request:
+                status, body, _ = self.call("POST", "/api/shared/play", {}, link)
+            self.assertEqual((status, os.path.exists(self.path("run/invitation"))), (code, code == 200))
+            request.assert_called_once_with("play-moment", id=moment, friend=True)
+        self.assertEqual(self.call("GET", "/api/session", headers={"Authorization": f"Bearer {body['token']}"})[0], 401)
+        for playing, code in ((None, 409), ({"id": other, "friend": True}, 409), ({"id": moment, "friend": False}, 409),
+                              ({"id": moment, "friend": True}, 200)):
+            with self.subTest(playing=playing), patch.object(ipc, "status", return_value={"moment": {"playing": playing}}):
+                self.assertEqual(self.call("POST", "/api/shared/play", {}, link)[0], code)
+        self.call("POST", "/api/moments/share", {"id": moment, "active": False}, BASIC)
+        self.assertEqual(self.call("GET", "/api/shared", headers=link)[0], 401)
 
     def test_upload_and_download(self):
         path = ("/api/roms/upload_chunk?upload_id=a1&filename=Pok%C3%A9mon%20%5B1%5D.nsp&target_path=eglantine/games"
