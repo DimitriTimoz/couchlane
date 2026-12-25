@@ -40,6 +40,7 @@ they are, and conflicts are kept in a separate folder.
 | `inputs` | Passes the keyboard and mouse of the client to the X server |
 | `session`, `windows`, `processes`, `gamepads` | Hub and applications, one at a time |
 | `recorder`, `captures` | Videos and screenshots, in `/games/captures`. The last minute is kept in `/dev/shm` |
+| `moments` | States of console games to continue from, and their links, in `/games/moments` |
 | `performance` | Frame limit and measurements of a game, made by MangoHud, which reads its file again while the game runs |
 | `pad_mouse` | Uses a controller as a mouse, and draws the pointer that the stream does not have |
 | `http_api`, `auth`, `ipc` | Control API, logins, link to the session manager |
@@ -110,6 +111,25 @@ this token is `guest:<invitation>`, and it opens the stream only:
   use them.
 - A guest has an encoder and a bitrate of their own, up to 15 Mbps. The host's picture does not follow a slower
   connection.
+
+The page of the invitation asks `GET /api/invited` for the name and the picture of the game, with the same token.
+
+## Moments
+
+A moment is the state of a RetroArch game, its save file, a picture and the last minute of video.
+
+- RetroArch is started with `stdin_cmd_enable`, and the session manager writes `SAVE_STATE` on its standard input. No
+  network port is opened. RetroArch can only write to the slot of the player, so its content is put back afterwards.
+- When the menu opens, the state is taken at once. The game goes on behind the menu, and a moment is what the player
+  saw before it.
+- A moment is played with states and saves in `/run/kyber/moment`, and RetroArch does not save its settings.
+- The key of a link is `<moment>.<secret>`, sent as `Authorization: Moment <key>`. It is in the fragment of the address,
+  which browsers do not send to a server. `/api/shared` accepts it for this moment only, and failed attempts are limited
+  like logins.
+- `POST /api/shared/play` starts the moment when nobody is connected, and answers with the token of an invitation (see
+  Guests). The session manager ends this invitation together with the moment.
+- A guest without a controller plays with the keyboard: the web client turns it into a controller, as the server drops
+  every key of a guest.
 
 ## Microphone
 
