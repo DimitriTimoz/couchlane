@@ -73,6 +73,8 @@ export function pressKey(code, down) {
     return true;
 }
 export const releaseKeys = () => keyboard.buttons.fill(RELEASED);
+// The page does not hear of a key that is released in another window.
+window.addEventListener('blur', releaseKeys);
 
 export const describeKeys = () => `The arrows move, ${letters.KeyX} is A, ${letters.KeyZ} is B, Enter is Start and Shift is Select.`;
 

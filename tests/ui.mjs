@@ -541,6 +541,8 @@ const tests = {
         await page.until('!document.querySelector("#moment").hidden && document.querySelector("#momentPlay").textContent === "Play again from here"');
         await page.eval(`import('./gamepads.js').then((pads) => { pads.options.keyboard = true; pads.pressKey('KeyX', true); })`);
         assert.equal(await page.eval('navigator.getGamepads()[0].buttons[1].pressed'), true, 'the keyboard is a controller');
+        await page.eval('window.dispatchEvent(new Event("blur"))');
+        assert.equal(await page.eval('navigator.getGamepads()[0].buttons[1].pressed'), false, 'no key stays pressed in another window');
 
         await host.send('Page.bringToFront');
         await press('Stop sharing');
