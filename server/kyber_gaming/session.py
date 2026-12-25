@@ -16,7 +16,7 @@ import time
 import traceback
 import uuid
 
-from . import clients, config, gamepads, gpu, launchers, launchers_setup, library, pictures, processes, records
+from . import clients, config, gamepads, gpu, launchers, launchers_setup, library, pad_mouse, pictures, processes, records
 from .windows import CENTER, FILL, HUB_CLASS, SHELL_CLASSES, Desktop, arrange, inside
 
 HUB_URL = f"http://127.0.0.1:{config.CONTROL_PORT}/hub/"
@@ -67,6 +67,10 @@ class Profile:
     def adjust(self, manager, windows):
         pass
 
+    def needs_mouse(self, window):
+        """Whether the active window, or None, cannot be used with a controller."""
+        return False
+
     def patience(self, app, names):
         """Seconds without a window, given the names of the running processes."""
         return self.windowless
@@ -103,6 +107,10 @@ class Steam(Profile):
     def accept(self, window):
         popup = window.is_steam and re.search(r"special offers|notification|news", window.title, re.I)
         return super().accept(window) and not popup
+
+    def needs_mouse(self, window):
+        # Its questions and its desktop client. Big Picture fills the screen.
+        return bool(window and window.is_steam and not window.fullscreen)
 
     def patience(self, app, names):
         # Steam also has no window while it installs an update, restarts or signs in.
@@ -199,6 +207,9 @@ class HeroicGame(Heroic):
 
 
 class Browser(Profile):
+    def needs_mouse(self, window):
+        return not (window and window.fullscreen)
+
     def command(self, argv):
         flags = [f for f in manager_chrome_flags() if f != "--disable-gpu"]
         width, height = Manager.current.desktop.size()
@@ -227,6 +238,9 @@ class Rom(Profile):
 
 class DesktopMode(Profile):
     windowless = None
+
+    def needs_mouse(self, window):
+        return not (window and window.fullscreen)
 
 
 PROFILES = {
@@ -283,6 +297,8 @@ class Session:
         self.frozen = set()
         # The launcher that was open before one of its games, shown again afterwards.
         self.origin = None
+        # The player's choice to use the controller as a mouse. None leaves it to the profile.
+        self.mouse = None
         self.unsaved = 0.0
         self.counted = time.monotonic()
 
@@ -305,6 +321,7 @@ class Manager:
         self.hub_failures = 0
         self.placed = set()
         self.home = gamepads.HomeCombo()
+        self.pad_mouse = pad_mouse.PadMouse()
         self.quit = False
         self.preview = None
         self.present = True
@@ -385,6 +402,11 @@ class Manager:
                 return {"status": "error", "error": "Nothing is running"}
             if not self.show_app(request.get("window")):
                 return {"status": "error", "error": "It is running without a window"}
+        elif action == "mouse":
+            if not self.app or self.app.stopping:
+                return {"status": "error", "error": "Nothing is running"}
+            self.app.mouse = bool(request.get("enabled"))
+            self.show_app()
         elif action == "next-window":
             self.next_window()
         elif action == "stop":
@@ -405,7 +427,7 @@ class Manager:
             "windows": [{"id": w.id, "title": w.title or w.wm_class.split(" ")[0], "minimized": bool(w.iconic),
                          "active": w.id == app.focus} for w in app.windows] if app else [],
             "menu": self.menu, "paused": bool(app and app.frozen), "connected": self.present,
-            "background": bool(app and app.parked), "preview": self.preview if app else None,
+            "mouse": self.uses_mouse(), "background": bool(app and app.parked), "preview": self.preview if app else None,
             "next": self.next, "seconds": round(time.monotonic() - app.started) if app else 0,
             "error": self.error}
 
@@ -466,7 +488,7 @@ class Manager:
         origin = app.origin or (app.app if app.windows else None)
         app.app, app.profile, app.origin = name, profile, origin
         app.started = app.counted = time.monotonic()
-        app.window_seen, app.windows, app.focus, app.windowless_since = False, [], None, None
+        app.window_seen, app.windows, app.focus, app.windowless_since, app.mouse = False, [], None, None, None
         self.show_hub()
         self.spawn(profile.command(argv), app.id, name)
         return True
@@ -478,7 +500,7 @@ class Manager:
         self.save_activity(app)
         app.app, app.origin = app.origin, None
         app.profile = profile_of(app.app)
-        app.settled, app.windowless_since, app.focus = True, None, None
+        app.settled, app.windowless_since, app.focus, app.mouse = True, None, None, None
         self.show_hub()
 
     def stop_app(self):
@@ -622,9 +644,25 @@ class Manager:
         if position and window.shown and not window.fullscreen and window.width < screen[0]:
             self.desktop.move(window, *position)
 
+    def uses_mouse(self):
+        """Whether the controller is a mouse in the application."""
+        app = self.app
+        if not app or app.stopping or not app.window_seen:
+            return False
+        if app.mouse is not None:
+            return app.mouse
+        active = self.desktop.active_id() if self.view == "app" else app.focus
+        return app.profile.needs_mouse(next((w for w in app.windows if w.id == active), None))
+
     # --- Main loop ----------------------------------------------------------
 
     def tick(self):
+        try:
+            self.update()
+        finally:
+            self.pad_mouse.enable(self.view == "app" and self.uses_mouse())
+
+    def update(self):
         processes.reap()
         windows = self.desktop.list()
         hub = [w for w in windows if self.is_hub(w)]
@@ -856,6 +894,7 @@ def main():
     wait_for_display()
     processes.become_subreaper()
     manager = Manager()
+    manager.pad_mouse.start()
 
     def stop(*_):
         manager.quit = True

@@ -191,6 +191,52 @@ def test_keyboard_and_mouse():
     until(lambda: state() == "idle", "The application did not stop")
 
 
+def test_controller_as_a_mouse():
+    session("launch", app="one")
+    until(lambda: in_front("one"), "The application is not in front")
+    pad = subprocess.Popen([os.path.join(os.path.dirname(__file__), "pad_mouse.py")],
+                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+    def play(command):
+        pad.stdin.write(command + "\n")
+        pad.stdin.flush()
+        assert pad.stdout.readline().strip() == command
+
+    def events():
+        with open("/tmp/kyber-test-events", encoding="utf-8") as f:
+            return [tuple(line.split()[:2]) for line in f]
+
+    def pointer():
+        return any("kyber-pointer" in (w.get_wm_class() or ()) for w in desktop.root.query_tree().children)
+    try:
+        time.sleep(4)
+        play("click")
+        time.sleep(1)
+        assert not events(), "The controller is a mouse without being asked to"
+        assert session("mouse", enabled=True)["mouse"]
+        time.sleep(3)
+        before = desktop.root.query_pointer()
+        play("right")
+        after = desktop.root.query_pointer()
+        assert after.root_x - before.root_x > 100 and after.root_y == before.root_y, (before.root_x, after.root_x)
+        assert pointer(), "The pointer is not drawn"
+        play("click")
+        play("escape")
+        time.sleep(1)
+        assert events() == [("button+", "1"), ("button-", "1"), ("key+", "9"), ("key-", "9")], events()
+        until(lambda: not pointer(), "The pointer stays on the screen", 8)
+        session("menu")
+        until(lambda: in_front(HUB_CLASS), "The menu did not open")
+        time.sleep(2)
+        play("click")
+        until(lambda: in_front("one"), "The hub does not receive the controller anymore", 10)
+    finally:
+        pad.kill()
+        pad.wait()
+    session("stop")
+    until(lambda: state() == "idle", "The application did not stop")
+
+
 def test_minimized_application():
     session("launch", app="one")
     until(lambda: in_front("one"), "The application is not in front")

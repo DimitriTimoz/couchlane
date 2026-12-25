@@ -127,6 +127,14 @@ const tests = {
         assert.equal(await page.eval('document.activeElement.textContent'), 'Resume');
         assert.equal(await page.eval('document.querySelectorAll("#menu .window").length'), 2);
         await page.shot('hub-menu');
+        const mouse = '[...document.querySelectorAll("#menu button")].find((b) => b.textContent.includes("as a mouse"))';
+        assert.equal(await page.eval(`${mouse}.textContent`), 'Use the controller as a mouse');
+        await page.eval(`${mouse}.click()`);
+        await page.until('document.querySelector("#menu").hidden', 'the game comes back with the mouse');
+        await page.eval(`fetch('/api/session', { method: 'POST', headers: { Authorization: 'Kiosk kiosk', 'Content-Type': 'application/json' }, body: '{"action":"menu"}' })`);
+        await page.until('!document.querySelector("#menu").hidden');
+        assert.equal(await page.eval(`${mouse}.textContent`), 'Stop using the controller as a mouse');
+        await page.shot('hub-menu-mouse');
         await page.key('Escape');
         await page.until('document.querySelector("#menu").hidden');
         await page.key('ArrowRight');

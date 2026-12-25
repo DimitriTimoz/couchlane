@@ -39,6 +39,15 @@ def find(text):
     return found
 
 
+def names():
+    """Event devices of the controllers that are connected."""
+    try:
+        with open("/proc/bus/input/devices", encoding="utf-8", errors="replace") as f:
+            return set(find(f.read()))
+    except OSError:
+        return set()
+
+
 def is_down(keys, code):
     return bool(keys[code // 8] >> (code % 8) & 1)
 
@@ -53,14 +62,10 @@ class HomeCombo:
         if self.scanned is not None and now - self.scanned < RESCAN_SECONDS:
             return
         self.scanned = now
-        try:
-            with open("/proc/bus/input/devices", encoding="utf-8", errors="replace") as f:
-                names = set(find(f.read()))
-        except OSError:
-            names = set()
-        for name in set(self.devices) - names:
+        found = names()
+        for name in set(self.devices) - found:
             os.close(self.devices.pop(name))
-        for name in names - set(self.devices):
+        for name in found - set(self.devices):
             try:
                 self.devices[name] = os.open(f"/dev/input/{name}", os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
             except OSError:

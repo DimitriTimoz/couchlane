@@ -93,9 +93,9 @@ async function type() {
 }
 
 function drawMenu() {
-    const { app, windows = [], seconds, preview, paused } = state.session;
+    const { app, windows = [], seconds, preview, paused, mouse } = state.session;
     const item = find(app) || { id: app, name: app };
-    const signature = JSON.stringify([app, windows, preview, paused]);
+    const signature = JSON.stringify([app, windows, preview, paused, mouse]);
     if (signature === drawnFor) return;
     drawnFor = signature;
     const panel = menu.root.lastElementChild;
@@ -108,7 +108,9 @@ function drawMenu() {
             w.title || 'Untitled window', () => send('resume', { window: w.id }), { class: `k-btn window${w.active ? ' active' : ''}` }))),
         el('div', { class: 'quick-group' },
             button('Take a screenshot', () => run(() => api('POST', '/api/captures', {}), 'The screenshot is in Captures')),
-            button('Type text', type)),
+            button('Type text', type),
+            button(mouse ? 'Stop using the controller as a mouse' : 'Use the controller as a mouse', () => send('mouse', { enabled: !mouse })),
+            mouse && el('p', { class: 'hint', text: 'The left stick moves the pointer and the right one scrolls. A clicks, X right-clicks, B is Esc, Y is Enter.' })),
         el('h3', { text: 'Press a key' }),
         el('div', { class: 'keys', 'data-row': true }, ...KEYS.map(([label, keys]) => button(label, () => run(() => api('POST', '/api/keys', { keys }))))),
         state.settings.volume !== null && state.settings.volume !== undefined && el('h3', { text: 'Volume' }),

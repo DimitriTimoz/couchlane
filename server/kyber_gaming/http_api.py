@@ -101,6 +101,8 @@ def session_action(h, body):
         result = ipc.request("launch", app=app, restart=_flag(body, "restart"))
     elif action == "resume" and body.get("window") is not None:
         result = ipc.request(action, window=_integer(body, "window"))
+    elif action == "mouse":
+        result = ipc.request(action, enabled=_flag(body, "enabled"))
     elif action in ("hub", "menu", "resume", "stop", "close-window", "next-window"):
         result = ipc.request(action)
     else:

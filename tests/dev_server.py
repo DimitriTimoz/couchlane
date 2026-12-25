@@ -26,7 +26,7 @@ CREDENTIALS = {"user": "gamer", "password": "test-password", "token_key": "ab" *
 
 class FakeSession(socketserver.StreamRequestHandler):
     state = {"state": "idle", "view": "hub", "app": None, "next": None, "seconds": 0, "error": None, "windows": [],
-             "menu": False, "paused": False, "background": False, "preview": None, "connected": True}
+             "menu": False, "paused": False, "background": False, "preview": None, "connected": True, "mouse": False}
 
     def handle(self):
         request, state = json.loads(self.rfile.readline()), self.state
@@ -41,7 +41,9 @@ class FakeSession(socketserver.StreamRequestHandler):
                         {"id": 1, "title": "Main window", "minimized": False, "active": True},
                         {"id": 2, "title": "Mission planner", "minimized": True, "active": False}])).start()
         elif action == "stop":
-            state.update(state="idle", app=None, menu=False, windows=[], preview=None)
+            state.update(state="idle", app=None, menu=False, windows=[], preview=None, mouse=False)
+        elif action == "mouse":
+            state.update(mouse=request["enabled"], menu=False)
         elif action in ("menu", "hub", "resume"):
             # The browser of the tests always shows the hub, as if the game was left at once.
             state.update(menu=action == "menu")

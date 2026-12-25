@@ -232,6 +232,29 @@ class WindowsTest(helpers.SandboxTest):
             self.wait(400)
             self.assertEqual(self.manager.status()["state"], "stopping")
 
+    def test_the_controller_is_a_mouse_where_it_is_needed(self):
+        from kyber_gaming import session
+        mouse = self.manager.pad_mouse = Mock()
+
+        def used():
+            self.wait(1)
+            return mouse.enable.call_args[0][0]
+        self.manager.app.profile = session.SteamGame()
+        self.manager.app.app = "steam-1"
+        question = self.open(2, "Launch options", "steamwebhelper steam", user_time=5, transient=True)
+        self.assertTrue(used())
+        self.manager.handle({"action": "menu"})
+        self.assertFalse(used(), "The hub is made for controllers")
+        self.assertTrue(self.manager.status()["mouse"])
+        self.manager.handle({"action": "resume"})
+        self.desktop.windows.remove(question)
+        self.open(3)
+        self.assertFalse(used(), "A game reads the controller itself")
+        self.assertEqual(self.manager.handle({"action": "mouse", "enabled": True})["mouse"], True)
+        self.assertTrue(used())
+        self.manager.handle({"action": "mouse", "enabled": False})
+        self.assertFalse(used())
+
     def test_quick_menu(self):
         self.open(2)
         self.wait(1)
