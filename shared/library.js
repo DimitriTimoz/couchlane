@@ -8,7 +8,10 @@
  */
 
 const STORES = {
-    steam: 'Steam', epic: 'Epic Games', gog: 'GOG', amazon: 'Amazon', sideload: 'Added by you', switch: 'Switch', retro: 'Retro consoles',
+    steam: 'Steam', epic: 'Epic Games', gog: 'GOG', amazon: 'Amazon', sideload: 'Added by you',
+    switch: 'Nintendo Switch', nes: 'NES', snes: 'Super Nintendo', n64: 'Nintendo 64', gb: 'Game Boy', gba: 'Game Boy Advance',
+    nds: 'Nintendo DS', gamecube: 'GameCube and Wii', megadrive: 'Mega Drive', mastersystem: 'Master System', dreamcast: 'Dreamcast',
+    pcengine: 'PC Engine', ps1: 'PlayStation', ps2: 'PlayStation 2', psp: 'PSP', arcade: 'Arcade',
 };
 const COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 

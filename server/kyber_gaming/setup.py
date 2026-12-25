@@ -22,7 +22,7 @@ GAME_DIRS = (
     "roms/eglantine/games", "roms/eglantine/updates", "roms/eglantine/dlc",
     "roms/eglantine/keys", "roms/eglantine/firmware", "roms/eglantine/mods",
     "roms/ps1", "roms/ps2", "roms/n64", "roms/snes", "roms/nes", "roms/gba",
-    "roms/megadrive", "roms/arcade", "roms/saves", "bios", "saves",
+    "roms/gb", "roms/nds", "roms/megadrive", "roms/mastersystem", "roms/pcengine", "roms/arcade", "roms/saves", "bios", "saves",
 )
 
 

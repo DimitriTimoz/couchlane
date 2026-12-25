@@ -349,6 +349,41 @@ def test_real_applications():
         until(lambda: state() == "idle" and in_front(HUB_CLASS), f"{app} did not stop", 60)
 
 
+# A program for the NES made for this test: it fills the screen with green.
+NES_GAME = (
+    b"NES\x1a\x01\x01" + bytes(10)
+    + (bytes.fromhex("78d8a2ff9a 2c022010fb 2c022010fb a93f8d0620 a9008d0620 a92a8d0720 a93f8d0620 a9008d0620 4c28c0")
+       .ljust(0x3FFA, b"\xea") + bytes.fromhex("00c000c000c0"))
+    + bytes(0x2000))
+
+
+def test_console_game():
+    path = os.path.join(config.ROMS_DIR, "nes/Green Screen (World).nes")
+    with open(path, "wb") as f:
+        f.write(NES_GAME)
+
+    def listed():
+        return [g for g in api("/api/library")[1]["games"] if g["name"] == "Green Screen"]
+
+    def middle():
+        picture = desktop.picture(320)
+        if not picture:
+            return 0, 0, 0
+        width, height, rows = picture
+        return tuple(rows[height // 2][width // 2 * 3:][:3])
+    try:
+        until(listed, "The game is not in the library")
+        game = listed()[0]
+        assert (game["store"], game["launcher"]) == ("nes", "retroarch"), game
+        session("launch", app=game["id"])
+        until(lambda: windows("retroarch") and hub_minimized(), "The game did not start", 60)
+        until(lambda: middle()[1] > 100 > max(middle()[0], middle()[2]), f"The game is not shown: {middle()}", 20)
+        session("stop")
+        until(lambda: state() == "idle" and in_front(HUB_CLASS), "The game did not stop")
+    finally:
+        os.unlink(path)
+
+
 failed = 0
 for name, test in list(globals().items()):
     if name.startswith("test_"):

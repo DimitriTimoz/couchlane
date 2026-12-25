@@ -82,12 +82,12 @@ def fake_library(root):
                 f.write(drawing(*size, i + 1))
     now, found = int(time.time()), []
     for i, name in enumerate(NAMES):
-        store = ("steam", "steam", "steam", "epic", "gog")[i % 5]
+        store = ("steam", "steam", "steam", "epic", "gog", "steam", "snes")[i % 7]
         found.append({
             "id": f"{store}-{1000 + i}", "store": store, "name": name, "size": (i * 7919 % 120 + 1) * 10 ** 9,
             "last_played": now - i * 40000 if i % 3 == 0 else 0, "seconds": i * 5000 if i % 3 == 0 else 0,
             "installed": i != 7, "progress": 42 if i == 7 else None, "cover": i % 6 != 5, "hero": i % 6 != 5,
-            "launcher": "steam" if store == "steam" else "heroic"})
+            "launcher": {"steam": "steam", "snes": "retroarch"}.get(store, "heroic")})
     by_id = {game["id"]: i for i, game in enumerate(found)}
     # For the pictures of the documentation: a folder with cover0.png, hero0.png, cover1.png...
     drawn = os.environ.get("KYBER_ART")
@@ -145,11 +145,11 @@ def main():
     patch.object(launchers, "load", load).start()
     games, art = fake_library(root)
     patch.multiple(library, games=lambda: games, artwork=art).start()
-    patch.multiple(config, HOME=root, GAMES_DIR=root, PREVIEW_FILE=os.path.join(root, "art/hero3.png")).start()
+    patch.multiple(config, HOME=root, GAMES_DIR=root, PREVIEW_FILE=os.path.join(os.environ.get("KYBER_ART") or root + "/art", "hero3.png")).start()
     records.set_favorite("steam-1005", True)
     os.makedirs(os.path.join(root, "captures"))
     for i in range(5):
-        shutil.copy(os.path.join(root, f"art/hero{i}.png"), os.path.join(root, f"captures/steam-{1000 + i * 5}_2026-12-2{i}_20-00-00.png"))
+        shutil.copy(os.path.join(os.environ.get("KYBER_ART") or root + "/art", f"hero{i}.png"), os.path.join(root, f"captures/steam-{1000 + i * 5}_2026-12-2{i}_20-00-00.png"))
     backups = [{"game": name, "backups": [{"id": f"backup-{i}", "when": int(time.time()) - i * 90000, "bytes": 40000} for i in range(3)]}
                for name in NAMES[:4]]
     patch.multiple(saves, status=lambda: {"available": True, "running": False, "finished": int(time.time()), "error": None,

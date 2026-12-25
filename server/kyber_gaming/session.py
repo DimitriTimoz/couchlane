@@ -212,6 +212,11 @@ class RetroArch(Profile):
         return argv if "--fullscreen" in argv else argv + ["--fullscreen"]
 
 
+class Rom(Profile):
+    """One console game. Its command already asks the emulator for the full screen."""
+    fullscreen = True
+
+
 class DesktopMode(Profile):
     windowless = None
 
@@ -227,6 +232,8 @@ def profile_of(app):
         return SteamGame()
     if re.match(r"(epic|gog|amazon|sideload)-", app):
         return HeroicGame()
+    if app.startswith("rom-"):
+        return Rom()
     return PROFILES.get(app, Profile)()
 
 

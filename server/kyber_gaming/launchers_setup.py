@@ -11,7 +11,7 @@ import os
 import re
 import shutil
 
-from . import config, migrate
+from . import config, migrate, roms
 
 STEAM_ROOTS = (".steam/debian-installation", ".local/share/Steam")
 
@@ -187,6 +187,11 @@ def configure_retroarch(owner):
             text = re.sub(r"^assets_directory\s*=.*\n?", "", text, flags=re.M)
             return text.rstrip("\n") + f'\nassets_directory = "{assets}"\n'
         _update_text(path, fix_assets, owner)
+    # The cores of the image, next to those that the user downloads.
+    for library in glob.glob(os.path.join(roms.SYSTEM_CORES, "*_libretro.so")):
+        target = _games("retroarch/cores", os.path.basename(library))
+        if not os.path.lexists(target):
+            os.symlink(library, target)
     for bios in glob.glob(os.path.join(config.BIOS_DIR, "*")):
         if os.path.isfile(bios):
             migrate.link(bios, _games("retroarch/system", os.path.basename(bios)))
