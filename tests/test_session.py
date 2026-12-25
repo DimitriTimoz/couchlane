@@ -213,7 +213,7 @@ class WindowsTest(helpers.SandboxTest):
         self.manager.home.triggered.return_value = False
         with patch.object(session.clients, "connected", return_value=1) as connected, \
                 patch.object(session.processes, "freeze") as freeze, patch.object(session.processes, "thaw") as thaw, \
-                patch.object(session.records, "settings", return_value={"idle_minutes": 5, "pause": True}):
+                patch.object(session.records, "settings", return_value={"idle_minutes": 5, "pause": True, "replay": False}):
             self.wait(5)
             connected.return_value = 0
             self.wait(30)

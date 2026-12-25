@@ -16,7 +16,7 @@ import time
 import traceback
 import uuid
 
-from . import clients, config, gamepads, gpu, launchers, launchers_setup, library, pad_mouse, pictures, processes, records
+from . import clients, config, gamepads, gpu, launchers, launchers_setup, library, pad_mouse, pictures, processes, records, recorder
 from .windows import CENTER, FILL, HUB_CLASS, SHELL_CLASSES, Desktop, arrange, inside
 
 HUB_URL = f"http://127.0.0.1:{config.CONTROL_PORT}/hub/"
@@ -325,6 +325,7 @@ class Manager:
         self.placed = set()
         self.home = gamepads.HomeCombo()
         self.pad_mouse = pad_mouse.PadMouse()
+        self.recorder = recorder.Recorder()
         self.quit = False
         self.preview = None
         self.present = True
@@ -410,6 +411,17 @@ class Manager:
                 return {"status": "error", "error": "Nothing is running"}
             self.app.mouse = bool(request.get("enabled"))
             self.show_app()
+        elif action == "record":
+            if not self.app or self.app.stopping or not self.app.window_seen:
+                return {"status": "error", "error": "Nothing is running"}
+            if request.get("enabled"):
+                self.recorder.start(self.app.app)
+                self.show_app()
+            else:
+                self.recorder.finish()
+        elif action == "save-replay":
+            if not self.recorder.save_replay():
+                return {"status": "error", "error": "Nothing has been kept yet"}
         elif action == "next-window":
             self.next_window()
         elif action == "stop":
@@ -432,7 +444,7 @@ class Manager:
             "menu": self.menu, "paused": bool(app and app.frozen), "connected": self.present,
             "mouse": self.uses_mouse(), "background": bool(app and app.parked), "preview": self.preview if app else None,
             "next": self.next, "seconds": round(time.monotonic() - app.started) if app else 0,
-            "error": self.error}
+            "video": self.recorder.status(), "error": self.error}
 
     def request_launch(self, app, restart=False):
         argv = [] if app == "desktop" else launchers.command(app)
@@ -548,6 +560,7 @@ class Manager:
                 and not SHELL_CLASSES & set(w.wm_class.split())]
 
     def show_hub(self, parked=False):
+        self.recorder.cut()
         windows = self.desktop.list()
         if self.app:
             if self.view == "app":
@@ -665,6 +678,14 @@ class Manager:
             self.update()
         finally:
             self.pad_mouse.enable(self.view == "app" and self.uses_mouse())
+            self.record()
+
+    def record(self):
+        app = self.app if self.app and self.app.app != "desktop" and not self.app.stopping else None
+        if self.recorder.recording and not self.present:
+            self.recorder.finish()
+        playing = bool(app and app.window_seen and self.view == "app" and app.blank_since is None and self.present)
+        self.recorder.update(app.app if app else None, playing, records.settings()["replay"], self.desktop.size())
 
     def update(self):
         processes.reap()
@@ -859,6 +880,7 @@ class Manager:
             self.show_app(shown[-1].id)
 
     def shutdown(self):
+        self.recorder.close()
         self.wake()
         if self.app:
             self.save_activity(self.app)

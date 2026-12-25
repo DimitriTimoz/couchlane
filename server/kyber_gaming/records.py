@@ -12,7 +12,8 @@ from . import config
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,159}")
 # What to do with an application when nobody is connected: minutes before it is closed
 # (0 keeps it), and whether it is frozen in the meantime. Saves are backed up after a game.
-DEFAULTS = {"idle_minutes": 0, "pause": False, "sounds": True, "backup": True}
+# ``replay`` keeps the last minute of a game in memory, ready to be saved as a video.
+DEFAULTS = {"idle_minutes": 0, "pause": False, "sounds": True, "backup": True, "replay": False}
 IDLE_CHOICES = (0, 5, 15, 30, 60, 120, 240)
 MAX_COLLECTIONS = 60
 _lock = threading.Lock()

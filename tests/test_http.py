@@ -5,6 +5,7 @@ import contextlib
 import http.client
 import io
 import json
+import os
 import socket
 import ssl
 import threading
@@ -208,6 +209,20 @@ class HttpTest(SandboxTest):
             self.assertEqual(self.call("POST", "/api/captures/delete", {"name": wrong}, BASIC)[0], 404, wrong)
         self.assertEqual(self.call("POST", "/api/captures/delete", {"name": name}, BASIC)[0], 200)
         self.assertEqual(self.call("GET", "/api/captures", headers=BASIC)[1]["captures"], [])
+
+    def test_videos(self):
+        name = "steam-70_2026-12-25_10-00-00.mp4"
+        self.write(f"games/captures/{name}", b"0123456789")
+        self.write("games/captures/.steam-70_2026-12-25_10-00-01.mp4.part", b"unfinished")
+        self.assertTrue(self.call("GET", "/api/captures", headers=BASIC)[1]["captures"][0]["video"])
+        self.assertEqual(self.call("GET", f"/api/captures/file?name={name}&poster=1", headers=BASIC)[0], 404)
+        self.write(f"games/captures/.posters/{name}.jpg", b"\xff\xd8picture")
+        self.assertEqual(self.call("GET", f"/api/captures/file?name={name}&poster=1", headers=BASIC)[2]["Content-Type"], "image/jpeg")
+        url = self.call("POST", "/api/captures/ticket", {"name": name}, BASIC)[1]["url"]
+        code, _, headers = self.call("GET", url, headers={"Range": "bytes=4-"})[:3]
+        self.assertEqual((code, headers["Content-Type"], headers["Content-Range"]), (206, "video/mp4", "bytes 4-9/10"))
+        self.assertEqual(self.call("POST", "/api/captures/delete", {"name": name}, BASIC)[0], 200)
+        self.assertEqual(os.listdir(os.path.join(self.root, "games/captures/.posters")), [])
 
     def test_upload_and_download(self):
         path = ("/api/roms/upload_chunk?upload_id=a1&filename=Pok%C3%A9mon%20%5B1%5D.nsp&target_path=eglantine/games"

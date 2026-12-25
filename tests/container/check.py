@@ -2,15 +2,18 @@
 """Test of a running container. Runs inside it, as the gamer user. See run.sh."""
 
 import base64
+import contextlib
 import hashlib
 import hmac
 import json
 import os
 import resource
 import signal
+import socket
 import ssl
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -58,6 +61,29 @@ def until(condition, text, seconds=40):
         time.sleep(0.25)
     raise AssertionError(f"{text}. Session: {api('/api/session')[1]}, windows: "
                          f"{[(w.wm_class, w.title, w.iconic, w.width) for w in desktop.list()]}")
+
+
+@contextlib.contextmanager
+def client():
+    """Stay connected to the stream, like a player."""
+    over = threading.Event()
+
+    def connect():
+        while not over.is_set():
+            with socket.create_connection(("127.0.0.1", config.STREAM_PORT)) as one, \
+                    socket.create_connection(("127.0.0.1", config.STREAM_PORT)):
+                one.settimeout(2)
+                try:
+                    one.recv(1)
+                except OSError:
+                    pass
+    thread = threading.Thread(target=connect, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        over.set()
+        thread.join()
 
 
 def windows(name):
@@ -233,6 +259,53 @@ def test_controller_as_a_mouse():
     finally:
         pad.kill()
         pad.wait()
+    session("stop")
+    until(lambda: state() == "idle", "The application did not stop")
+
+
+def test_videos():
+    def length(name):
+        libraries = "/opt/kyber/lib:/opt/kyber/lib/x86_64-linux-gnu:/opt/kyber/lib64"
+        out = subprocess.run(["/opt/kyber/bin/ffprobe", "-v", "error", "-show_entries", "stream=codec_type,duration", "-of", "json",
+                              os.path.join(config.GAMES_DIR, "captures", name)], capture_output=True, text=True,
+                             env={**os.environ, "LD_LIBRARY_PATH": libraries}, check=True).stdout
+        return {s["codec_type"]: float(s["duration"]) for s in json.loads(out)["streams"]}
+
+    def videos():
+        return [c["name"] for c in api("/api/captures")[1]["captures"] if c["video"]]
+
+    def press(seconds):
+        time.sleep(seconds)
+        session("menu")
+        until(lambda: in_front(HUB_CLASS), "The menu did not open")
+        time.sleep(2)
+
+    old = set(videos())
+    with client():
+        until(lambda: api("/api/session")[1]["connected"], "The client is not noticed", 10)
+        session("launch", app="one")
+        until(lambda: in_front("one"), "The application is not in front")
+        assert session("record", enabled=True)["video"]["recording"]
+        press(5)
+        session("resume")
+        press(4)
+        session("record", enabled=False)
+        until(lambda: len(videos()) == len(old) + 1, "The video was not saved", 30)
+        name = (set(videos()) - old).pop()
+        found = length(name)
+        # Two pieces, without the time spent in the menu.
+        assert 7 < found["video"] < 12 and abs(found["video"] - found["audio"]) < 1, found
+        assert request(f"{CONTROL}/api/captures/file?name={name}&poster=1", authorization=f"Bearer {token}")[0] == 200
+        assert api("/api/captures/delete", {"name": name})[0] == 200
+        assert api("/api/settings", {"replay": True})[0] == 200
+        session("resume")
+        press(6)
+        assert session("save-replay")["status"] == "ok"
+        until(lambda: len(videos()) == len(old) + 1, "The last minute was not saved", 30)
+        name = (set(videos()) - old).pop()
+        assert 4 < length(name)["video"] < 9, length(name)
+        assert api("/api/captures/delete", {"name": name})[0] == 200
+        assert api("/api/settings", {"replay": False})[0] == 200
     session("stop")
     until(lambda: state() == "idle", "The application did not stop")
 

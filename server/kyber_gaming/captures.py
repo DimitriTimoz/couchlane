@@ -1,4 +1,4 @@
-"""Screenshots of the stream in full quality, kept with the games."""
+"""Screenshots and videos of the games in full quality, kept with the games."""
 
 import os
 import re
@@ -8,7 +8,7 @@ import time
 from . import config, pictures
 from .storage import StorageError
 
-NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,200}\.png")
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,200}\.(?:png|mp4)")
 MAX_LISTED = 500
 _lock = threading.Lock()
 
@@ -25,6 +25,23 @@ def path(name):
     return full
 
 
+def poster(name):
+    """The picture that stands for a video in a list."""
+    return os.path.join(folder(), ".posters", f"{name}.jpg")
+
+
+def new_path(app, extension):
+    label = app if app and re.fullmatch(r"[A-Za-z0-9_.-]{1,140}", app) else "screen"
+    base = f"{label.lstrip('_.-') or 'screen'}_{time.strftime('%Y-%m-%d_%H-%M-%S')}"
+    os.makedirs(folder(), exist_ok=True)
+    found = os.path.join(folder(), f"{base}.{extension}")
+    for i in range(2, 100):
+        if not os.path.exists(found):
+            break
+        found = os.path.join(folder(), f"{base}_{i}.{extension}")
+    return found
+
+
 def take(app=None):
     from .windows import Desktop
     if not _lock.acquire(timeout=5):
@@ -36,15 +53,9 @@ def take(app=None):
             data = pictures.png(*desktop.picture(width))
         finally:
             desktop.display.close()
-        label = app if app and re.fullmatch(r"[A-Za-z0-9_.-]{1,140}", app) else "screen"
-        base = f"{label.lstrip('_.-') or 'screen'}_{time.strftime('%Y-%m-%d_%H-%M-%S')}"
-        name = f"{base}.png"
-        for i in range(2, 100):
-            if not os.path.exists(os.path.join(folder(), name)):
-                break
-            name = f"{base}_{i}.png"
-        config.write_atomic(os.path.join(folder(), name), data, 0o644)
-        return {"status": "ok", "name": name, "size": len(data)}
+        target = new_path(app, "png")
+        config.write_atomic(target, data, 0o644)
+        return {"status": "ok", "name": os.path.basename(target), "size": len(data)}
     finally:
         _lock.release()
 
@@ -59,6 +70,7 @@ def listing():
         if NAME.fullmatch(entry.name) and entry.is_file(follow_symlinks=False):
             info = entry.stat(follow_symlinks=False)
             found.append({"name": entry.name, "size": info.st_size, "when": int(info.st_mtime),
+                          "video": entry.name.endswith(".mp4"),
                           "app": entry.name.rpartition("_")[0].rpartition("_")[0]})
     found.sort(key=lambda c: (c["when"], c["name"]), reverse=True)
     return {"status": "ok", "captures": found[:MAX_LISTED]}
@@ -66,4 +78,8 @@ def listing():
 
 def delete(name):
     os.unlink(path(name))
+    try:
+        os.unlink(poster(name))
+    except OSError:
+        pass
     return {"status": "ok"}

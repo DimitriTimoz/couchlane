@@ -101,9 +101,9 @@ def session_action(h, body):
         result = ipc.request("launch", app=app, restart=_flag(body, "restart"))
     elif action == "resume" and body.get("window") is not None:
         result = ipc.request(action, window=_integer(body, "window"))
-    elif action == "mouse":
+    elif action in ("mouse", "record"):
         result = ipc.request(action, enabled=_flag(body, "enabled"))
-    elif action in ("hub", "menu", "resume", "stop", "close-window", "next-window"):
+    elif action in ("hub", "menu", "resume", "stop", "close-window", "next-window", "save-replay"):
         result = ipc.request(action)
     else:
         raise ApiError(400, "Unknown action")
@@ -257,7 +257,15 @@ def screenshot(h, _):
 
 
 def capture_file(h, query):
-    h.send_picture(captures.path(query.get("name")))
+    full = captures.path(query.get("name"))
+    if not full.endswith(".mp4"):
+        h.send_picture(full)
+    elif not query.get("poster"):
+        h.send_file(full)
+    elif os.path.isfile(captures.poster(query["name"])):
+        h.send_picture(captures.poster(query["name"]))
+    else:
+        raise ApiError(404, "This video has no picture")
 
 
 def capture_ticket(h, body):
@@ -554,7 +562,7 @@ class Handler(BaseHTTPRequestHandler):
             self.extra_headers["Accept-Ranges"] = "bytes"
             self.extra_headers["Content-Disposition"] = (
                 "attachment; filename*=UTF-8''" + quote(os.path.basename(path), safe=""))
-            self.start_response(code, "application/octet-stream", size - start)
+            self.start_response(code, "video/mp4" if path.endswith(".mp4") else "application/octet-stream", size - start)
             if self.command != "HEAD":
                 f.seek(start)
                 shutil.copyfileobj(f, self.wfile, 1024 * 1024)
