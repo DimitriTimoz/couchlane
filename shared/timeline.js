@@ -61,5 +61,9 @@ export async function loadTimeline(api, nameOf) {
 
 export const timeOf = (time) => new Date(time * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
+/** Whether to propose the videos: there are moments, and none could have one. */
+export const lacksVideos = (days, settings) => !settings.replay && days.some((day) => day.items.some((item) => item.kind === 'moment' && !item.video));
+export const PROPOSAL = 'New moments have a picture but no video. The server can also keep the minute that led to each one.';
+
 export const EMPTY = 'Open the menu while you play a console game and choose "Save this moment": you can go on from there whenever you want, '
     + 'or send it to a friend who plays it in a browser. Screenshots and videos of every game are kept here too.';

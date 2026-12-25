@@ -343,6 +343,8 @@ const tests = {
         await page.until('document.querySelectorAll("#moments .kept").length === 9');
         await page.until('document.querySelector("#moments .video img").src', 'a video has a picture');
         await page.shot('web-moments');
+        await page.eval('document.querySelector("#moments .proposal button").click()');
+        await page.until('document.querySelectorAll("#moments .kept").length === 9 && !document.querySelector("#moments .proposal")');
         await page.eval('document.querySelector("#moments .moment").click()');
         await page.until('document.querySelector(".watch video")?.src.includes("ticket=")');
         await page.eval('window.first = document.querySelector(".watch video").src; [...document.querySelectorAll(".watch button")].find((b) => b.textContent === "See their try").click()');

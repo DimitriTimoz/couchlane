@@ -13,7 +13,7 @@ import { FRAME_LIMITS, GameLibrary, artwork, collectionNames, sameName, storeNam
 import { createAdded } from './added.js';
 import { showInvitation } from './invite.js';
 import { shareMoment } from './share.js';
-import { EMPTY, loadTimeline, timeOf } from './timeline.js';
+import { EMPTY, PROPOSAL, lacksVideos, loadTimeline, timeOf } from './timeline.js';
 import { attempt, button, bytes, day, el, played, toast } from './page.js';
 
 const MARKUP = `
@@ -276,7 +276,11 @@ export function createLobby(root, host) {
             return;
         }
         openPictures.disconnect();
-        $('moments').replaceChildren(...days.flatMap(({ title, items }) => [el('h2', { text: title }), ...items.map((item) => {
+        const settings = await api('GET', '/api/settings').catch(() => ({ replay: true }));
+        const proposal = lacksVideos(days, settings) && el('div', { class: 'proposal' }, el('p', { text: PROPOSAL }), button('Keep videos', async () => {
+            if (await attempt(() => api('POST', '/api/settings', { replay: true }), 'The next moments will have a video')) openMoments();
+        }));
+        $('moments').replaceChildren(...(proposal ? [proposal] : []), ...days.flatMap(({ title, items }) => [el('h2', { text: title }), ...items.map((item) => {
             const image = el('img', { alt: '', 'data-path': item.picture });
             if (item.picture) openPictures.observe(image);
             const badge = { moment: item.tried ? 'Played by a friend' : item.shared ? 'Playable, shared' : 'Playable', video: 'Video' }[item.kind];

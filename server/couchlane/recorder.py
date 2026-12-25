@@ -227,7 +227,7 @@ class Recorder:
 
     def save_clip(self, target, ready):
         """Keep the last minute as a file of its own. ``ready`` is set when there is nothing left to wait for."""
-        if self.recording or not (self.runs or self.current):
+        if self.recording or not (self.runs or self.current) or shutil.disk_usage(config.GAMES_DIR).free < KEEP_FREE:
             ready.set()
         else:
             self._save(REPLAY_SECONDS, target, ready)

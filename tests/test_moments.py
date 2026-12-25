@@ -89,6 +89,11 @@ class MomentTest(SandboxTest):
         moments.clean()
         self.assertEqual(os.listdir(self.path("games/moments")), [])
 
+    def test_a_full_disk_is_left_alone(self):
+        with patch.object(moments, "KEEP_FREE", 1 << 80), self.assertRaisesRegex(OSError, "almost full"):
+            moments.reserve()
+        self.assertEqual(os.listdir(self.path("games/moments")), [])
+
     def test_names_cannot_leave_the_folder(self):
         for moment in ("../saves", "", None, "0123", 5):
             for action in (moments.delete, moments.command, moments.shared):

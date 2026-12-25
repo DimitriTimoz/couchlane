@@ -6,6 +6,7 @@ in it can change the progress of the player.
 
 A shared moment has a secret. Whoever has the link can watch it and play it, and nothing else."""
 
+import errno
 import glob
 import os
 import re
@@ -21,6 +22,8 @@ ID = re.compile(r"[0-9a-f]{16}")
 ANSWER_SECONDS = 5
 MAX_LISTED = 500
 MAX_MESSAGE = 200
+# A disk without any room would harm the saves of every game.
+KEEP_FREE = 1_000_000_000
 FILES = {"picture": "picture.png", "clip": "clip.mp4", "try": "try.mp4"}
 # RetroArch writes this one to the settings of the player when it closes, where it does nothing by itself.
 LISTEN = {"stdin_cmd_enable": "true"}
@@ -279,6 +282,9 @@ class Snapshot:
 def reserve():
     """A new folder. It becomes a moment once its description is written."""
     moment = secrets.token_hex(8)
+    os.makedirs(folder(), exist_ok=True)
+    if shutil.disk_usage(folder()).free < KEEP_FREE:
+        raise OSError(errno.ENOSPC, "the games disk is almost full")
     os.makedirs(os.path.join(folder(), moment), 0o700)
     return moment
 
