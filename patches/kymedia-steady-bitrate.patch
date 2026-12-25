@@ -1,0 +1,70 @@
+diff --git a/kyavservice/src/txproto/video.rs b/kyavservice/src/txproto/video.rs
+index 2f85bc9..ce509e5 100644
+--- a/kyavservice/src/txproto/video.rs
++++ b/kyavservice/src/txproto/video.rs
+@@ -143,6 +143,14 @@ fn grab_backend_to_dict(backend: config::GrabBackend) -> Result<Dictionary> {
+     Ok(Dictionary::from_entries(&entries)?)
+ }
+ 
++/// Size of the rate control buffer: 50 ms of video.
++///
++/// By default the encoder may spend two seconds of bitrate on a single frame. A
++/// connection that only just carries the bitrate then needs as long to send it.
++fn rate_buffer(config: &VideoConfig) -> i64 {
++    i64::from(config.bitrate) / 20
++}
++
+ fn create_nvenc(
+     ctx: &Txproto,
+     config: &VideoConfig,
+@@ -157,6 +165,7 @@ fn create_nvenc(
+         ("bf", 0).into(),
+         ("b_ref_mode", 0).into(),
+         ("b", config.bitrate as i64).into(),
++        ("bufsize", rate_buffer(config)).into(),
+         ("flags", "+global_header").into(),
+     ];
+ 
+@@ -478,6 +487,8 @@ fn create_x264(
+         ("preset", "ultrafast").into(),
+         ("tune", "zerolatency").into(),
+         ("b", config.bitrate as i64).into(),
++        ("maxrate", config.bitrate as i64).into(),
++        ("bufsize", rate_buffer(config)).into(),
+         ("flags", "+global_header").into(),
+         ("x264-params", "force-cfr=0").into(),
+     ];
+diff --git a/subprojects/ffmpeg.wrap b/subprojects/ffmpeg.wrap
+index 7d1d637..c16bc9f 100644
+--- a/subprojects/ffmpeg.wrap
++++ b/subprojects/ffmpeg.wrap
+@@ -53,7 +53,8 @@ diff_files =
+   ffmpeg/patches/0029-meson-set-MFX_CODEC_VP9-with-libvpl.patch,
+   ffmpeg/patches/0030-avutil-hwcontext_vulkan-export-packed-formats-to-CUDA.patch,
+   ffmpeg/patches/0031-meson-check-mfxConfigInterface-with-has_type.patch,
+-  ffmpeg/patches/0032-meson-build-h265_profile_level-for-DXVA-HEVC-hwaccels.patch
++  ffmpeg/patches/0032-meson-build-h265_profile_level-for-DXVA-HEVC-hwaccels.patch,
++  ffmpeg/patches/0033-nvenc-change-the-bitrate-without-a-keyframe.patch
+ 
+ [provide]
+ dependency_names = libavcodec, libavformat, libavutil, libswresample, libswscale, libavfilter, libavdevice
+diff --git a/subprojects/packagefiles/ffmpeg/patches/0033-nvenc-change-the-bitrate-without-a-keyframe.patch b/subprojects/packagefiles/ffmpeg/patches/0033-nvenc-change-the-bitrate-without-a-keyframe.patch
+new file mode 100644
+index 0000000..13b796a
+--- /dev/null
++++ b/subprojects/packagefiles/ffmpeg/patches/0033-nvenc-change-the-bitrate-without-a-keyframe.patch
+@@ -0,0 +1,14 @@
++--- a/libavcodec/nvenc.c
+++++ b/libavcodec/nvenc.c
++@@ -2994,9 +2994,8 @@
++         }
++ 
++         if (reconfig_bitrate) {
++-            params.resetEncoder = 1;
++-            params.forceIDR = 1;
++-
+++            /* A new bitrate needs no keyframe: it would be a burst of data,
+++             * just when the connection turned out to be too slow. */
++             needs_encode_config = 1;
++             needs_reconfig = 1;
++         }
