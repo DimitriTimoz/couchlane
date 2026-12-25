@@ -3,7 +3,30 @@
 import { Adaptation, START } from './adapt.js';
 import init, { AudioResumeState, AuthCredentials, Client, StreamingConfigBuilder, supportedVideoCodecs } from './kyclient_wasm.js';
 
-const ready = init();
+// Compiled once, for this page and for the worker below.
+const code = WebAssembly.compileStreaming(fetch(new URL('kyclient_wasm_bg.wasm', import.meta.url)));
+const ready = init({ module_or_path: code });
+
+/*
+ * Kyber draws in a worker, which downloads the whole module again when the video starts. On a
+ * slow connection the picture then stays black for seconds, while the video takes all the room.
+ * So the next worker is always ready, with the module that this page has already.
+ */
+const { Worker } = window;
+const prepareRenderer = async () => {
+    const module = await code;
+    const worker = new Worker(new URL('renderer.js', import.meta.url), { type: 'module' });
+    worker.postMessage(module);
+    return worker;
+};
+let nextRenderer = prepareRenderer();
+let renderer = null;
+window.Worker = function PreparedWorker(...options) {
+    const prepared = renderer;
+    renderer = null;
+    return prepared || new Worker(...options);
+};
+
 const CANVAS = 'stream';
 
 // Above this, a better picture cannot be seen. In bits for each pixel.
@@ -129,6 +152,9 @@ export class Player {
 
     /** A canvas handed to the decoder cannot be used twice, so every start gets a new one. */
     async show() {
+        const prepared = await nextRenderer;
+        if (this.closed) return;
+        renderer = prepared;
         const canvas = document.createElement('canvas');
         canvas.id = CANVAS;
         [canvas.width, canvas.height] = this.size || [1920, 1080];
@@ -136,6 +162,7 @@ export class Player {
         this.fit();
         try {
             await this.client.start_streaming(CANVAS, this.config.clone());
+            if (!renderer) nextRenderer = prepareRenderer();
         } catch (error) {
             this.finish(`The video could not start: ${error.message || error}`);
         }
