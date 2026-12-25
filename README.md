@@ -112,7 +112,7 @@ options of a game and View searches. With a keyboard, typing on the Games screen
 | `Super+S` | Screenshot |
 | `Super+Q` or `Alt+F4` | Close the window in front |
 | `Super+F11` | Fullscreen window |
-| `F10` | Menu of the web client |
+| `F10` | Menu of the web client. Its settings change this key, and add others for a screenshot, a video, the microphone, the sound or the statistics |
 | `Ctrl+Q` (`Cmd+Q` on a Mac) | Leave the native player |
 
 ## Documentation

@@ -323,7 +323,37 @@ const tests = {
         await page.until('!document.querySelector(".watch")');
         await tab('Settings');
         await page.until('!document.querySelector("#saves").hidden && !document.querySelector("#serverSettings").hidden');
+        const chosen = (action) => page.eval(`document.querySelector('[data-action="${action}"]').textContent`);
+        const pick = (action) => page.eval(`document.querySelector('[data-action="${action}"]').focus(); document.querySelector('[data-action="${action}"]').click()`);
+        await pick('stats');
+        await page.key('s', 'KeyS');
+        assert.equal(await chosen('stats'), 'Press the keys', 'a letter belongs to the game');
+        await page.key('F10');
+        assert.equal(await chosen('stats'), 'Press the keys', 'the key of the menu is taken');
+        await page.key('F9');
+        assert.equal(await chosen('stats'), 'F9');
+        await pick('menu');
+        await page.key('F8');
+        assert.equal(await page.eval('document.querySelector("#menuKey").textContent'), 'F8');
         await page.shot('web-settings');
+        await page.eval('import("./stage.js").then((stage) => { stage.connect(); })');
+        await page.until('!document.querySelector("#stage").hidden');
+        await page.key('F9');
+        assert.equal(await page.eval('document.querySelector("#stats").hidden'), false);
+        await page.key('F9');
+        assert.equal(await page.eval('document.querySelector("#stats").hidden'), true);
+        await page.key('F10');
+        assert.equal(await page.eval('document.querySelector("#menu").hidden'), true, 'F10 is free for the game');
+        await page.key('F8');
+        assert.equal(await page.eval('document.querySelector("#menu").hidden'), false);
+        await page.eval('document.querySelector("#menuDisconnect").click()');
+        await page.until('!document.querySelector("#lobby").hidden');
+        await tab('Settings');
+        for (const [action, left] of [['stats', 'None'], ['menu', 'F10']]) {
+            await pick(action);
+            await page.key('Backspace');
+            assert.equal(await chosen(action), left);
+        }
         await tab('Files');
         await page.until('document.querySelectorAll(".roms-row").length === 3');
         assert.equal(await page.eval('document.querySelectorAll(".roms-row b").length'), 0, 'file names are not HTML');
@@ -338,7 +368,8 @@ const tests = {
         const stored = readFileSync(join(info.roms, 'eglantine/games/big.nsp'));
         assert.ok(stored.length === 40 * 1024 * 1024 && stored.every((byte) => byte === 7));
         await page.shot('web-files');
-        assert.deepEqual(page.errors.filter((text) => !text.includes('401')), []);
+        // There is no stream behind the test server.
+        assert.deepEqual(page.errors.filter((text) => !/401|\/api\/resize|\/capabilities|\/bitrate/.test(text)), []);
     },
     async 'web: a failed stream returns to the settings'() {
         const page = await open(info.web);

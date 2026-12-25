@@ -6,6 +6,7 @@ import { $, button, el } from './page.js';
 import { videoCodecs } from './player.js';
 import { address, api, download, guestLink, picture, request } from './server.js';
 import { autoSize, save, screenSize, settings } from './settings.js';
+import { shortcutList } from './shortcuts.js';
 
 let connect;
 
@@ -82,4 +83,5 @@ export function setup(onConnect) {
     logout.textContent = 'Log out';
     $('lobby').querySelector('header').append(logout);
     bindSettings();
+    shortcutList($('shortcuts'));
 }

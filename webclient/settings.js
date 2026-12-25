@@ -8,10 +8,12 @@ const MAX_PIXELS = 2560 * 1600;
 export const settings = {
     resolution: 'auto', rate: 60, bitrate: 0, codec: 'h264', transport: 'quic',
     nintendo: false, volume: 1, muted: false, stats: false, touch: 'auto', microphone: false,
+    shortcuts: { menu: { keys: 'F10', label: 'F10' } },
 };
 try {
     Object.assign(settings, JSON.parse(localStorage.getItem('kyber-settings')));
 } catch { /* The defaults are used. */ }
+if (!settings.shortcuts?.menu?.keys) settings.shortcuts = { menu: { keys: 'F10', label: 'F10' } };
 if (playerOnly) {
     for (const [name, value] of handed) {
         if (['rate', 'bitrate'].includes(name) && Number(value) >= 0) settings[name] = Number(value);

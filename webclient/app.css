@@ -76,3 +76,7 @@ kbd { padding: 1px 7px; border: 1px solid var(--k-line); border-radius: 5px; col
 
 /* The controls on the screen are above the video, and would take the touches meant for the menu. */
 body:has(#menu:not([hidden])) .touch-root { visibility: hidden; }
+
+#shortcuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 8px 32px; }
+.shortcut { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.shortcut .k-btn { min-width: 9em; }

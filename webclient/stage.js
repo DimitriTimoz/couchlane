@@ -9,6 +9,7 @@ import { $, attempt, button, screen, toast } from './page.js';
 import { Player } from './player.js';
 import { api, guest, guestLink, login, picture, playerOnly } from './server.js';
 import { save, settings, wantedSize } from './settings.js';
+import { shortcutOf } from './shortcuts.js';
 import { TouchControls } from './touch.js';
 
 let player = null;
@@ -359,15 +360,38 @@ function direction(dx, dy) {
 
 const ARROWS = { ArrowDown: [0, 1], ArrowUp: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
 let usedPad = false;
+let shortcutKey = null;
+
+/** Only the menu is for guests too. */
+async function runShortcut(action) {
+    if (action === 'menu') toggleMenu();
+    else if (action === 'stats') $('menuStats').click();
+    else if (action === 'mute') {
+        $('menuMute').click();
+        toast(settings.muted ? 'The sound is off' : 'The sound is on');
+    } else if (guest) return;
+    else if (action === 'shot') $('menuShot').click();
+    else if (action === 'record') {
+        // It may have been changed somewhere else.
+        await refreshSession();
+        $('menuRecord').click();
+    } else if (action === 'microphone') {
+        await speak(!microphone.on);
+        toast(microphone.on ? 'The microphone is on' : 'The microphone is off');
+    }
+}
 // Registered on the window in the capture phase, so it runs before the stream's own listeners.
 for (const type of ['keydown', 'keyup']) {
     window.addEventListener(type, (event) => {
         if (!player) return;
         usedPad = false;
-        if (event.key === 'F10') {
+        const action = type === 'keydown' ? shortcutOf(event) : null;
+        // A modifier can be released before the key.
+        if (action || (type === 'keyup' && event.code === shortcutKey)) {
             event.preventDefault();
             event.stopImmediatePropagation();
-            if (type === 'keydown' && !event.repeat && !dialogOpen()) toggleMenu();
+            shortcutKey = action ? event.code : null;
+            if (action && !event.repeat && !dialogOpen()) runShortcut(action);
             return;
         }
         if (dialogOpen()) {
