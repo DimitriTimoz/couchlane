@@ -779,6 +779,28 @@ tests['desktop: follows the version of its server'] = async () => {
     assert.deepEqual(page.errors, []);
 };
 
+tests['web: a key saves the moment'] = async () => {
+    const page = await open(info.web, `localStorage.setItem('kyber-settings', JSON.stringify({ resolution: 'server', shortcuts: { menu: { keys: 'F10', label: 'F10' }, moment: { keys: 'F9', label: 'F9' } } }))`);
+    await page.until('!document.querySelector("#login").hidden || !document.querySelector("#lobby").hidden');
+    if (await page.eval('document.querySelector("#lobby").hidden')) {
+        await page.eval(`document.querySelector('#user').value = '${info.user}'; document.querySelector('#password').value = '${info.password}'; document.querySelector('#loginForm').requestSubmit()`);
+    }
+    await page.until('document.querySelectorAll("#games .game").length');
+    const session = (body) => page.eval(`fetch('http://127.0.0.1:${info.port}/api/session', { method: 'POST', headers: { Authorization: 'Kiosk kiosk', 'Content-Type': 'application/json' }, body: '${JSON.stringify(body)}' }).then((r) => r.status)`);
+    // Asked for each time, as the page may still open the stream.
+    const press = async (text) => {
+        await page.eval('import("./stage.js").then((stage) => { if (!stage.playing()) stage.connect(); })');
+        await page.until('!document.querySelector("#stage").hidden');
+        await page.key('F9');
+        await page.until(`document.querySelector("#toast").textContent.includes(${JSON.stringify(text)})`);
+    };
+    assert.equal(await session({ action: 'launch', app: 'steam-1000' }), 200);
+    await press('only be saved in console games');
+    assert.equal(await session({ action: 'launch', app: 'snes-1006' }), 200);
+    await press('This moment is kept');
+    await session({ action: 'stop' });
+};
+
 tests['web: loads the new pages after an update of the server'] = async () => {
     const page = await open(info.web);
     await page.until('!document.querySelector("#login").hidden || !document.querySelector("#lobby").hidden');
