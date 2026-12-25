@@ -125,6 +125,20 @@ def test_logins():
     assert request(CONTROL + "/api/session")[0] == 401
 
 
+def test_a_guest_only_gets_the_stream():
+    login = STREAM + "/session/login"
+    code, invitation = api("/api/guests", {"active": True})
+    assert code == 200 and invitation["active"], invitation
+    guest = f"Bearer {invitation['token']}"
+    assert request(login, {}, authorization=guest)[0] == 200
+    for path in ("/api/session", "/api/roms/browse", "/api/guests"):
+        assert request(CONTROL + path, authorization=guest)[0] == 401, path
+    assert request(CONTROL + "/api/session", {"action": "hub"}, authorization=guest)[0] == 401
+    assert not os.path.exists("/run/kyber/guest-play"), "A guest could use the hub"
+    assert not api("/api/guests", {"active": False})[1]["active"]
+    assert request(login, {}, authorization=guest)[0] == 401, "The invitation did not end"
+
+
 def test_hub_is_shown():
     until(lambda: in_front(HUB_CLASS), "The hub is not in front", 90)
 
@@ -389,6 +403,7 @@ def test_frame_limit():
     session("launch", app="cube")
     # Its window has no name to look for.
     until(lambda: api("/api/session")[1]["view"] == "app", "The game is not shown")
+    until(lambda: os.path.exists("/run/kyber/guest-play"), "A guest could not play along")
     time.sleep(1)
     free = work()
     limit(fps=30, overlay=True)

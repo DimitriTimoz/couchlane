@@ -86,6 +86,9 @@ button, input, select { font: inherit; color: inherit; }
     font-family: var(--k-font);
 }
 
+.k-dialog.invite { width: min(560px, calc(100vw - 32px)); }
+.k-dialog.invite .k-input { width: 100%; margin-bottom: 18px; }
+.k-dialog.invite .k-dialog-buttons { flex-wrap: wrap; }
 .k-dialog.watch { width: min(1100px, 94vw); max-width: none; }
 .k-dialog.watch video { display: block; width: 100%; max-height: 76vh; border-radius: 10px; background: #000; }
 .k-dialog::backdrop { background: rgb(3 5 8 / 0.72); }

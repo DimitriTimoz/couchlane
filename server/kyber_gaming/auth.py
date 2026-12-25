@@ -20,6 +20,8 @@ import time
 from . import config
 
 AUDIENCE = "kyber"
+# Kyber gives a user with this prefix a controller and nothing else.
+GUEST = "guest:"
 DOWNLOAD_AUDIENCE = "kyber-download"
 TOKEN_SECONDS = 12 * 3600
 REMEMBER_SECONDS = 30 * 86400
@@ -151,6 +153,10 @@ class Authenticator:
         expires = int(time.time()) + (REMEMBER_SECONDS if remember else TOKEN_SECONDS)
         return self._sign({"sub": self.user, "aud": AUDIENCE, "exp": expires}), expires
 
+    def issue_guest(self, invitation, expires):
+        """A login for the stream server only, see guests.py."""
+        return self._sign({"sub": GUEST + invitation, "aud": AUDIENCE, "exp": expires})
+
     def issue_download(self, path):
         """A link the browser can open directly: one file, five minutes."""
         return self._sign({"aud": DOWNLOAD_AUDIENCE, "path": path,
@@ -175,7 +181,8 @@ class Authenticator:
             return bool(sep) and self.check_password(user, password), True
         if scheme == "bearer":
             # Signatures cannot be guessed, so an expired token is not a login attempt.
-            return self._verify(value, AUDIENCE) is not None, False
+            claims = self._verify(value, AUDIENCE)
+            return claims is not None and claims.get("sub") == self.user, False
         if scheme == "kiosk":
             local = is_loopback(peer) and not is_forwarded(headers)
             return local and equal(value, self._kiosk), True

@@ -1,6 +1,6 @@
 /* How this device shows the stream. Kept in this browser. */
 
-import { handed, playerOnly } from './server.js';
+import { guest, handed, playerOnly } from './server.js';
 
 const MAX_PIXELS = 2560 * 1600;
 
@@ -46,7 +46,8 @@ export function autoSize() {
 }
 
 export function wantedSize() {
-    if (settings.resolution === 'server') return null;
+    // The host has chosen the size.
+    if (guest || settings.resolution === 'server') return null;
     if (settings.resolution === 'auto') return autoSize();
     if (settings.resolution === 'screen') return screenSize();
     return settings.resolution.split('x').map(Number);

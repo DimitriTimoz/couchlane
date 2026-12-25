@@ -254,6 +254,7 @@ function lobbyOf(server) {
         },
         downloadFile: (path, name) => download(`/api/roms/download?${new URLSearchParams({ path })}`, name),
         downloadCapture: (name) => download(`/api/captures/file?${new URLSearchParams({ name })}`, name),
+        guestLink: (token) => `https://${server.address}/webclient/#guest=${token}`,
         connect: (item, before) => start(server, item, before),
         onSystem: (info) => { if (info.network_card) invoke('remember_card', { id: server.id, address: info.network_card }).catch(() => {}); },
     });

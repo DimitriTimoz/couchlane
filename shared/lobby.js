@@ -4,11 +4,13 @@
  *
  * The page provides: api(method, path, body), picture(path) -> Promise of an address,
  * sendChunk(query, blob, signal), downloadFile(path, name), downloadCapture(name), maybe
- * watch(name) for a video, and connect(item, before), which runs ``before`` and opens the stream. It may also provide
+ * watch(name) for a video, guestLink(token) -> address for a friend, and connect(item, before),
+ * which runs ``before`` and opens the stream. It may also provide
  * deviceSettings, an element for the settings screen, onSettings() and onSystem(info).
  */
 
 import { FRAME_LIMITS, GameLibrary, artwork, collectionNames, storeName } from './library.js';
+import { showInvitation } from './invite.js';
 import { attempt, button, bytes, day, el, played, toast } from './page.js';
 
 const MARKUP = `
@@ -24,6 +26,7 @@ const MARKUP = `
             <div class="now-text"><h2 id="nowTitle"></h2><p id="nowText"></p></div>
             <button class="k-btn primary big" id="connect" type="button"></button>
             <button class="k-btn big" id="home" type="button">Home screen</button>
+            <button class="k-btn big" id="invite" type="button">Play together</button>
             <button class="k-btn big" id="closeApp" type="button" hidden>Close</button>
         </div>
         <div class="apps" id="apps" aria-label="Applications"></div>
@@ -379,6 +382,7 @@ export function createLobby(root, host) {
         else play(latest());
     });
     $('home').addEventListener('click', () => host.connect(null, () => api('POST', '/api/session', { action: 'hub' })));
+    $('invite').addEventListener('click', () => showInvitation(host));
     $('closeApp').addEventListener('click', closeApp);
     bindSettings();
     if (host.deviceSettings) $('settings').prepend(host.deviceSettings);

@@ -342,9 +342,17 @@ const tests = {
     async 'web: a failed stream returns to the settings'() {
         const page = await open(info.web);
         await page.until('!document.querySelector("#lobby").hidden');
+        await page.eval('import("./server.js").then(({ api }) => api("POST", "/api/session", { action: "launch", app: "steam-1000" })).then(() => true)');
         await page.eval('document.querySelector("#connect").click()');
         await page.until('!document.querySelector("#stage").hidden');
         await page.shot('web-connecting');
+        await page.until(`import('./server.js').then(({ api }) => api('GET', '/api/session')).then((session) => session.state === 'running')`);
+        await page.key('F10');
+        await page.until('!document.querySelector("#menuPerformance").hidden', 'the running game has a frame limit');
+        const limit = '[...document.querySelectorAll("#menuLimit button")].find((b) => b.textContent === "40")';
+        await page.eval(`${limit}.click()`);
+        await page.until(`${limit}.getAttribute('aria-pressed') === 'true'`);
+        await page.key('F10');
         await page.eval('document.querySelector("#coverCancel").click()');
         await page.until('!document.querySelector("#lobby").hidden && document.querySelector("#stage").hidden');
         await page.eval('import("./server.js").then(({ api }) => api("POST", "/api/session", { action: "stop" })).then(() => true)');
@@ -366,6 +374,7 @@ const tests = {
         await page.eval('[...document.querySelectorAll("#menuTouch button")].find((b) => b.textContent === "Controller").click()');
         assert.equal(await page.eval('navigator.getGamepads().filter(Boolean).length'), 1, 'the game sees a controller');
         await page.key('F10');
+        await page.until('!document.querySelector("#menu").hidden');
         await page.key('ArrowDown');
         assert.equal(await page.eval('document.activeElement.id'), 'menuShot');
         await page.key('ArrowRight');
@@ -377,6 +386,41 @@ const tests = {
         await page.shot('web-phone-portrait');
         assert.deepEqual(page.errors.filter((text) => text.includes('exceptionId')), []);
     },
+    async 'web: a friend is invited'() {
+        const host = await open(info.web);
+        await host.until('!document.querySelector("#login").hidden || !document.querySelector("#lobby").hidden');
+        if (await host.eval('document.querySelector("#lobby").hidden')) {
+            await host.eval(`document.querySelector('#user').value = '${info.user}'; document.querySelector('#password').value = '${info.password}'; document.querySelector('#loginForm').requestSubmit()`);
+            await host.until('!document.querySelector("#lobby").hidden');
+        }
+        await host.eval('document.querySelector("#invite").click()');
+        await host.until('document.querySelector("dialog.invite")?.open');
+        const link = await host.eval('document.querySelector("dialog.invite input").value');
+        assert.match(link, /\/webclient\/#guest=[\w.-]+$/);
+        await host.shot('web-invite');
+
+        const page = await open(link, PAD);
+        await page.until('!document.querySelector("#invited").hidden');
+        assert.ok(await page.eval('document.querySelector("#login").hidden && document.querySelector("#lobby").hidden'));
+        assert.equal(await page.eval('document.querySelector("#guestPads").textContent'), 'Your controller is ready.');
+        assert.match(await page.eval('location.hash'), /^#guest=/, 'the page can be loaded again');
+        await page.shot('web-guest');
+        await page.eval('window.asked = []; const real = window.fetch; window.fetch = (url, ...rest) => { window.asked.push(String(url)); return real(url, ...rest); }; document.querySelector("#join").click()');
+        await page.until('!document.querySelector("#stage").hidden');
+        await page.key('F10');
+        await page.until('!document.querySelector("#menu").hidden');
+        assert.equal(await page.eval(`getComputedStyle(document.querySelector('#menuHub')).display`), 'none');
+        await page.shot('web-guest-menu');
+        await page.eval('document.querySelector("#menuDisconnect").click()');
+        await page.until('!document.querySelector("#invited").hidden', 'a guest who leaves can come back');
+        assert.ok(!(await page.eval('window.asked')).some((url) => url.includes('/api/')), 'the control API is not for guests');
+
+        await host.send('Page.bringToFront');
+        await host.eval('[...document.querySelectorAll("dialog.invite button")].find((b) => b.textContent === "End the invitation").click()');
+        await host.until('!document.querySelector("dialog.invite")');
+        assert.deepEqual(host.errors, []);
+    },
+
     async 'web: opened by the desktop client, only the player is shown'() {
         const page = await open(`${info.web}&player=1&token=invalid`);
         await page.until('!document.querySelector("#stage").hidden || !document.querySelector("#over").hidden');

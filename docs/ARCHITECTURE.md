@@ -84,6 +84,7 @@ Kyber is built from its pinned release with the changes in `patches/`:
 | `kymedia-steady-bitrate` | A single frame could take two seconds of bitrate, and each change of the bitrate sent a keyframe |
 | `kyctl-compress-web-client` | The web client loads in a third of the data |
 | `kyctl-bitrate-follows-connection` | Kyber keeps the bitrate that a client asks for, even when the connection does not carry it |
+| `kyctl-guests`, `kynput-guests` | Every client of Kyber can do everything, so an invited friend would have the keyboard and the mouse |
 | `kymedia-vaapi-low-power`, `txproto-virtual-monitor`, `txproto-capability-log` | Recent Intel GPUs, displays without a monitor, less noise in the log |
 
 No queue between the encoder and the network holds more than a few frames. When the connection is too slow, the encoder
@@ -91,9 +92,25 @@ skips frames instead of sending late ones. The server notices that and lowers th
 client, then tries more from time to time. What a client asks for is only the highest bitrate, and `GET /bitrate` on the
 stream port tells the one in use.
 
+## Guests
+
+`POST /api/guests` starts an invitation, whose token is in the link that the host sends. The subject of
+this token is `guest:<invitation>`, and it opens the stream only:
+
+- The control API accepts no subject but the user, so a guest reaches no file, setting or command.
+- Kyber accepts it while `/run/kyber/invitation` names this invitation, for three guests at most. When the
+  host ends it, or after 12 hours, Kyber disconnects them within seconds.
+- The input service of a guest drops everything but the events of a controller, without the Guide button and
+  without Select and Start together, which open the menus of the host.
+- These events count only while `/run/kyber/guest-play` exists. The session manager creates it when a game is
+  in front, and not for the hub, a store, a browser or the desktop. Otherwise a controller would be enough to
+  use them.
+- A guest has an encoder and a bitrate of their own, up to 15 Mbps. The host's picture does not follow a slower
+  connection.
+
 ## Clients
 
-Only one client shows the stream at a time. The desktop client starts the native Kyber player, or, when
+The desktop client starts the native Kyber player, or, when
 there is none or when the user prefers it, a browser window that contains only the stream: no login, no
 second lobby and no second settings page.
 

@@ -3,11 +3,15 @@
  *
  * The desktop client opens this page as a bare player, without the login and the lobby,
  * which the desktop client already has. The page closes when the stream ends.
+ *
+ * A guest comes with a link and gets the stream alone too. Nothing here may then ask the
+ * control API: it refuses guests, and its port may not even be open to them.
  */
 
+import { connected } from './gamepads.js';
 import * as lobby from './lobby.js';
 import { $, screen } from './page.js';
-import { api, apiBase, login, playerOnly, remember, whenExpired } from './server.js';
+import { api, apiBase, guest, login, playerOnly, remember, whenExpired } from './server.js';
 import { connect, playing, whenEnded } from './stage.js';
 
 function logout(message = '') {
@@ -57,6 +61,20 @@ function openLobby(message) {
     lobby.open(message);
 }
 
+/** A guest waits here before and after the stream. */
+function invited(message = '') {
+    screen('invited');
+    $('invitedError').textContent = message;
+    showGuestPads();
+    $('join').focus();
+}
+function showGuestPads() {
+    const found = connected().length > 0;
+    $('guestPads').textContent = found ? 'Your controller is ready.'
+        : matchMedia('(pointer: coarse)').matches ? 'A controller appears on the screen, or connect your own.'
+            : 'Connect a controller and press one of its buttons.';
+}
+
 /** The bare player gives control back to the desktop client. */
 function finished(message) {
     if (!message) window.close();
@@ -67,17 +85,22 @@ function finished(message) {
 
 whenExpired(logout);
 whenEnded((message, kind) => {
-    if (playerOnly) finished(message);
+    if (guest) invited(kind === 'login' ? 'This invitation has ended. Ask for a new link.' : message || '');
+    else if (playerOnly) finished(message);
     else if (kind === 'login' || !login) logout(message || '');
     else openLobby(message || '');
 });
 $('overRetry').addEventListener('click', () => connect());
-window.addEventListener('gamepadconnected', lobby.showPads);
-window.addEventListener('gamepaddisconnected', lobby.showPads);
+for (const type of ['gamepadconnected', 'gamepaddisconnected']) {
+    window.addEventListener(type, lobby.showPads);
+    window.addEventListener(type, showGuestPads);
+}
+$('join').addEventListener('click', () => connect());
 lobby.setup(connect);
 $('logout').addEventListener('click', () => logout());
 
-if (playerOnly) {
+if (guest) invited();
+else if (playerOnly) {
     if (login.token) connect();
     else finished('This window must be opened from the Kyber Gaming application.');
 } else if (login?.token) openLobby();

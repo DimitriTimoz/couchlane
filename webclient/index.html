@@ -32,6 +32,16 @@
         </form>
     </section>
 
+    <section class="page" id="invited" hidden>
+        <div class="panel">
+            <h1>Play together</h1>
+            <p>A friend has invited you to their game. You see it here, and play along with your controller.</p>
+            <p id="guestPads"></p>
+            <button class="k-btn primary" id="join" type="button">Join the game</button>
+            <p class="k-error" id="invitedError" role="alert"></p>
+        </div>
+    </section>
+
     <section id="lobby" hidden></section>
 
     <!-- Added to the settings screen of the lobby. -->
@@ -104,15 +114,16 @@
                 <button class="k-btn primary" id="menuResume" type="button">Back to the game</button>
                 <div class="menu-part" id="menuWindows" hidden></div>
                 <div class="menu-part two">
-                    <button class="k-btn" id="menuHub" type="button">Home screen</button>
-                    <button class="k-btn" id="menuShot" type="button">Screenshot</button>
-                    <button class="k-btn" id="menuRecord" type="button">Record a video</button>
-                    <button class="k-btn" id="menuReplay" type="button" hidden>Save the last minute</button>
-                    <button class="k-btn" id="menuType" type="button">Type text</button>
+                    <button class="k-btn host" id="menuHub" type="button">Home screen</button>
+                    <button class="k-btn host" id="menuShot" type="button">Screenshot</button>
+                    <button class="k-btn host" id="menuRecord" type="button">Record a video</button>
+                    <button class="k-btn host" id="menuReplay" type="button" hidden>Save the last minute</button>
+                    <button class="k-btn host" id="menuType" type="button">Type text</button>
+                    <button class="k-btn host" id="menuInvite" type="button">Play together</button>
                     <button class="k-btn" id="menuFullscreen" type="button">Fullscreen</button>
                 </div>
                 <div class="menu-part" id="menuPerformance" hidden><h3>Frame limit of the game</h3><div class="keys" id="menuLimit"></div><button class="k-btn" id="menuOverlay" type="button">Measurements over the game</button></div>
-                <div class="menu-part"><h3>Press keys</h3><div class="keys" id="menuKeys"></div></div>
+                <div class="menu-part host"><h3>Press keys</h3><div class="keys" id="menuKeys"></div></div>
                 <div class="menu-part"><h3>Volume on this device</h3><div class="line"><input id="volume" type="range" min="0" max="100" step="5" aria-label="Volume"><button class="k-btn" id="menuMute" type="button">Mute</button></div></div>
                 <div class="menu-part"><h3>Quality</h3><div class="keys" id="menuQuality"></div></div>
                 <div class="menu-part"><h3>Controls on the screen</h3><div class="keys" id="menuTouch"></div></div>

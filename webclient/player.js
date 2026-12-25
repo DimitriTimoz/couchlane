@@ -33,6 +33,9 @@ const START = 12_000_000;
 // Above this, a better picture cannot be seen. In bits for each pixel.
 const ENOUGH = 0.28;
 
+// Attempts to connect again until the login is checked.
+const REFUSED = 3;
+
 const FAILURES = {
     network_error: 'The stream server cannot be reached. Check that port 8080 is open for TCP and UDP.',
     timeout: 'The stream server did not answer in time.',
@@ -73,7 +76,7 @@ export class Player {
         this.resizer = new ResizeObserver(() => this.fit());
     }
 
-    async start({ host, port, token, settings, volume }) {
+    async start({ host, port, token, settings, volume, clipboard }) {
         await ready;
         if (this.closed) return;
         const builder = new StreamingConfigBuilder();
@@ -81,7 +84,7 @@ export class Player {
             protocol: settings.transport === 'websocket' ? 'websocket' : 'kymux',
             kymux_video: 'gopstream', kymux_audio: 'unreliable_fec',
             bitrate: settings.bitrate || START, codec: settings.codec, audio_buffer: 80,
-            gamepad_force_xbox360: true, clipboard: true, inputs: true, audio: true,
+            gamepad_force_xbox360: true, clipboard, inputs: true, audio: true,
         });
         this.config = builder.build();
         this.bitrate = settings.bitrate || START;
@@ -116,6 +119,7 @@ export class Player {
             break;
         case 'reconnecting':
             this.on.reconnecting(event.attempt, event.maxAttempts);
+            if (event.attempt >= REFUSED) this.checkLogin();
             break;
         case 'reconnected':
             if (event.shouldRestartStreaming) this.show();
@@ -150,6 +154,13 @@ export class Player {
         }
         default:
         }
+    }
+
+    /** The client does not say why it cannot connect again. When the server answers and still does not
+     *  know this session after several attempts, it refused the login: it expired, or an invitation ended. */
+    async checkLogin() {
+        const response = await fetch('/bitrate').catch(() => null);
+        if (response?.status === 403) this.finish(FAILURES.unauthorized, 'login');
     }
 
     /** A canvas handed to the decoder cannot be used twice, so every start gets a new one. */

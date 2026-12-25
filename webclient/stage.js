@@ -1,11 +1,12 @@
 /* The stream and the menu over it. */
 
+import { showInvitation } from './shared/invite.js';
 import { FRAME_LIMITS, artwork } from './shared/library.js';
 import * as gamepads from './gamepads.js';
 import { nameOf, refreshSession, running, state } from './lobby.js';
 import { $, attempt, button, screen, toast } from './page.js';
 import { Player } from './player.js';
-import { api, login, picture, playerOnly } from './server.js';
+import { api, guest, guestLink, login, picture, playerOnly } from './server.js';
 import { save, settings, wantedSize } from './settings.js';
 import { TouchControls } from './touch.js';
 
@@ -45,7 +46,7 @@ export async function connect(item, before) {
         await before?.();
         await current.start({
             host: location.hostname.replace(/^\[|\]$/g, ''), port: Number(location.port) || 443,
-            token: login.token, settings, volume: settings.muted ? 0 : settings.volume,
+            token: login.token, clipboard: !guest, settings, volume: settings.muted ? 0 : settings.volume,
         });
     } catch (error) {
         current.finish(`The stream could not start: ${error.message || error}`);
@@ -115,7 +116,7 @@ function mouse({ type, dx = 0, dy = 0, button: pressed = 0, buttons = 0 }) {
 
 const touch = gamepads.options.touch = new TouchControls($('touchLayer'), {
     onMenu: () => toggleMenu(),
-    onKeyboard: () => typeText(),
+    onKeyboard: () => { if (!guest) typeText(); },
     onMouse: mouse,
     storage: {
         get: () => { try { return JSON.parse(localStorage.getItem('kyber-touch')); } catch { return null; } },
@@ -125,7 +126,8 @@ const touch = gamepads.options.touch = new TouchControls($('touchLayer'), {
 
 function showTouch() {
     const physical = Array.from(gamepads.connected()).some((pad) => pad !== touch.pad);
-    const wanted = settings.touch === 'auto' ? (matchMedia('(pointer: coarse)').matches && !physical ? 'gamepad' : 'off') : settings.touch;
+    const chosen = guest && settings.touch === 'mouse' ? 'gamepad' : settings.touch;
+    const wanted = chosen === 'auto' ? (matchMedia('(pointer: coarse)').matches && !physical ? 'gamepad' : 'off') : chosen;
     document.body.classList.toggle('touching', wanted !== 'off');
     $('cursor').hidden = true;
     if (wanted === 'off') touch.hide();
@@ -153,13 +155,13 @@ function choices(box, list, current, choose) {
 function drawMenu() {
     const { session } = state;
     const app = running();
-    $('menuTitle').textContent = app ? nameOf(app) : 'Home screen';
+    $('menuTitle').textContent = guest ? 'Play together' : app ? nameOf(app) : 'Home screen';
     const minutes = Math.floor((session?.seconds || 0) / 60);
     const s = player?.stats();
     $('menuInfo').textContent = [app && `${Math.floor(minutes / 60) ? `${Math.floor(minutes / 60)} h ` : ''}${minutes % 60} min`,
         s?.fps && `${s.fps} fps`, s?.total && `${Math.round(s.total)} ms`, s?.bitrate && `${Math.round(s.bitrate / 1e6)} Mbps`].filter(Boolean).join(', ');
     $('menuHub').hidden = session?.view === 'hub' && !session?.menu;
-    $('menuClose').hidden = !app;
+    $('menuClose').hidden = !app || guest;
     $('menuClose').textContent = app ? `Close ${nameOf(app)}` : '';
     const video = session?.video || {};
     $('menuRecord').hidden = !app;
@@ -178,7 +180,8 @@ function drawMenu() {
         choices($('menuLimit'), FRAME_LIMITS, tuned.fps, (fps) => tune({ fps }));
         $('menuOverlay').setAttribute('aria-pressed', String(tuned.overlay));
     }
-    choices($('menuQuality'), QUALITY, settings.bitrate, (value) => {
+    // The server gives a guest no more than 15 Mbps.
+    choices($('menuQuality'), guest ? [QUALITY[0], [5_000_000, '5'], [10_000_000, '10 Mbps']] : QUALITY, settings.bitrate, (value) => {
         settings.bitrate = value;
         $('bitrate').value = String(value);
         player?.setBitrate(value);
@@ -186,7 +189,8 @@ function drawMenu() {
         drawMenu();
         $('menuQuality').querySelector('[aria-pressed="true"]')?.focus();
     });
-    choices($('menuTouch'), touch.visible ? [...TOUCH, ['edit', 'Move the buttons']] : TOUCH,
+    const controls = TOUCH.filter(([value]) => !guest || value !== 'mouse');
+    choices($('menuTouch'), touch.visible ? [...controls, ['edit', 'Move the buttons']] : controls,
         touch.visible ? (touch.pad ? 'gamepad' : 'mouse') : 'off', (value) => {
             if (value !== 'edit') {
                 settings.touch = value;
@@ -198,6 +202,8 @@ function drawMenu() {
         });
     $('menuMute').textContent = settings.muted ? 'Sound on' : 'Mute';
 }
+document.body.classList.toggle('guest', guest);
+if (guest) $('menuDisconnect').textContent = 'Leave';
 
 /** The frame limit and the measurements, which change at once in the game. */
 async function tune(values) {
@@ -215,7 +221,7 @@ function openMenu() {
     $('menu').hidden = false;
     drawMenu();
     $('menuResume').focus();
-    Promise.all([refreshSession(), player?.readBitrate()]).then(() => { if (menuOpen()) drawMenu(); });
+    Promise.all([guest || refreshSession(), player?.readBitrate()]).then(() => { if (menuOpen()) drawMenu(); });
 }
 
 function closeMenu() {
@@ -266,6 +272,7 @@ $('menuReplay').addEventListener('click', async () => {
 $('menuClose').addEventListener('click', async () => {
     if (await window.kyberAsk({ title: `Close ${nameOf(running())}?`, text: 'Progress that is not saved will be lost.', action: 'Close', danger: true })) act('stop');
 });
+$('menuInvite').addEventListener('click', () => showInvitation({ api, guestLink }));
 $('menuDisconnect').addEventListener('click', () => player?.stop());
 $('menuFullscreen').addEventListener('click', () => {
     if (document.fullscreenElement) document.exitFullscreen();
@@ -433,7 +440,7 @@ function setStats(on) {
         const s = player.stats();
         if (ticks % 3 === 0) {
             player.readBitrate();
-            api('GET', '/api/telemetry').then(({ gpu, cpu_load: cpu }) => {
+            if (!guest) api('GET', '/api/telemetry').then(({ gpu, cpu_load: cpu }) => {
                 load = [gpu?.gpu_load != null && `GPU ${Math.round(gpu.gpu_load)}%`,
                     gpu?.gpu_temp != null && `${Math.round(gpu.gpu_temp)} C`, cpu != null && `CPU ${cpu}%`].filter(Boolean).join('  ');
             }).catch(() => {});

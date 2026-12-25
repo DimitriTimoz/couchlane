@@ -1,0 +1,688 @@
+diff --git a/kycontroller/src/avservices_manager.rs b/kycontroller/src/avservices_manager.rs
+index 44d20cc..64e6fff 100644
+--- a/kycontroller/src/avservices_manager.rs
++++ b/kycontroller/src/avservices_manager.rs
+@@ -166,15 +166,31 @@ async fn metrics_forwarder_loop(
+ /// avservice writes directly to that session's client endpoint via kycom.
+ #[derive(Clone, Hash, PartialEq, Eq, Debug)]
+ pub(crate) enum VideoStreamKey {
+-    Shared { display_id: u32 },
+-    Exclusive { session_id: Uuid, display_id: u32 },
++    Shared {
++        display_id: u32,
++    },
++    /// Like `Shared`, for one guest who must not slow down the others.
++    Guest {
++        session_id: Uuid,
++        display_id: u32,
++    },
++    Exclusive {
++        session_id: Uuid,
++        display_id: u32,
++    },
+ }
+ 
+ /// Audio counterpart of [`VideoStreamKey`]. Audio has no display_id.
+ #[derive(Clone, Hash, PartialEq, Eq, Debug)]
+ pub(crate) enum AudioStreamKey {
+     Shared,
+-    Exclusive { session_id: Uuid },
++    /// See [`VideoStreamKey::Guest`].
++    Guest {
++        session_id: Uuid,
++    },
++    Exclusive {
++        session_id: Uuid,
++    },
+ }
+ 
+ /// Routing identity of a single AV stream instance, attached to every event a
+@@ -206,6 +222,10 @@ pub(crate) enum VideoTopology {
+     Shared {
+         display_id: u32,
+     },
++    Guest {
++        session_id: Uuid,
++        display_id: u32,
++    },
+     Exclusive {
+         session_id: Uuid,
+         display_id: u32,
+@@ -220,6 +240,13 @@ impl VideoTopology {
+             VideoTopology::Shared { display_id } => VideoStreamKey::Shared {
+                 display_id: *display_id,
+             },
++            VideoTopology::Guest {
++                session_id,
++                display_id,
++            } => VideoStreamKey::Guest {
++                session_id: *session_id,
++                display_id: *display_id,
++            },
+             VideoTopology::Exclusive {
+                 session_id,
+                 display_id,
+@@ -233,9 +260,9 @@ impl VideoTopology {
+ 
+     fn display_id(&self) -> u32 {
+         match self {
+-            VideoTopology::Shared { display_id } | VideoTopology::Exclusive { display_id, .. } => {
+-                *display_id
+-            }
++            VideoTopology::Shared { display_id }
++            | VideoTopology::Guest { display_id, .. }
++            | VideoTopology::Exclusive { display_id, .. } => *display_id,
+         }
+     }
+ }
+@@ -243,6 +270,9 @@ impl VideoTopology {
+ /// Audio counterpart of [`VideoTopology`].
+ pub(crate) enum AudioTopology {
+     Shared,
++    Guest {
++        session_id: Uuid,
++    },
+     Exclusive {
+         session_id: Uuid,
+         kycom_uri: String,
+@@ -254,6 +284,9 @@ impl AudioTopology {
+     fn key(&self) -> AudioStreamKey {
+         match self {
+             AudioTopology::Shared => AudioStreamKey::Shared,
++            AudioTopology::Guest { session_id } => AudioStreamKey::Guest {
++                session_id: *session_id,
++            },
+             AudioTopology::Exclusive { session_id, .. } => AudioStreamKey::Exclusive {
+                 session_id: *session_id,
+             },
+@@ -610,7 +643,7 @@ impl AVServicesManager {
+         //    kycom and got an URI back; no kydup in the path, and the entry must
+         //    not already exist.
+         let (dup, kycom_uri, ipc_forwarder) = match topology {
+-            VideoTopology::Shared { .. } => {
++            VideoTopology::Shared { .. } | VideoTopology::Guest { .. } => {
+                 if let Some(stream) = self.video_streams.get_mut(&key) {
+                     if stream.config != config {
+                         warn!(
+@@ -750,7 +783,7 @@ impl AVServicesManager {
+         let key = topology.key();
+ 
+         let (dup, kycom_uri, ipc_forwarder) = match topology {
+-            AudioTopology::Shared => {
++            AudioTopology::Shared | AudioTopology::Guest { .. } => {
+                 if let Some(stream) = self.audio_streams.get_mut(&key) {
+                     return Ok((key, stream.dup.clone()));
+                 }
+diff --git a/kycontroller/src/guest.rs b/kycontroller/src/guest.rs
+new file mode 100644
+index 0000000..a1de41f
+--- /dev/null
++++ b/kycontroller/src/guest.rs
+@@ -0,0 +1,117 @@
++// Project Kyber: guest.rs
++// Copyright © 2022-2026 Kyber SAS
++// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0
++//
++// This file is both under dual license: AGPLv3 and a Commercial one.
++//
++// ----
++// This program is free software: you can redistribute it and/or modify
++// it under the terms of the GNU Affero General Public License as published by
++// the Free Software Foundation, either version 3 of the License, or
++// (at your option) any later version.
++//
++// This program is distributed in the hope that it will be useful,
++// but WITHOUT ANY WARRANTY; without even the implied warranty of
++// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++// GNU Affero General Public License for more details.
++//
++// You should have received a copy of the GNU Affero General Public License
++
++//! The bitrate that a connection carries, for every client.
++
++//! Guests: people who were invited to play along, and nothing else.
++//!
++//! A guest logs in with a token whose subject is `guest:<invitation>`. The
++//! invitation counts as long as its name is in the file that [`FILE_VARIABLE`]
++//! points to, so a host ends it by changing that file.
++//!
++//! A guest has video and audio streams of their own, so that a slow connection
++//! does not disturb the host, and an input service that only takes a gamepad.
++
++use std::time::Duration;
++
++use actix_web::web;
++use log::info;
++
++use crate::controller::{Controller, SessionEndReason};
++use crate::utils::Task;
++
++const PREFIX: &str = "guest:";
++const FILE_VARIABLE: &str = "KYBER_INVITATION_FILE";
++const CHECK_INTERVAL: Duration = Duration::from_secs(2);
++
++/// Tells the input service to take nothing but a gamepad.
++pub(crate) const INPUT_ARGUMENT: &str = "--guest";
++
++/// How many guests can be there at once.
++pub(crate) const MAX_GUESTS: usize = 3;
++
++/// The highest bitrate of a guest, in bits per second. The upload of the host
++/// carries the video of everybody.
++pub(crate) const MAX_BITRATE: u32 = 15_000_000;
++
++pub(crate) fn is_guest(username: &str) -> bool {
++    username.starts_with(PREFIX)
++}
++
++/// Whether the host still wants this user. Always true for one who is no guest.
++pub(crate) fn is_welcome(username: &str) -> bool {
++    let Some(name) = username.strip_prefix(PREFIX) else {
++        return true;
++    };
++    let invitation =
++        std::env::var_os(FILE_VARIABLE).and_then(|path| std::fs::read_to_string(path).ok());
++    is_invited(name, invitation.as_deref())
++}
++
++fn is_invited(name: &str, invitation: Option<&str>) -> bool {
++    !name.is_empty() && invitation.is_some_and(|current| current.trim() == name)
++}
++
++/// Ends the sessions of the guests once their invitation has ended.
++pub(crate) fn watch(ctrl: web::Data<Controller>) -> Task {
++    Task::spawn(async move {
++        let mut interval = tokio::time::interval(CHECK_INTERVAL);
++        loop {
++            interval.tick().await;
++            let mut guests = false;
++            ctrl.for_each_session(|session| guests |= is_guest(&session.username));
++            if !guests {
++                continue;
++            }
++            ctrl.remove_sessions_if(
++                |session| {
++                    let ended = !is_welcome(&session.username);
++                    if ended {
++                        info!("The invitation of session \"{}\" has ended", session.uid);
++                    }
++                    ended
++                },
++                SessionEndReason::Expired,
++            )
++            .await;
++        }
++    })
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn only_the_prefix_makes_a_guest() {
++        assert!(is_guest("guest:abc"));
++        assert!(!is_guest("guest"));
++        assert!(!is_guest("gamer"));
++        assert!(is_welcome("gamer"));
++    }
++
++    #[test]
++    fn an_invitation_ends_with_its_file() {
++        assert!(is_invited("abc", Some("abc\n")));
++        assert!(!is_invited("abc", Some("abcd")));
++        assert!(!is_invited("abc", Some("")));
++        assert!(!is_invited("", Some("")));
++        assert!(!is_invited("abc", None));
++    }
++}
+diff --git a/kycontroller/src/input_backend.rs b/kycontroller/src/input_backend.rs
+index 5202e87..8522988 100644
+--- a/kycontroller/src/input_backend.rs
++++ b/kycontroller/src/input_backend.rs
+@@ -45,6 +45,8 @@ pub(crate) struct InputRequest {
+     pub(crate) host_config: HostConfig,
+     pub(crate) service_config: ServiceConfig,
+     pub(crate) transport: InputTransport,
++    /// Whether to take nothing but a gamepad.
++    pub(crate) guest: bool,
+ }
+ 
+ pub(crate) struct InputStarted {
+diff --git a/kycontroller/src/inputservice.rs b/kycontroller/src/inputservice.rs
+index b95a406..abda031 100644
+--- a/kycontroller/src/inputservice.rs
++++ b/kycontroller/src/inputservice.rs
+@@ -26,6 +26,7 @@ use libkypc::{Commander, process::Process};
+ 
+ use crate::Controller;
+ use crate::error::Result;
++use crate::guest;
+ use crate::input_backend::{
+     InputBackend, InputRequest, InputSession, InputStarted, InputTransport,
+ };
+@@ -44,6 +45,7 @@ impl InputBackend for Kynputserver {
+             host_config,
+             service_config,
+             transport,
++            guest,
+         } = request;
+ 
+         let (command, forwarder) = match transport {
+@@ -70,7 +72,12 @@ impl InputBackend for Kynputserver {
+         debug!("Run Input Server");
+ 
+         let exe_path = utils::get_executable_path("kynputserver");
+-        let (_child, commander) = ctrl.process_factory.spawn(exe_path, &[]).await?;
++        let arguments = if guest {
++            vec![guest::INPUT_ARGUMENT.into()]
++        } else {
++            vec![]
++        };
++        let (_child, commander) = ctrl.process_factory.spawn(exe_path, &arguments).await?;
+         let mut handler = Handler {
+             _child,
+             commander,
+diff --git a/kycontroller/src/kymux_controller/mod.rs b/kycontroller/src/kymux_controller/mod.rs
+index d5b236f..40ba695 100644
+--- a/kycontroller/src/kymux_controller/mod.rs
++++ b/kycontroller/src/kymux_controller/mod.rs
+@@ -44,6 +44,7 @@ use tokio::sync::SetOnce;
+ 
+ use crate::config::{ListenMode, SessionMode};
+ use crate::error::{Error, Result};
++use crate::guest;
+ use crate::input_backend;
+ use crate::utils::{AbortOnDrop, Task, TypeConvert};
+ use crate::{Controller, DataPlaneBackend, StateMachineEvent, StateMachineProxy};
+@@ -408,6 +409,7 @@ async fn start_video(
+     session_id: uuid::Uuid,
+     av_services_manager: &mut crate::avservices_manager::AVServicesManager,
+     mode: SessionMode,
++    guest: bool,
+ ) -> Result<Option<Vec<StartSessionVideoResponse>>> {
+     let Some((video_protocol, ref video_request)) = request.video else {
+         return Ok(None);
+@@ -476,7 +478,14 @@ async fn start_video(
+         // `av_services_manager` creates (or reuses).
+         let (acquisition, output) = match mode {
+             SessionMode::Multi => {
+-                let topology = crate::avservices_manager::VideoTopology::Shared { display_id };
++                let topology = if guest {
++                    crate::avservices_manager::VideoTopology::Guest {
++                        session_id,
++                        display_id,
++                    }
++                } else {
++                    crate::avservices_manager::VideoTopology::Shared { display_id }
++                };
+                 let acq = av_services_manager
+                     .acquire_video(ctrl, topology, config, request.metrics)
+                     .await?;
+@@ -626,6 +635,7 @@ async fn start_audio(
+     session_id: uuid::Uuid,
+     av_services_manager: &mut crate::avservices_manager::AVServicesManager,
+     mode: SessionMode,
++    guest: bool,
+ ) -> Result<Option<StartSessionAudioResponse>> {
+     let Some(audio_protocol) = request.audio else {
+         warn!("Audio disabled");
+@@ -648,7 +658,11 @@ async fn start_audio(
+ 
+     let (acquisition, output) = match mode {
+         SessionMode::Multi => {
+-            let topology = crate::avservices_manager::AudioTopology::Shared;
++            let topology = if guest {
++                crate::avservices_manager::AudioTopology::Guest { session_id }
++            } else {
++                crate::avservices_manager::AudioTopology::Shared
++            };
+             let acq = av_services_manager.acquire_audio(ctrl, topology).await?;
+             let dup = acq
+                 .dup
+@@ -685,6 +699,7 @@ async fn start_input(
+     ctrl: &Controller,
+     request: &requests::StartRequest,
+     transport: KyTransport<'_>,
++    guest: bool,
+     host_config: kynputservice_types::HostConfig,
+ ) -> Result<Option<StartSessionInputResponse>> {
+     let Some(inputs_request) = &request.inputs else {
+@@ -724,6 +739,7 @@ async fn start_input(
+                 host_config,
+                 service_config,
+                 transport: input_backend::InputTransport::Kymux(endpoint),
++                guest,
+             },
+         )
+         .await?;
+@@ -893,8 +909,17 @@ fn run_metrics_task(
+ async fn start_session(
+     ctrl: &Controller,
+     session_id: uuid::Uuid,
+-    request: requests::StartRequest,
++    mut request: requests::StartRequest,
+ ) -> Result<StartSessionResponse> {
++    let guest = ctrl.with_session(&session_id, |s| Ok(guest::is_guest(&s.username)))?;
++    if guest {
++        request.bitrate = request.bitrate.min(guest::MAX_BITRATE);
++        request.kyrota = false;
++        if let Some(inputs) = &mut request.inputs {
++            inputs.clipboard = false;
++        }
++    }
++
+     let connection_cell;
+ 
+     let transport = if let KymuxConfig::KyProto = &request.kymux_config {
+@@ -958,6 +983,7 @@ async fn start_session(
+         session_id,
+         av_services_manager,
+         mode,
++        guest,
+     )
+     .await?;
+ 
+@@ -968,6 +994,7 @@ async fn start_session(
+         session_id,
+         av_services_manager,
+         mode,
++        guest,
+     )
+     .await?;
+ 
+@@ -977,6 +1004,7 @@ async fn start_session(
+         ctrl,
+         &request,
+         transport,
++        guest,
+         kynputservice_types::HostConfig { display_list },
+     )
+     .await?;
+diff --git a/kycontroller/src/main.rs b/kycontroller/src/main.rs
+index 328fafe..e4927ec 100644
+--- a/kycontroller/src/main.rs
++++ b/kycontroller/src/main.rs
+@@ -45,6 +45,7 @@ mod config;
+ mod controller;
+ mod error;
+ mod follow;
++mod guest;
+ mod host_events;
+ mod input_backend;
+ mod inputservice;
+@@ -191,6 +192,19 @@ async fn login(
+         return HttpResponse::Conflict().json("Another client is already connected");
+     }
+ 
++    if guest::is_guest(&auth_session.username) {
++        if !guest::is_welcome(&auth_session.username) {
++            warn!("Refusing a guest: the invitation has ended");
++            return HttpResponse::Unauthorized().finish();
++        }
++        let mut guests = 0;
++        ctrl.for_each_session(|s| guests += usize::from(guest::is_guest(&s.username)));
++        if guests >= guest::MAX_GUESTS {
++            warn!("Refusing a guest: {guests} are already there");
++            return HttpResponse::Conflict().json("Too many guests");
++        }
++    }
++
+     info!("Logging in \"{}\"...", auth_session.username);
+     let uuid = Identity::login(auth_session.expiration, &req.extensions()).unwrap();
+     let client_session = ClientSession::new(uuid, auth_session);
+@@ -522,9 +536,16 @@ pub(crate) async fn set_bitrate(
+     // Split the global bitrate evenly across `count` streams and cast to the
+     // signed type the encoder expects. `count` is assumed non-zero; the call
+     // sites guard against an empty stream set first.
+-    let split_bitrate = |count: usize| -> i32 { (request.bitrate / count as u32) as i32 };
++    let split_bitrate = |bitrate: u32, count: usize| -> i32 { (bitrate / count as u32) as i32 };
+ 
+-    let services = match ctrl.with_session(&uid, |s| Ok(s.services.clone())) {
++    let (services, bitrate) = match ctrl.with_session(&uid, |s| {
++        let highest = if guest::is_guest(&s.username) {
++            guest::MAX_BITRATE
++        } else {
++            u32::MAX
++        };
++        Ok((s.services.clone(), request.bitrate.min(highest)))
++    }) {
+         Ok(s) => s,
+         Err(err) => {
+             warn!("Session not found: {err}");
+@@ -543,7 +564,7 @@ pub(crate) async fn set_bitrate(
+     // global; log a warning since the change will affect every other client
+     // on the same display (last-writer-wins, temporary).
+     if !services.video_subscriptions.is_empty() {
+-        let per_stream = split_bitrate(services.video_subscriptions.len());
++        let per_stream = split_bitrate(bitrate, services.video_subscriptions.len());
+         let av_services_manager = ctrl.av_services_manager.lock().await;
+ 
+         for sub in &services.video_subscriptions {
+@@ -566,7 +587,7 @@ pub(crate) async fn set_bitrate(
+             }
+         }
+     } else if !services.video.is_empty() {
+-        let per_stream = split_bitrate(services.video.len());
++        let per_stream = split_bitrate(bitrate, services.video.len());
+         for avserver in &mut services.video {
+             if let Err(err) = avserver.video_set_bitrate(per_stream).await {
+                 warn!("Failed to set bitrate: {err:?}");
+@@ -577,9 +598,7 @@ pub(crate) async fn set_bitrate(
+     let _ = ctrl.with_session(&uid, |s| {
+         if let Some(s) = &s.session {
+             s.host_event_sender
+-                .send(host_events::HostEvent::BitrateChanged {
+-                    bitrate: request.bitrate,
+-                });
++                .send(host_events::HostEvent::BitrateChanged { bitrate });
+         }
+         Ok(())
+     });
+@@ -761,6 +780,7 @@ async fn real_main(config: config::Config) -> Result<()> {
+     }
+ 
+     let _session_exp_task = session::expiration::expiration_task(ctrl.clone());
++    let _guest_task = guest::watch(ctrl.clone());
+ 
+     #[cfg(feature = "kyhub")]
+     let agent_task =
+@@ -781,98 +801,96 @@ async fn real_main(config: config::Config) -> Result<()> {
+     // Clone ctrl for use after the HttpServer closure (which moves ctrl)
+     let ctrl_for_tray = ctrl.clone();
+ 
+-    let server =
+-        HttpServer::new(move || {
+-            // Actix Middleware Stack: Middleware executes in REVERSE order of .wrap() calls
+-            //
+-            // Data Flow:
+-            // Cookie → Session → IdentityInner → Identity (FromRequest)
+-            let app = App::new()
+-                .app_data(ctrl.clone())
+-                .app_data(web::JsonConfig::default().limit(1024))
+-                // Custom middleware: wraps Session in IdentityInner, enforces expiration
+-                .wrap(session::identity::middleware::IdentityMiddleware {})
+-                // Decrypts session cookie, provides Session object to downstream middleware
+-                .wrap(
+-                    SessionMiddleware::builder(CookieSessionStore::default(), cookie_key.clone())
+-                        .cookie_same_site(cookie_same_site)
+-                        .cookie_name("__HOST-SESSION".to_owned())
+-                        .build(),
+-                )
+-                .wrap(security::cop::CrossOriginProtection::new(
+-                    trusted_origins.clone(),
+-                ))
+-                .wrap(security::build_cors(&trusted_origins))
+-                .wrap(middleware::Logger::default())
+-                // Connector
+-                .service(
+-                    web::scope("/streams")
+-                        .service(streams::http::get_streams)
+-                        .service(streams::http::unregister)
+-                        .service(streams::http::register)
+-                        .service(streams::http::connect),
+-                )
+-                // Kymux
+-                .service(
+-                    web::scope("/kymux")
+-                        .service(kymux_controller::requests::start_mux)
+-                        .service(kymux_controller::requests::start_ws)
+-                        .service(kymux_controller::requests::start_session),
+-                )
+-                // RTP
+-                .service(
+-                    web::scope("/rtp")
+-                        .service(rtp::requests::hello)
+-                        .service(rtp::requests::generate_sdp)
+-                        .service(rtp::requests::start),
+-                )
+-                // Websocket
+-                .service({
+-                    let scope = web::scope("/websocket")
+-                        .service(kymux_controller::requests::ws_inputs)
+-                        .service(kymux_controller::requests::ws_video)
+-                        .service(kymux_controller::requests::ws_audio)
+-                        .service(kymux_controller::requests::ws_clock_sync)
+-                        .service(kymux_controller::requests::ws_metrics)
+-                        .service(kymux_controller::requests::ws_data);
+-
+-                    #[cfg(feature = "kyrota")]
+-                    let scope = scope.service(kymux_controller::requests::ws_kyrota);
+-
+-                    scope
+-                })
++    let server = HttpServer::new(move || {
++        // Actix Middleware Stack: Middleware executes in REVERSE order of .wrap() calls
++        //
++        // Data Flow:
++        // Cookie → Session → IdentityInner → Identity (FromRequest)
++        let app = App::new()
++            .app_data(ctrl.clone())
++            .app_data(web::JsonConfig::default().limit(1024))
++            // Custom middleware: wraps Session in IdentityInner, enforces expiration
++            .wrap(session::identity::middleware::IdentityMiddleware {})
++            // Decrypts session cookie, provides Session object to downstream middleware
++            .wrap(
++                SessionMiddleware::builder(CookieSessionStore::default(), cookie_key.clone())
++                    .cookie_same_site(cookie_same_site)
++                    .cookie_name("__HOST-SESSION".to_owned())
++                    .build(),
++            )
++            .wrap(security::cop::CrossOriginProtection::new(
++                trusted_origins.clone(),
++            ))
++            .wrap(security::build_cors(&trusted_origins))
++            .wrap(middleware::Logger::default())
++            // Connector
++            .service(
++                web::scope("/streams")
++                    .service(streams::http::get_streams)
++                    .service(streams::http::unregister)
++                    .service(streams::http::register)
++                    .service(streams::http::connect),
++            )
++            // Kymux
++            .service(
++                web::scope("/kymux")
++                    .service(kymux_controller::requests::start_mux)
++                    .service(kymux_controller::requests::start_ws)
++                    .service(kymux_controller::requests::start_session),
++            )
++            // RTP
++            .service(
++                web::scope("/rtp")
++                    .service(rtp::requests::hello)
++                    .service(rtp::requests::generate_sdp)
++                    .service(rtp::requests::start),
++            )
++            // Websocket
++            .service({
++                let scope = web::scope("/websocket")
++                    .service(kymux_controller::requests::ws_inputs)
++                    .service(kymux_controller::requests::ws_video)
++                    .service(kymux_controller::requests::ws_audio)
++                    .service(kymux_controller::requests::ws_clock_sync)
++                    .service(kymux_controller::requests::ws_metrics)
++                    .service(kymux_controller::requests::ws_data);
++
++                #[cfg(feature = "kyrota")]
++                let scope = scope.service(kymux_controller::requests::ws_kyrota);
++
++                scope
++            })
++            .service(
++                web::scope("/session")
++                    .service(login)
++                    .service(renew)
++                    .service(logout),
++            )
++            .service(capabilities)
++            .service(websocket_service)
++            .service(enumerate_displays)
++            .service(stop_streaming)
++            .service(set_bitrate)
++            .service(get_bitrate);
++
++        if let Some(webclient_root) = &webclient_root {
++            app.service(web::redirect("/webclient", "/webclient/"))
+                 .service(
+-                    web::scope("/session")
+-                        .service(login)
+-                        .service(renew)
+-                        .service(logout),
++                    web::scope("/webclient")
++                        .wrap(webclient::WebClient)
++                        // The module is a third of its size. Browsers never cache it
++                        // when the certificate is self-signed.
++                        .wrap(actix_web::middleware::Compress::default())
++                        .service(
++                            actix_files::Files::new("", webclient_root).index_file("index.html"),
++                        ),
+                 )
+-                .service(capabilities)
+-                .service(websocket_service)
+-                .service(enumerate_displays)
+-                .service(stop_streaming)
+-                .service(set_bitrate)
+-                .service(get_bitrate);
+-
+-            if let Some(webclient_root) = &webclient_root {
+-                app.service(web::redirect("/webclient", "/webclient/"))
+-                    .service(
+-                        web::scope("/webclient")
+-                            .wrap(webclient::WebClient)
+-                            // The module is a third of its size. Browsers never cache it
+-                            // when the certificate is self-signed.
+-                            .wrap(actix_web::middleware::Compress::default())
+-                            .service(
+-                                actix_files::Files::new("", webclient_root)
+-                                    .index_file("index.html"),
+-                            ),
+-                    )
+-            } else {
+-                app
+-            }
+-        })
+-        .listen_rustls_0_23(listener, server_config)?
+-        .run();
++        } else {
++            app
++        }
++    })
++    .listen_rustls_0_23(listener, server_config)?
++    .run();
+ 
+     let server_handle = server.handle();
+     let tray_enabled = tray::is_supported() && ctrl_for_tray.config.tray_enabled();
+diff --git a/kycontroller/src/rtp/mod.rs b/kycontroller/src/rtp/mod.rs
+index 7aa7784..be47d7d 100644
+--- a/kycontroller/src/rtp/mod.rs
++++ b/kycontroller/src/rtp/mod.rs
+@@ -109,6 +109,7 @@ pub async fn start(
+                     host_config,
+                     service_config,
+                     transport: input_backend::InputTransport::Tcp,
++                    guest: false,
+                 },
+             )
+             .await?;

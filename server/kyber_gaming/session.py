@@ -16,7 +16,7 @@ import time
 import traceback
 import uuid
 
-from . import clients, config, gamepads, gpu, launchers, launchers_setup, library, pad_mouse, performance, pictures, processes, records, recorder
+from . import clients, config, gamepads, gpu, guests, launchers, launchers_setup, library, pad_mouse, performance, pictures, processes, records, recorder
 from .windows import CENTER, FILL, HUB_CLASS, SHELL_CLASSES, Desktop, arrange, inside
 
 HUB_URL = f"http://127.0.0.1:{config.CONTROL_PORT}/hub/"
@@ -71,6 +71,10 @@ class Profile:
         """Whether the active window, or None, cannot be used with a controller."""
         return False
 
+    def shared(self, window):
+        """Whether guests may play in the active window, or None."""
+        return True
+
     def patience(self, app, names):
         """Seconds without a window, given the names of the running processes."""
         return self.windowless
@@ -111,6 +115,9 @@ class Steam(Profile):
     def needs_mouse(self, window):
         # Its questions and its desktop client. Big Picture fills the screen.
         return bool(window and window.is_steam and not window.fullscreen)
+
+    def shared(self, window):
+        return bool(window and not window.is_steam)
 
     def patience(self, app, names):
         # Steam also has no window while it installs an update, restarts or signs in.
@@ -185,6 +192,9 @@ class Heroic(Profile):
     stop_seconds = 8
     game = re.compile(r"wineserver|/proton |legendary|gogdl|nile|umu-run", re.I)
 
+    def shared(self, window):
+        return bool(window and "heroic" not in window.wm_class.split())
+
     def command(self, argv):
         return argv if "--no-sandbox" in argv else argv + ["--no-sandbox"]
 
@@ -207,6 +217,9 @@ class HeroicGame(Heroic):
 
 
 class Browser(Profile):
+    def shared(self, window):
+        return False
+
     def needs_mouse(self, window):
         return not (window and window.fullscreen)
 
@@ -238,6 +251,9 @@ class Rom(Profile):
 
 class DesktopMode(Profile):
     windowless = None
+
+    def shared(self, window):
+        return False
 
     def needs_mouse(self, window):
         return not (window and window.fullscreen)
@@ -328,6 +344,7 @@ class Manager:
         self.home = gamepads.HomeCombo()
         self.pad_mouse = pad_mouse.PadMouse()
         self.recorder = recorder.Recorder()
+        self.guests = guests.Gate()
         self.quit = False
         self.preview = None
         self.present = True
@@ -449,7 +466,7 @@ class Manager:
             "mouse": self.uses_mouse(), "background": bool(app and app.parked), "preview": self.preview if app else None,
             "next": self.next, "seconds": round(time.monotonic() - app.started) if app else 0,
             "video": self.recorder.status(), "error": self.error,
-            "performance": performance.status(app.app) if app else None}
+            "performance": performance.status(app.app) if app else None, "guests": guests.invited()}
 
     def request_launch(self, app, restart=False):
         argv = [] if app == "desktop" else launchers.command(app)
@@ -675,8 +692,16 @@ class Manager:
             return False
         if app.mouse is not None:
             return app.mouse
-        active = self.desktop.active_id() if self.view == "app" else app.focus
-        return app.profile.needs_mouse(next((w for w in app.windows if w.id == active), None))
+        return app.profile.needs_mouse(self.active_window())
+
+    def active_window(self):
+        active = self.desktop.active_id() if self.view == "app" else self.app.focus
+        return next((w for w in self.app.windows if w.id == active), None)
+
+    def welcomes_guests(self):
+        app = self.app
+        return bool(app and not app.stopping and app.window_seen and self.view == "app" and app.blank_since is None
+                    and not self.uses_mouse() and app.profile.shared(self.active_window()))
 
     # --- Main loop ----------------------------------------------------------
 
@@ -685,6 +710,7 @@ class Manager:
             self.update()
         finally:
             self.pad_mouse.enable(self.view == "app" and self.uses_mouse())
+            self.guests.set(self.welcomes_guests())
             self.record()
             if self.app:
                 self.tune(self.app.app)
@@ -900,6 +926,7 @@ class Manager:
             self.show_app(shown[-1].id)
 
     def shutdown(self):
+        self.guests.set(False)
         self.recorder.close()
         self.wake()
         if self.app:

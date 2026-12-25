@@ -320,6 +320,30 @@ class WindowsTest(helpers.SandboxTest):
         self.assertFalse([c for c in self.desktop.calls if c[0] == "set_state" and c[1].id == 3])
 
 
+class GuestsTest(helpers.SandboxTest):
+    def test_guests_play_only_while_a_game_is_in_front(self):
+        from kyber_gaming import session
+
+        def welcome(app, view="app", **shown):
+            manager = session.Manager.__new__(session.Manager)
+            manager.view = view
+            manager.app = Mock(profile=session.profile_of(app), stopping=None, window_seen=True, blank_since=None,
+                               mouse=None, focus=1, windows=[window(1, **shown)])
+            manager.desktop = Mock(active_id=lambda: 1)
+            return manager.welcomes_guests()
+
+        steam = {"title": "Steam Big Picture Mode", "wm_class": "steamwebhelper steam"}
+        self.assertTrue(welcome("steam-620"))
+        self.assertFalse(welcome("steam-620", view="hub"))
+        self.assertTrue(welcome("steam-bigpicture"), "a game that was started in Big Picture")
+        self.assertFalse(welcome("steam-bigpicture", **steam))
+        self.assertTrue(welcome("epic-abc"))
+        self.assertFalse(welcome("heroic", wm_class="heroic heroic"))
+        self.assertTrue(welcome("rom-nes-1"))
+        self.assertFalse(welcome("browser"))
+        self.assertFalse(welcome("desktop"))
+
+
 class PictureTest(unittest.TestCase):
     def test_png(self):
         import struct

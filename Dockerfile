@@ -48,7 +48,8 @@ RUN git clone --depth 1 --branch "${KYBER_VERSION}" https://gitlab.com/kyber.str
         /tmp/patches/kyctl-metrics-for-every-client.patch \
         /tmp/patches/kyctl-short-video-queue.patch \
         /tmp/patches/kyctl-compress-web-client.patch \
-        /tmp/patches/kyctl-bitrate-follows-connection.patch && \
+        /tmp/patches/kyctl-bitrate-follows-connection.patch \
+        /tmp/patches/kyctl-guests.patch && \
     sed -i '/git_clone "core\/kymux.git"/a git -C kymux apply /tmp/patches/kymux-slow-connections.patch || exit 1' build-linux.sh && \
     grep -q kymux-slow-connections build-linux.sh && \
     sed -i 's|git@gitlab.com:${ROOT_NAMESPACE}/|https://gitlab.com/kyber.stream/|g' build-linux.sh && \
@@ -60,7 +61,8 @@ RUN git clone --depth 1 --branch "${KYBER_VERSION}" https://gitlab.com/kyber.str
 
 # 2. Build kynput (kynputserver for remote input injection)
 WORKDIR /src/kynput
-RUN sed -i 's|git@gitlab.com:${ROOT_NAMESPACE}/|https://gitlab.com/kyber.stream/|g' build-linux.sh && \
+RUN git apply /tmp/patches/kynput-guests.patch && \
+    sed -i 's|git@gitlab.com:${ROOT_NAMESPACE}/|https://gitlab.com/kyber.stream/|g' build-linux.sh && \
     sed -i 's|git@gitlab.com:|https://gitlab.com/|g' build-linux.sh && \
     git submodule update --init --depth 1 && \
     ./build-linux.sh -s -o /opt/kyber

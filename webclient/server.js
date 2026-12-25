@@ -1,7 +1,9 @@
 /* The login and the control API of the server. */
 
 const handed = new URLSearchParams(location.hash.slice(1));
-if (location.hash) history.replaceState(null, '', location.pathname);
+/** Invited by a link: "#guest=token". It stays in the address, so that the page can be loaded again. */
+export const guest = handed.has('guest');
+if (location.hash && !guest) history.replaceState(null, '', location.pathname);
 /** Opened by the desktop client as a bare player: "#player=1&token=..." */
 export const playerOnly = handed.get('player') === '1';
 export { handed };
@@ -15,7 +17,7 @@ for (const key of ['kyber_auth_user', 'kyber_auth_pass', 'kyber_web_settings', '
     localStorage.removeItem(key);
 }
 
-export let login = playerOnly ? { token: handed.get('token') || '', user: '' } : load('kyber-login');
+export let login = guest || playerOnly ? { token: handed.get(guest ? 'guest' : 'token') || '', user: '' } : load('kyber-login');
 
 export function remember(value, keep) {
     login = value;
@@ -59,6 +61,9 @@ export async function request(method, path, { body, raw, signal } = {}) {
     if (!response.ok) throw new ApiError(answer.error || `The server answered ${response.status}`, response.status);
     return answer;
 }
+
+/** The address of this page for a friend. */
+export const guestLink = (token) => `${location.origin}${location.pathname}#guest=${token}`;
 
 export const api = (method, path, body) => request(method, path, { body });
 

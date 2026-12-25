@@ -54,6 +54,8 @@ kbd { padding: 1px 7px; border: 1px solid var(--k-line); border-radius: 5px; col
 .menu-part.two { display: grid; grid-template-columns: 1fr 1fr; }
 .keys { display: flex; flex-wrap: wrap; gap: 6px; }
 .keys .k-btn { flex: 1 0 auto; min-height: 40px; padding: 0 11px; font-size: 0.86rem; }
+.guest .host { display: none; }
+.guest .menu-part.two { grid-template-columns: 1fr; }
 .window { justify-content: flex-start; overflow: hidden; }
 .menu input[type="range"] { flex: 1; min-height: 30px; accent-color: var(--k-text); }
 .menu .end { margin-top: auto; padding-top: 10px; }

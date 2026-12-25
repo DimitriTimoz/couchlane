@@ -19,7 +19,7 @@ import time
 from unittest.mock import patch
 
 from helpers import ROOT
-from kyber_gaming import auth, config, http_api, launchers, library, performance, pictures, records, saves, telemetry, tls
+from kyber_gaming import auth, config, guests, http_api, launchers, library, performance, pictures, records, saves, telemetry, tls
 
 CREDENTIALS = {"user": "gamer", "password": "test-password", "token_key": "ab" * 32, "kiosk_token": "kiosk"}
 
@@ -52,7 +52,7 @@ class FakeSession(socketserver.StreamRequestHandler):
             # The browser of the tests always shows the hub, as if the game was left at once.
             state.update(menu=action == "menu")
         tuned = performance.status(state["app"]) if state["app"] else None
-        self.wfile.write(json.dumps({"status": "ok", **state, "performance": tuned}).encode() + b"\n")
+        self.wfile.write(json.dumps({"status": "ok", **state, "performance": tuned, "guests": guests.invited()}).encode() + b"\n")
 
 
 NAMES = """Alan Wake 2|Animal Well|Astroneer|Baldur's Gate 3|Balatro|Brotato|Celeste|Citizen Sleeper|Control|Cuphead|
@@ -168,6 +168,7 @@ def main():
     patch.multiple(saves, status=lambda: {"available": True, "running": False, "finished": int(time.time()), "error": None,
                                           "games": 4, "bytes": 9}, backups=lambda: backups).start()
     patch.object(http_api, "read_volume", lambda: 80).start()
+    patch.object(guests, "playing", lambda: 1).start()
     patch.object(telemetry, "system_info", lambda: system).start()
     patch.multiple(config, TLS_CERT=os.path.join(root, "cert.pem"), TLS_KEY=os.path.join(root, "key.pem")).start()
     with contextlib.redirect_stdout(sys.stderr):

@@ -4,7 +4,7 @@ import { createLobby } from './shared/lobby.js';
 import * as gamepads from './gamepads.js';
 import { $, button, el } from './page.js';
 import { videoCodecs } from './player.js';
-import { address, api, download, picture, request } from './server.js';
+import { address, api, download, guestLink, picture, request } from './server.js';
 import { autoSize, save, screenSize, settings } from './settings.js';
 
 let connect;
@@ -27,6 +27,7 @@ const lobby = createLobby($('lobby'), {
     downloadFile: (path, name) => download('/api/roms/download_ticket', { path }, name),
     downloadCapture: (name) => download('/api/captures/ticket', { name }, name),
     watch,
+    guestLink,
     connect: (item, before) => connect(item, before),
     deviceSettings: $('deviceSettings').content,
     onSettings: showPads,

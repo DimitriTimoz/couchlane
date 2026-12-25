@@ -1,0 +1,349 @@
+diff --git a/kynputserver/src/main.rs b/kynputserver/src/main.rs
+index cb6f1ee..9fe22a4 100644
+--- a/kynputserver/src/main.rs
++++ b/kynputserver/src/main.rs
+@@ -124,7 +124,7 @@ async fn main() -> ExitCode {
+         None => info!("No configuration file found, using defaults"),
+     }
+ 
+-    let config = match kynputservice::from_table(&table) {
++    let mut config = match kynputservice::from_table(&table) {
+         Ok(config) => config,
+         Err(e) => {
+             error!("Failed to parse configuration: {e}");
+@@ -132,6 +132,8 @@ async fn main() -> ExitCode {
+         }
+     };
+ 
++    config.guest = std::env::args().any(|argument| argument == "--guest");
++
+     // Forces a live reference to the marker symbol so the linker keeps it. The
+     // symbol sits in a custom Mach-O section (declared in the `extern` block
+     // above, defined in macos_prelogin.c) whose presence tells macOS to allow
+diff --git a/kynputservice/src/config.rs b/kynputservice/src/config.rs
+index e7a5f18..0cf7716 100644
+--- a/kynputservice/src/config.rs
++++ b/kynputservice/src/config.rs
+@@ -67,6 +67,9 @@ pub struct Config {
+     keyboard_key_repeat: Option<bool>,
+     #[serde(default)]
+     mouse_inject: MouseInject,
++    /// Whether the client is a guest. Set by the command line, not by the file.
++    #[serde(skip)]
++    pub guest: bool,
+ }
+ 
+ impl Config {
+diff --git a/kynputservice/src/guest.rs b/kynputservice/src/guest.rs
+new file mode 100644
+index 0000000..496df60
+--- /dev/null
++++ b/kynputservice/src/guest.rs
+@@ -0,0 +1,176 @@
++// Project Kyber: guest.rs
++// Copyright © 2022-2026 Kyber SAS
++// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
++//
++// This file is both under dual license: AGPLv3 and a Commercial one.
++//
++// ----
++// This program is free software: you can redistribute it and/or modify
++// it under the terms of the GNU Affero General Public License as published by
++// the Free Software Foundation, either version 3 of the License, or
++// (at your option) any later version.
++//
++// This program is distributed in the hope that it will be useful,
++// but WITHOUT ANY WARRANTY; without even the implied warranty of
++// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++// GNU Affero General Public License for more details.
++//
++// You should have received a copy of the GNU Affero General Public License
++// along with this program.  If not, see <http://www.gnu.org/licenses/>.
++
++//! A guest plays along with a gamepad, and can do nothing else.
++//!
++//! The gamepad only works while the file that [`FILE_VARIABLE`] points to
++//! exists, which is while a game is in front. The rest of the time the host
++//! chooses what happens on the screen.
++
++use std::path::PathBuf;
++use std::sync::Arc;
++use std::sync::atomic::{AtomicBool, Ordering};
++use std::time::Duration;
++
++use log::{info, warn};
++
++use kynput_rs::{GamepadButton, GamepadControl, GamepadEvent, InputType, Packet, Pipeline};
++
++const FILE_VARIABLE: &str = "KYBER_GUEST_PLAY_FILE";
++const CHECK_INTERVAL: Duration = Duration::from_millis(100);
++
++/// More gamepads than this are ignored.
++const MAX_GAMEPADS: u32 = 4;
++
++pub(crate) struct Guest {
++    playing: Arc<AtomicBool>,
++    back: bool,
++}
++
++impl Guest {
++    pub(crate) fn new(playing: Arc<AtomicBool>) -> Self {
++        Self {
++            playing,
++            back: false,
++        }
++    }
++
++    /// Whether the packet goes through.
++    pub(crate) fn accepts(&mut self, pkt: &Packet) -> bool {
++        match pkt.get_type() {
++            // To the guest, or about the connection.
++            InputType::Cursor | InputType::ControlEvent => true,
++            InputType::GamepadControl => match GamepadControl::from_packet(pkt) {
++                Some(GamepadControl::Plug { id, .. }) => id < MAX_GAMEPADS as _,
++                Some(GamepadControl::Unplug { .. }) => true,
++                None => false,
++            },
++            InputType::GamepadEvent => {
++                self.playing.load(Ordering::Acquire) && self.accepts_event(pkt)
++            }
++            _ => false,
++        }
++    }
++
++    /// Guide belongs to the menus of the host, and so do Back and Start together.
++    fn accepts_event(&mut self, pkt: &Packet) -> bool {
++        if let Some(GamepadEvent::Button { type_, pressed, .. }) = GamepadEvent::from_packet(pkt) {
++            match type_ {
++                GamepadButton::Guide => return false,
++                GamepadButton::Back => self.back = pressed,
++                GamepadButton::Start => return !(pressed && self.back),
++                _ => (),
++            }
++        }
++        true
++    }
++}
++
++/// Follows the file, and releases what is held when the guest may not play
++/// anymore.
++pub(crate) async fn follow(pipeline: Pipeline, playing: Arc<AtomicBool>) {
++    let Some(path) = std::env::var_os(FILE_VARIABLE).map(PathBuf::from) else {
++        warn!("{FILE_VARIABLE} is not set: the guest cannot play");
++        return;
++    };
++    loop {
++        let now = path.exists();
++        if playing.swap(now, Ordering::AcqRel) != now {
++            info!("The guest {} play", if now { "can" } else { "cannot" });
++            if !now && let Err(err) = pipeline.flush_keys() {
++                warn!("Failed to release the gamepad of the guest: {err}");
++            }
++        }
++        tokio::time::sleep(CHECK_INTERVAL).await;
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use kynput_rs::{InputTarget, KeyboardKey, MouseButton, MouseButtonType};
++
++    fn button(type_: GamepadButton, pressed: bool) -> Packet {
++        GamepadEvent::Button {
++            id: 0,
++            type_,
++            pressed,
++        }
++        .to_packet(InputTarget::Host)
++        .unwrap()
++    }
++
++    fn plug(id: kynput_rs::GamepadId) -> Packet {
++        GamepadControl::Plug {
++            id,
++            vendor_id: None,
++            product_id: None,
++        }
++        .to_packet(InputTarget::Host)
++        .unwrap()
++    }
++
++    #[test]
++    fn only_a_gamepad_goes_through() {
++        let mut guest = Guest::new(Arc::new(AtomicBool::new(true)));
++        let key = KeyboardKey {
++            scancode: 10,
++            pressed: true,
++        };
++        let click = MouseButton {
++            button: MouseButtonType::Left,
++            pressed: true,
++        };
++        assert!(!guest.accepts(&key.to_packet(InputTarget::Host)));
++        assert!(!guest.accepts(&click.to_packet(InputTarget::Host)));
++        assert!(guest.accepts(&plug(0)));
++        assert!(guest.accepts(&button(GamepadButton::A, true)));
++    }
++
++    #[test]
++    fn nothing_is_pressed_while_no_game_is_in_front() {
++        let playing = Arc::new(AtomicBool::new(false));
++        let mut guest = Guest::new(Arc::clone(&playing));
++        assert!(guest.accepts(&plug(0)));
++        assert!(!guest.accepts(&button(GamepadButton::A, true)));
++        playing.store(true, Ordering::Release);
++        assert!(guest.accepts(&button(GamepadButton::A, true)));
++    }
++
++    #[test]
++    fn the_menus_belong_to_the_host() {
++        let mut guest = Guest::new(Arc::new(AtomicBool::new(true)));
++        assert!(!guest.accepts(&button(GamepadButton::Guide, true)));
++        assert!(guest.accepts(&button(GamepadButton::Start, true)));
++        assert!(guest.accepts(&button(GamepadButton::Start, false)));
++        assert!(guest.accepts(&button(GamepadButton::Back, true)));
++        assert!(!guest.accepts(&button(GamepadButton::Start, true)));
++        assert!(guest.accepts(&button(GamepadButton::Start, false)));
++        assert!(guest.accepts(&button(GamepadButton::Back, false)));
++        assert!(guest.accepts(&button(GamepadButton::Start, true)));
++    }
++
++    #[test]
++    fn a_guest_has_a_few_gamepads() {
++        let mut guest = Guest::new(Arc::new(AtomicBool::new(true)));
++        assert!(guest.accepts(&plug(3)));
++        assert!(!guest.accepts(&plug(4)));
++    }
++}
+diff --git a/kynputservice/src/lib.rs b/kynputservice/src/lib.rs
+index c3039e2..e151dca 100644
+--- a/kynputservice/src/lib.rs
++++ b/kynputservice/src/lib.rs
+@@ -20,9 +20,13 @@
+ 
+ mod config;
+ mod error;
++mod guest;
+ mod pipeline_state;
+ mod utils;
+ 
++use std::sync::Arc;
++use std::sync::atomic::AtomicBool;
++
+ use log::{debug, info, warn};
+ 
+ use kynput_rs::{
+@@ -53,6 +57,7 @@ impl NetworkStreamObserver for NetworkSink {
+ struct Service {
+     pipeline: Pipeline,
+     host_network: NetworkStream,
++    guest: Option<tokio::task::JoinHandle<()>>,
+ }
+ 
+ impl Service {
+@@ -83,12 +88,22 @@ impl Service {
+ 
+         pipeline.plug_network(&host_network.clone_consumer())?;
+ 
+-        let state = Box::new(ServerPipelineState::new());
++        // Set before anything runs, so that no input of a guest gets by.
++        let playing = Arc::new(AtomicBool::new(false));
++        let guest = config
++            .guest
++            .then(|| guest::Guest::new(Arc::clone(&playing)));
++        let guest_task = config
++            .guest
++            .then(|| tokio::spawn(guest::follow(pipeline.clone(), playing)));
++
++        let state = Box::new(ServerPipelineState::new(guest));
+         pipeline.set_hook(state)?;
+ 
+         Ok(Self {
+             host_network,
+             pipeline,
++            guest: guest_task,
+         })
+     }
+ 
+@@ -103,6 +118,9 @@ impl Service {
+     }
+ 
+     fn stop(self) -> Result<()> {
++        if let Some(guest) = self.guest {
++            guest.abort();
++        }
+         self.pipeline.flush_keys()?;
+         self.pipeline.stop()?;
+ 
+diff --git a/kynputservice/src/pipeline_state.rs b/kynputservice/src/pipeline_state.rs
+index 90c1663..b4721ff 100644
+--- a/kynputservice/src/pipeline_state.rs
++++ b/kynputservice/src/pipeline_state.rs
+@@ -24,16 +24,20 @@ use std::sync::Mutex;
+ 
+ use log::{debug, error, info, warn};
+ 
++use crate::guest::Guest;
++
+ pub struct State {
+     keys: HashSet<u16>,
+     mouse_btns: HashSet<kynput_rs::MouseButtonType>,
+     gamepads: HashSet<kynput_rs::GamepadId>,
+     cursors: HashMap<u32, kynput_rs::Packet>,
++    guest: Option<Guest>,
+ }
+ 
+ impl State {
+-    pub fn new() -> Self {
++    pub fn new(guest: Option<Guest>) -> Self {
+         Self {
++            guest,
+             keys: HashSet::new(),
+             mouse_btns: HashSet::new(),
+             gamepads: HashSet::new(),
+@@ -87,6 +91,14 @@ impl State {
+     }
+ 
+     fn on_packet(&mut self, pkt: &kynput_rs::Packet) -> kynput_rs::RouterHookPacketResult {
++        if let Some(guest) = &mut self.guest
++            && !guest.accepts(pkt)
++        {
++            return kynput_rs::RouterHookPacketResult {
++                process_event: false,
++            };
++        }
++
+         let ret: Result<(), ()> = match pkt.get_type() {
+             kynput_rs::InputType::Keyboard => {
+                 if let Some(key) = kynput_rs::KeyboardKey::from_packet(pkt) {
+@@ -224,9 +236,9 @@ pub struct ServerPipelineState {
+ }
+ 
+ impl ServerPipelineState {
+-    pub fn new() -> Self {
++    pub fn new(guest: Option<Guest>) -> Self {
+         ServerPipelineState {
+-            state: Mutex::new(State::new()),
++            state: Mutex::new(State::new(guest)),
+         }
+     }
+ }
+@@ -283,7 +295,7 @@ mod tests {
+ 
+     #[test]
+     fn input_flush() {
+-        let state = ServerPipelineState::new();
++        let state = ServerPipelineState::new(None);
+ 
+         let ret_process_true = RouterHookPacketResult {
+             process_event: true,
+@@ -378,7 +390,7 @@ mod tests {
+ 
+     #[test]
+     fn cursor_sync() {
+-        let state = ServerPipelineState::new();
++        let state = ServerPipelineState::new(None);
+ 
+         let ret_process_true = RouterHookPacketResult {
+             process_event: true,

@@ -14,7 +14,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
-from . import (archives, auth, captures, config, discovery, display, gpu, ipc, keyboard, launchers,
+from . import (archives, auth, captures, config, discovery, display, gpu, guests, ipc, keyboard, launchers,
                library, performance, records, saves, storage, telemetry, tls, uploads)
 
 MAX_BODY = 1024 * 1024
@@ -183,6 +183,11 @@ def change_performance(h, body):
     h.send_json({"status": "ok", **choice})
 
 
+def invitation(h, body):
+    guests.invite() if _flag(body, "active") else guests.end()
+    h.send_json(guests.status(h.server.auth))
+
+
 def favorite(h, body):
     _known(body, *launchers.load()["items"])
     h.send_json({"status": "ok", "favorites": records.set_favorite(body["id"], _flag(body, "favorite"))})
@@ -347,6 +352,8 @@ ROUTES = {
     ("POST", "/api/library/hidden"): (hide, True),
     ("POST", "/api/library/collection"): (collect, True),
     ("POST", "/api/library/performance"): (change_performance, True),
+    ("GET", "/api/guests"): (lambda h, _: h.send_json(guests.status(h.server.auth)), True),
+    ("POST", "/api/guests"): (invitation, True),
     ("GET", "/api/settings"): (settings, True),
     ("POST", "/api/settings"): (change_settings, True),
     ("GET", "/api/saves"): (list_saves, True),

@@ -123,9 +123,9 @@ async function record(enabled) {
 }
 
 function drawMenu() {
-    const { app, windows = [], seconds, preview, paused, mouse, video = {}, performance } = state.session;
+    const { app, windows = [], seconds, preview, paused, mouse, video = {}, performance, guests } = state.session;
     const item = find(app) || { id: app, name: app };
-    const signature = JSON.stringify([app, windows, preview, paused, mouse, video.recording, video.replay > 0, video.saving, performance]);
+    const signature = JSON.stringify([app, windows, preview, paused, mouse, video.recording, video.replay > 0, video.saving, performance, guests]);
     if (signature === drawnFor) return;
     drawnFor = signature;
     const panel = menu.root.lastElementChild;
@@ -149,6 +149,8 @@ function drawMenu() {
         state.settings.volume !== null && state.settings.volume !== undefined && el('h3', { text: 'Volume' }),
         state.settings.volume !== null && state.settings.volume !== undefined && volumeSlider(state.settings.volume),
         el('div', { class: 'quick-group end' },
+            Number.isInteger(guests) && button(guests ? `End the invitation, ${guests} ${guests > 1 ? 'friends play' : 'friend plays'} along` : 'End the invitation',
+                () => run(async () => { await api('POST', '/api/guests', { active: false }); setSession(await api('GET', '/api/session')); }, 'The invitation has ended')),
             button('Go to the home screen', () => send('hub')),
             button(`Close ${item.name}`, stop, { class: 'k-btn danger' })));
     const box = $('menuPicture');
