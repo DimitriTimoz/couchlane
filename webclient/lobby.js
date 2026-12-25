@@ -32,9 +32,21 @@ const lobby = createLobby($('lobby'), {
     connect: (item, before) => connect(item, before),
     deviceSettings: $('deviceSettings').content,
     onSettings: showPads,
-    onSystem: (info) => { document.title = info.hostname; },
+    onSystem: (info) => { document.title = info.hostname; follow(info.version); },
 });
 export const { state, nameOf, running, refreshSession, open } = lobby;
+
+/** After an update of the server, load its new pages. A browser may have kept some of the old files. */
+async function follow(version) {
+    const before = localStorage.getItem('kyber-version');
+    if (before === version || lobby.uploading() || $('lobby').hidden) return;
+    localStorage.setItem('kyber-version', version);
+    if (!before) return;
+    const files = performance.getEntriesByType('resource').map((entry) => entry.name.split('#')[0])
+        .filter((url) => url.startsWith(new URL('.', location.href).href));
+    await Promise.allSettled([location.pathname, ...new Set(files)].map((url) => fetch(url, { cache: 'reload' })));
+    if (!lobby.uploading() && !$('lobby').hidden) location.reload();
+}
 
 window.addEventListener('beforeunload', (event) => { if (lobby.uploading()) event.preventDefault(); });
 

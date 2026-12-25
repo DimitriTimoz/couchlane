@@ -255,7 +255,12 @@ docker compose pull
 docker compose up -d
 ```
 
-Games and settings are in volumes and are kept. Update the desktop client at the same time.
+Games and settings are in volumes and are kept.
+
+The clients follow the server. The web client loads its new pages by itself. The desktop client, from version 2.1.0,
+installs the release with the version of the server when you open that server, then starts again. It never installs a
+version that is newer than the server, so both always match. It needs access to GitHub. A `.deb` or `.rpm` package asks
+for the password of the system. Version 2.0.0 has to be updated by hand one last time.
 
 Compare your `docker-compose.yml` with the new one if you changed it: the container does not need
 `privileged: true` anymore.

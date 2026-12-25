@@ -75,8 +75,21 @@ export function createLobby(root, host) {
 
     // --- Games ------------------------------------------------------------------------
 
+    let known = false;
+    function readSystem() {
+        return api('GET', '/api/system').then((info) => {
+            known = true;
+            $('serverName').textContent = info.hostname;
+            host.onSystem?.(info);
+            $('serverInfo').textContent = [info.gpu, info.accelerated ? '' : 'software rendering'].filter(Boolean).join(', ');
+        });
+    }
+
     async function refreshSession() {
+        const lost = state.session === null;
         state.session = await api('GET', '/api/session').catch(() => null);
+        // It was perhaps updated while it was away.
+        if (lost && state.session && known) readSystem().catch(() => {});
         drawNow();
         return state.session;
     }
@@ -373,11 +386,7 @@ export function createLobby(root, host) {
         document.addEventListener('visibilitychange', whenShown);
         $('lobbyError').textContent = message;
         show(view);
-        api('GET', '/api/system').then((info) => {
-            $('serverName').textContent = info.hostname;
-            host.onSystem?.(info);
-            $('serverInfo').textContent = [info.gpu, info.accelerated ? '' : 'software rendering'].filter(Boolean).join(', ');
-        }).catch((error) => { if (!error.handled) $('lobbyError').textContent = error.message; });
+        readSystem().catch((error) => { if (!error.handled) $('lobbyError').textContent = error.message; });
         try {
             state.apps = (await api('GET', '/api/launchers')).items;
             drawApps();

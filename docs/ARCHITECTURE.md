@@ -124,5 +124,9 @@ The desktop client starts the native Kyber player, or, when
 there is none or when the user prefers it, a browser window that contains only the stream: no login, no
 second lobby and no second settings page.
 
+The desktop client compares its version with the one of the server (`update.rs`). When the server is newer, it reads
+`latest.json` in the release with that exact version, and installs the package if its signature is right and names that
+version. The web client notices a new version and loads its files again.
+
 `shared/` holds what they have in common: `library.js`, the games, is in the hub and in both clients, and
 `lobby.js`, the other screens of a server, is in both clients. Each page gives them a way to call the API.

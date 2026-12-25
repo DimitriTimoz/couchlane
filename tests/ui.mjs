@@ -585,7 +585,7 @@ const tauri = (port, token) => `(() => {
     let awake = false;
     window.calls = [];
     const request = (path, options = {}) => fetch('http://127.0.0.1:${port}' + path, { ...options, headers: { Authorization: 'Bearer ${token}', 'Content-Type': 'application/json' } });
-    window.__TAURI__ = { core: { async invoke(command, args = {}) {
+    window.__TAURI__ = { core: { Channel: class {}, async invoke(command, args = {}) {
         window.calls.push([command, args]);
         const untrusted = { kind: 'untrusted', changed: false, certificate: { fingerprint: 'AA:BB', public_key: 'key' } };
         if (command === 'overview') return { servers, native: true, version: '9.9.9', settings: window.common ||= { resolution: 'auto', rate: 60, bitrate: 0, codec: 'h264', transport: 'quic', player: 'native', stats: false } };
@@ -609,6 +609,8 @@ const tauri = (port, token) => `(() => {
             if (!answer.ok) throw { kind: 'refused', message: value.error };
             return value;
         }
+        if (command === 'advice') return window.advice || 'nothing';
+        if (command === 'update') { args.progress.onmessage(40); await new Promise((r) => { window.finish = r; }); throw 'no space'; }
         if (command === 'download') return 'Saved as ' + args.name;
         return null;
     } } };
@@ -671,6 +673,46 @@ tests['desktop: trust, library, play, settings and wake up'] = async () => {
     await page.until('!document.querySelector("#lobby").hidden', 'a server that wakes up opens');
     assert.deepEqual(page.errors, []);
     await page.eval('window.__TAURI__.core.invoke("api", { method: "POST", path: "/api/session", body: { action: "stop" } })');
+};
+
+tests['desktop: follows the version of its server'] = async () => {
+    const answer = await open(info.web);
+    const token = await answer.eval(`import('./server.js').then(({ api }) => api('POST', '/api/auth/login', { user: '${info.user}', password: '${info.password}' })).then((a) => a.token)`);
+    const page = await open(info.desktop, `localStorage.clear(); window.advice = 'update'; ${tauri(info.port, token)}`);
+    await page.until('document.querySelectorAll("#servers .card").length === 3');
+    const openFirst = () => page.eval('document.querySelector("#servers .card .primary").click()');
+    await openFirst();
+    await page.until('document.querySelector("dialog[open] .primary")');
+    await page.eval('document.querySelector("dialog[open] .primary").click()');
+    await page.until('!document.querySelector("#updating").hidden', 'the update starts by itself');
+    assert.equal(await page.eval('document.querySelector("#updateBar").value'), 40);
+    assert.match(await page.eval('document.querySelector("#updateText").textContent'), /^Living room runs version \d/);
+    await page.shot('desktop-update');
+    await page.eval('window.finish()');
+    await page.until('document.querySelector("#updating").hidden && document.querySelector("#toast").textContent === "The update failed: no space"');
+    assert.equal(await page.eval('calls.filter(([c]) => c === "update").length'), 1, 'once');
+    assert.deepEqual(page.errors, []);
+};
+
+tests['web: loads the new pages after an update of the server'] = async () => {
+    const page = await open(info.web);
+    await page.until('!document.querySelector("#login").hidden || !document.querySelector("#lobby").hidden');
+    if (await page.eval('document.querySelector("#lobby").hidden')) {
+        await page.eval(`document.querySelector('#user').value = '${info.user}'; document.querySelector('#password').value = '${info.password}'; document.querySelector('#loginForm').requestSubmit()`);
+    }
+    await page.until('document.querySelectorAll("#games .game").length');
+    await page.until('localStorage.getItem("kyber-version")');
+    await page.eval('window.old = true; localStorage.setItem("kyber-version", "0.0.1"); import("./lobby.js").then((lobby) => { lobby.open(); })');
+    await page.until('!window.old && document.readyState === "complete"', 'the page is loaded again');
+    // The port of these tests was only in the address.
+    await page.send('Page.navigate', { url: 'about:blank' });
+    await page.send('Page.navigate', { url: info.web });
+    await page.until('document.querySelectorAll("#games .game").length');
+    assert.notEqual(await page.eval('localStorage.getItem("kyber-version")'), '0.0.1');
+    await page.eval('window.old = true; import("./lobby.js").then((lobby) => { lobby.open(); })');
+    await sleep(1500);
+    assert.equal(await page.eval('window.old'), true, 'only once');
+    assert.deepEqual(page.errors.filter((text) => text.includes('exceptionId')), []);
 };
 
 let failed = 0;

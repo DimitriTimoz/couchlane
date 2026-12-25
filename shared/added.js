@@ -36,7 +36,7 @@ export function createAdded(root, page) {
         try {
             return await task() ?? true;
         } catch (error) {
-            toast(error.message);
+            toast(error.message === 'Not found' ? 'Update the server to add games.' : error.message);
             return null;
         }
     };
