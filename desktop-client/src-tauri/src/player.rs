@@ -28,11 +28,20 @@ fn is_program(path: &Path) -> bool {
     std::fs::File::open(path).and_then(|mut file| std::io::Read::read_exact(&mut file, &mut start)).is_ok() && &start != b"#!"
 }
 
+/// The native player keeps one bitrate. The browser window follows the connection by itself.
+fn bitrate(server: &Server, settings: &Settings) -> u32 {
+    match settings.bitrate {
+        0 if server.is_local() => 40_000_000,
+        0 => 20_000_000,
+        chosen => chosen,
+    }
+}
+
 pub fn native_arguments(server: &Server, settings: &Settings, token: &str) -> Vec<String> {
     let mut arguments: Vec<String> = [
         ("--port", server.port.to_string()),
         ("--auth-token", token.to_string()),
-        ("--bitrate", settings.bitrate.to_string()),
+        ("--bitrate", bitrate(server, settings).to_string()),
         ("--video-codec", settings.codec.clone()),
         ("--protocol", if settings.transport == "websocket" { "websocket" } else { "kymux" }.to_string()),
         ("--kymux-video", "gopstream".into()),

@@ -7,26 +7,29 @@ main h2 { margin: 0 0 10px; color: var(--k-muted); font-size: 0.95rem; }
 
 #servers { flex: 1; overflow-y: auto; }
 
-.server {
+.card {
     display: flex;
     align-items: center;
     gap: 10px;
     margin-bottom: 10px;
-    padding: 16px 18px;
-    border: 1px solid var(--k-line);
-    border-radius: 12px;
+    padding-right: 18px;
+    border-radius: 14px;
     background: var(--k-surface);
 }
 
-.server-text { flex: 1; min-width: 0; }
-.server-name { overflow: hidden; font-size: 1.1rem; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
-.server-detail { color: var(--k-muted); font-size: 0.86rem; }
-.server-detail.online::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--k-ok); }
-.empty { padding: 60px 20px; border: 1px dashed var(--k-line); border-radius: 12px; color: var(--k-muted); text-align: center; }
+.card-open { flex: 1; min-width: 0; padding: 20px 22px; border: 0; border-radius: 14px; background: none; text-align: left; }
+button.card-open { cursor: pointer; }
+.card-name { overflow: hidden; font-size: 1.2rem; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.card-detail { color: var(--k-muted); font-size: 0.88rem; }
+.card-detail.online::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--k-ok); }
+.none { padding: 80px 20px; color: var(--k-muted); text-align: center; }
 
-#nearby .server { padding: 10px 18px; }
-#roms { flex: 1; }
+#nearby .card-open { padding: 12px 22px; }
 footer { display: flex; justify-content: space-between; gap: 16px; min-height: 1.4em; color: var(--k-muted); font-size: 0.82rem; }
+
+#opening { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--k-bg); }
+#opening h2 { margin: 0; font-size: 1.9rem; letter-spacing: -0.02em; }
+#opening p { margin: 6px 0 0; color: var(--k-muted); }
 
 .k-dialog form { display: flex; flex-direction: column; gap: 14px; }
 .k-dialog p:empty { display: none; }

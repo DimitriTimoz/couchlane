@@ -34,7 +34,7 @@ renders and encodes, and no monitor or dummy plug is needed.
 - **NVIDIA, AMD, Intel or no GPU**: the encoder and the display driver are chosen at startup, with a fallback when one does not work.
 - **The size of your screen**: the virtual display follows the resolution and frame rate of the client, and the bitrate follows the connection.
 - **On a phone or a tablet**: a controller and a trackpad on the screen, with buttons that can be moved.
-- **Two clients**: any recent browser, or an application for macOS, Windows and Linux with the native Kyber player. Wired Xbox controllers work on a Mac.
+- **Two clients**: any recent browser, or an application for macOS, Windows and Linux with the native Kyber player. Wired Xbox controllers work on a Mac, and a sleeping server is woken up with Wake-on-LAN.
 - **ROM library**: upload files of any size, continue after a network cut, extract archives, and get Switch keys and firmware put in the right place.
 - **Safe by default**: a password is generated when you do not choose one, every request needs a login, and the container is not privileged.
 

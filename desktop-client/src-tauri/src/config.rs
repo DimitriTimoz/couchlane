@@ -19,12 +19,23 @@ pub struct Server {
     pub fingerprint: Option<String>,
     /// Base64 SHA-256 of its public key, the form Chromium expects.
     pub public_key: Option<String>,
+    /// Hardware address of its network card, to wake it up.
+    pub network_card: Option<String>,
 }
 
 impl Server {
     pub fn control_port(&self) -> u16 {
         // Behind a reverse proxy everything shares the HTTPS port.
         self.control_port.unwrap_or(if self.port == 443 { 443 } else { 8081 })
+    }
+
+    /// Whether the server looks like it is on the same network.
+    pub fn is_local(&self) -> bool {
+        match self.host.parse::<std::net::IpAddr>() {
+            Ok(std::net::IpAddr::V4(ip)) => ip.is_private() || ip.is_link_local() || ip.is_loopback(),
+            Ok(std::net::IpAddr::V6(ip)) => ip.is_loopback() || matches!(ip.segments()[0] & 0xffc0, 0xfe80 | 0xfc00..=0xfdc0),
+            Err(_) => !self.host.contains('.') || [".local", ".lan", ".home", ".internal"].iter().any(|end| self.host.ends_with(end)),
+        }
     }
 
     /// The host as written in a URL: IPv6 addresses need brackets.
@@ -36,10 +47,11 @@ impl Server {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    /// "screen", "server" or "<width>x<height>".
+    /// "auto", "screen", "server" or "<width>x<height>".
     pub resolution: String,
     #[serde(alias = "refresh_rate", deserialize_with = "number")]
     pub rate: u32,
+    /// 0 chooses for the user.
     #[serde(deserialize_with = "number")]
     pub bitrate: u32,
     pub codec: String,
@@ -54,9 +66,9 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            resolution: "screen".into(),
+            resolution: "auto".into(),
             rate: 60,
-            bitrate: 40_000_000,
+            bitrate: 0,
             codec: "h264".into(),
             transport: "quic".into(),
             player: "native".into(),
@@ -69,13 +81,13 @@ impl Settings {
     /// Replace anything unknown, for example from an older version, with a safe value.
     pub fn cleaned(mut self) -> Self {
         let default = Self::default();
-        if self.resolution != "server" && self.size().is_none() {
+        if !["auto", "screen", "server"].contains(&self.resolution.as_str()) && self.size().is_none() {
             self.resolution = default.resolution;
         }
         if !(24..=240).contains(&self.rate) {
             self.rate = default.rate;
         }
-        if !(1_000_000..=500_000_000).contains(&self.bitrate) {
+        if self.bitrate != 0 && !(1_000_000..=500_000_000).contains(&self.bitrate) {
             self.bitrate = default.bitrate;
         }
         for (value, allowed, fallback) in [
@@ -187,13 +199,23 @@ mod tests {
         )
         .unwrap();
         assert_eq!(config.servers[0].password.as_deref(), Some("secret"));
-        assert_eq!(config.settings, Settings { rate: 120, ..Default::default() });
+        assert_eq!(config.settings, Settings { rate: 120, bitrate: 40_000_000, ..Default::default() });
     }
 
     #[test]
     fn replaces_invalid_settings() {
         let settings = parse(r#"{"settings":{"resolution":"9x9","rate":9999,"bitrate":"x","codec":"--help"}}"#).unwrap().settings;
         assert_eq!(settings, Settings::default());
+    }
+
+    #[test]
+    fn knows_the_local_network() {
+        for (host, local) in [
+            ("192.168.1.9", true), ("203.0.113.4", false), ("rig", true), ("rig.lan", true), ("play.example.com", false),
+            ("fd00::1", true), ("fe80::1", true), ("2001:db8::1", false),
+        ] {
+            assert_eq!(Server { host: host.into(), ..Default::default() }.is_local(), local, "{host}");
+        }
     }
 
     #[test]

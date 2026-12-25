@@ -48,6 +48,7 @@ struct ServerView {
     address: String,
     user: String,
     has_password: bool,
+    can_wake: bool,
 }
 
 #[derive(Serialize)]
@@ -67,6 +68,7 @@ fn overview(app: AppHandle, state: State<App>) -> Overview {
         address: format!("{}:{}", server.url_host(), server.port),
         user: server.user.clone().unwrap_or_default(),
         has_password: server.password.as_ref().is_some_and(|password| !password.is_empty()),
+        can_wake: server.network_card.is_some(),
     };
     Overview {
         servers: config.servers.iter().map(view).collect(),
@@ -84,7 +86,7 @@ fn save_server(state: State<App>, id: Option<String>, name: String, address: Str
         let mut server = position.map(|i| config.servers[i].clone()).unwrap_or_default();
         if (&server.host, server.port) != (&host, port) {
             // Another machine: what was accepted for the previous one does not apply.
-            (server.fingerprint, server.public_key, server.control_port) = (None, None, None);
+            (server.fingerprint, server.public_key, server.control_port, server.network_card) = (None, None, None, None);
             if password.is_empty() {
                 server.password = None;
             }
@@ -157,6 +159,52 @@ async fn api(state: State<'_, App>, id: String, method: String, path: String, bo
     response.json().await.map_err(|_| Failure::Unreachable { message: "The answer of the server is incomplete.".into() })
 }
 
+/// Covers and captures, which need the login.
+#[tauri::command]
+async fn picture(state: State<'_, App>, id: String, path: String) -> Result<ipc::Response, Failure> {
+    check_path(&path)?;
+    let server = state.server(&id)?;
+    let response = state.connections.get(&server).map_err(refused)?.request(&server, Method::GET, &path, |request| request).await?;
+    let data = response.bytes().await.map_err(|_| Failure::Unreachable { message: "The picture is incomplete.".into() })?;
+    Ok(ipc::Response::new(data.to_vec()))
+}
+
+/// The packet that starts a sleeping machine: 6 bytes FF, then its address 16 times.
+fn wake_packet(address: &str) -> Option<Vec<u8>> {
+    let bytes: Vec<u8> = address.split(':').map(|part| u8::from_str_radix(part, 16)).collect::<Result<_, _>>().ok()?;
+    (bytes.len() == 6).then(|| [vec![0xff; 6], bytes.repeat(16)].concat())
+}
+
+/// Remember how to wake this server up, told by the server while it is on.
+#[tauri::command]
+fn remember_card(state: State<App>, id: String, address: String) -> Result<(), String> {
+    if wake_packet(&address).is_none() || state.server(&id).is_ok_and(|server| server.network_card.as_ref() == Some(&address)) {
+        return Ok(());
+    }
+    state.change(|config| {
+        let server = config.servers.iter_mut().find(|server| server.id == id).ok_or("This server no longer exists.")?;
+        server.network_card = Some(address);
+        Ok(())
+    })
+}
+
+#[tauri::command]
+async fn wake(state: State<'_, App>, id: String) -> Result<(), Failure> {
+    let server = state.server(&id)?;
+    let packet = server.network_card.as_deref().and_then(wake_packet).ok_or_else(|| refused("Connect to this server once first."))?;
+    let send = async {
+        let socket = tokio::net::UdpSocket::bind("0.0.0.0:0").await?;
+        socket.set_broadcast(true)?;
+        for _ in 0..3 {
+            socket.send_to(&packet, "255.255.255.255:9").await?;
+        }
+        // For a server on another network, whose router forwards the packet.
+        let _ = socket.send_to(&packet, (server.host.as_str(), 9)).await;
+        Ok::<_, std::io::Error>(())
+    };
+    send.await.map_err(|_| refused("This device is not connected to a network."))
+}
+
 /// The piece of the file is the raw body of the call, so it is not converted to text.
 #[tauri::command]
 async fn send_chunk(state: State<'_, App>, request: ipc::Request<'_>) -> Result<serde_json::Value, Failure> {
@@ -187,12 +235,13 @@ fn free_path(folder: &Path, name: &str) -> PathBuf {
 #[tauri::command]
 async fn download(state: State<'_, App>, id: String, path: String, name: String) -> Result<String, Failure> {
     use tokio::io::AsyncWriteExt;
+    check_path(&path)?;
     let server = state.server(&id)?;
     let folder = dirs::download_dir().ok_or_else(|| refused("The downloads folder was not found"))?;
     let target = free_path(&folder, &name);
     let part = target.with_file_name(format!(".{}.kyber-part", target.file_name().unwrap_or_default().to_string_lossy()));
     let connection = state.connections.get(&server).map_err(refused)?;
-    let mut response = connection.request(&server, Method::GET, "/api/roms/download", |request| request.query(&[("path", &path)])).await?;
+    let mut response = connection.request(&server, Method::GET, &path, |request| request).await?;
     let result = async {
         let mut file = tokio::fs::File::create(&part).await.map_err(|e| e.to_string())?;
         while let Some(chunk) = response.chunk().await.map_err(|_| "The download was interrupted.".to_string())? {
@@ -236,6 +285,13 @@ async fn scan() -> Result<Vec<Discovered>, String> {
     Ok(found)
 }
 
+/// The same shape with at most ``limit`` pixels: more cost much and hardly show.
+fn fit(width: u32, height: u32, limit: u32) -> (u32, u32) {
+    let scale = (f64::from(limit) / (f64::from(width) * f64::from(height))).sqrt().min(1.0);
+    let even = |value: u32| (f64::from(value) * scale / 2.0).round() as u32 * 2;
+    (even(width), even(height))
+}
+
 struct Playing<'a>(&'a AtomicBool);
 
 impl Drop for Playing<'_> {
@@ -258,7 +314,9 @@ async fn play(app: AppHandle, state: State<'_, App>, window: tauri::Window, id: 
     let token = connection.login(&server).await?;
     let size = match settings.resolution.as_str() {
         "server" => None,
-        "screen" => window.current_monitor().ok().flatten().map(|monitor| (monitor.size().width & !1, monitor.size().height & !1)),
+        "auto" | "screen" => window.current_monitor().ok().flatten().map(|monitor| {
+            fit(monitor.size().width, monitor.size().height, if settings.resolution == "auto" { 2560 * 1600 } else { u32::MAX })
+        }),
         _ => settings.size(),
     };
     if let Some((width, height)) = size {
@@ -289,7 +347,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(App { config: Mutex::new(config::load()), connections: Default::default(), playing: Default::default() })
         .invoke_handler(tauri::generate_handler![
-            overview, save_server, delete_server, save_settings, trust_certificate, ping, api, send_chunk, download, scan, play
+            overview, save_server, delete_server, save_settings, trust_certificate, ping, api, picture, send_chunk, download, scan, play, remember_card, wake
         ])
         .run(tauri::generate_context!())
         .expect("the application could not start");
@@ -311,6 +369,22 @@ mod tests {
             assert_eq!(free_path(&folder, name), folder.join(expected), "{name}");
         }
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn wakes_a_server() {
+        let packet = wake_packet("02:00:5e:10:00:ff").unwrap();
+        assert_eq!((packet.len(), &packet[..7], packet[101]), (102, &[0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 2][..], 0xff));
+        for bad in ["", "02:00:5e", "zz:00:5e:10:00:ff"] {
+            assert!(wake_packet(bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn fits_large_screens() {
+        assert_eq!(fit(1920, 1080, 2560 * 1600), (1920, 1080));
+        assert_eq!(fit(3840, 2160, 2560 * 1600), (2698, 1518));
+        assert_eq!(fit(3841, 2160, u32::MAX), (3842, 2160));
     }
 
     #[test]

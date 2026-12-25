@@ -329,47 +329,83 @@ const tests = {
     },
 };
 
-const TAURI = `(() => {
-    const servers = [{ id: 'a', name: 'Living room', address: '192.0.2.5:8080', user: 'gamer', has_password: true },
-        { id: 'b', name: 'New rig', address: 'rig.lan:8080', user: 'gamer', has_password: false }];
+// The Rust side, with the real control API behind it.
+const tauri = (port, token) => `(() => {
+    const servers = [{ id: 'a', name: 'Living room', address: '192.0.2.5:8080', user: 'gamer', has_password: true, can_wake: true },
+        { id: 'b', name: 'New rig', address: 'rig.lan:8080', user: 'gamer', has_password: false, can_wake: false },
+        { id: 'c', name: 'Office', address: 'office.lan:8080', user: 'gamer', has_password: true, can_wake: true }];
     let trusted = false;
+    let awake = false;
     window.calls = [];
+    const request = (path, options = {}) => fetch('http://127.0.0.1:${port}' + path, { ...options, headers: { Authorization: 'Bearer ${token}', 'Content-Type': 'application/json' } });
     window.__TAURI__ = { core: { async invoke(command, args = {}) {
         window.calls.push([command, args]);
         const untrusted = { kind: 'untrusted', changed: false, certificate: { fingerprint: 'AA:BB', public_key: 'key' } };
-        if (command === 'overview') return { servers, native: true, version: '9.9.9', settings: { resolution: 'screen', rate: 60, bitrate: 40000000, codec: 'h264', transport: 'quic', player: 'native', stats: false } };
-        if (command === 'scan') return [{ name: 'Office', address: '192.0.2.9:8080' }];
+        if (command === 'overview') return { servers, native: true, version: '9.9.9', settings: { resolution: 'auto', rate: 60, bitrate: 0, codec: 'h264', transport: 'quic', player: 'native', stats: false } };
+        if (command === 'scan') return [{ name: 'Attic', address: '192.0.2.9:8080' }];
         if (command === 'trust_certificate') { trusted = true; return null; }
-        if (command === 'ping') { if (!trusted) throw untrusted; return 3.2; }
-        if (command === 'play') { if (!trusted) throw untrusted; await new Promise((r) => setTimeout(r, 400)); return null; }
-        if (command === 'api') return { breadcrumbs: [{ name: 'ROMs', path: '' }], folders: [], files: [], free_formatted: '1 GB' };
+        if (command === 'wake') { setTimeout(() => { awake = true; }, 500); return null; }
+        if (command === 'ping' && args.id === 'c' && !awake) throw { kind: 'unreachable', message: 'The server cannot be reached.' };
+        if (['ping', 'play', 'api', 'picture'].includes(command) && !trusted) throw untrusted;
+        if (command === 'ping') return 3.2;
+        if (command === 'play') { await new Promise((r) => setTimeout(r, 400)); return null; }
+        if (command === 'picture') return (await request(args.path)).arrayBuffer();
+        if (command === 'api') {
+            const answer = await request(args.path, { method: args.method, body: args.body && JSON.stringify(args.body) });
+            const value = await answer.json();
+            if (!answer.ok) throw { kind: 'refused', message: value.error };
+            return value;
+        }
+        if (command === 'download') return 'Saved as ' + args.name;
         return null;
     } } };
 })()`;
 
-tests['desktop: trust, play, settings and library'] = async () => {
-    const page = await open(info.desktop, TAURI);
-    await page.until('document.querySelectorAll("#servers .server").length === 2');
+tests['desktop: trust, library, play, settings and wake up'] = async () => {
+    const answer = await open(info.web);
+    const token = await answer.eval(`import('./server.js').then(({ api }) => api('POST', '/api/auth/login', { user: '${info.user}', password: '${info.password}' })).then((a) => a.token)`);
+    const page = await open(info.desktop, tauri(info.port, token));
+    await page.until('document.querySelectorAll("#servers .card").length === 3');
     await page.until('!document.querySelector("#nearby").hidden');
+    const click = (server, label) => page.eval(`[...document.querySelectorAll('#servers .card')][${server}].querySelectorAll('button').forEach((b) => { if (b.textContent === '${label}') b.click(); })`);
+    const press = (text, root = '#lobby') => page.eval(`[...document.querySelectorAll('${root} button')].find((b) => b.textContent === '${text}').click()`);
+    await page.until('[...document.querySelectorAll("#servers button")].some((b) => b.textContent === "Wake up" && !b.hidden)');
     await page.shot('desktop');
-    const click = (server, label) => page.eval(`[...document.querySelectorAll('#servers .server')][${server}].querySelectorAll('button').forEach((b) => { if (b.textContent === '${label}') b.click(); })`);
-    await click(1, 'Play');
+    await click(1, 'Open');
     await page.until('document.querySelector("#serverDialog").open', 'a missing password is asked');
     await page.shot('desktop-server');
     await page.eval('document.querySelector("#serverCancel").click()');
-    await click(0, 'Play');
+    await click(0, 'Open');
     await page.until('document.querySelector("dialog[open] p")?.textContent.includes("AA:BB")', 'the certificate is shown');
     await page.shot('desktop-trust');
     await page.eval('document.querySelector("dialog[open] .primary").click()');
-    await page.until('calls.filter(([c]) => c === "play").length === 2', 'plays after the certificate was accepted');
-    assert.equal(await page.eval('[...document.querySelectorAll("#servers .primary")].every((b) => b.disabled)'), true, 'one stream at a time');
-    await page.until('[...document.querySelectorAll("#servers .primary")].every((b) => !b.disabled)');
-    await page.eval('document.querySelector("#openSettings").click()');
+    await page.until('document.querySelectorAll("#games .game").length > 60', 'the library is shown after the certificate was accepted');
+    await page.until('document.querySelectorAll("#games .pictured").length > 5');
+    await page.shot('desktop-games');
+    await page.eval('document.querySelector("#games .game").click()');
+    await page.until('document.querySelector("#details").open');
+    await press('Play', '#details');
+    await page.until('!document.querySelector("#opening").hidden');
+    await page.shot('desktop-opening');
+    await page.until('document.querySelector("#opening").hidden');
+    assert.deepEqual(await page.eval('calls.filter(([c, a]) => c === "play" || a.path === "/api/session" && a.method === "POST").map(([c]) => c)'), ['api', 'play'], 'the game starts, then the stream');
+    await page.until('document.querySelector("#connect").textContent === "Resume"');
+    await press('Picture');
     await page.shot('desktop-settings');
     await page.eval('document.querySelector("#settingsForm").elements.rate.value = "120"; document.querySelector("#settingsForm").requestSubmit()');
-    await page.until('calls.some(([c, a]) => c === "save_settings" && a.settings.rate === "120" && a.settings.bitrate === "40000000")');
-    await click(0, 'ROMs');
-    await page.until('document.querySelector("#roms .roms-message")');
+    await page.until('calls.some(([c, a]) => c === "save_settings" && a.settings.rate === "120" && a.settings.bitrate === "0")');
+    await press('Captures');
+    await page.until('document.querySelectorAll("#captures figure").length === 5');
+    await press('Download');
+    await page.until('document.querySelector("#toast").textContent.startsWith("Saved as")');
+    await press('Files');
+    await page.until('document.querySelectorAll(".roms-row").length >= 3');
+    await press('Servers');
+    await page.until('!document.querySelector("#homeView").hidden');
+    await page.until('[...document.querySelectorAll("#servers button")].some((b) => b.textContent === "Wake up" && !b.hidden)');
+    await click(2, 'Wake up');
+    await page.until('!document.querySelector("#lobby").hidden', 'a server that wakes up opens');
+    await page.eval('window.__TAURI__.core.invoke("api", { method: "POST", path: "/api/session", body: { action: "stop" } })');
     assert.deepEqual(page.errors, []);
 };
 
