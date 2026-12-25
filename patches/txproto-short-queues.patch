@@ -1,0 +1,78 @@
+diff --git a/src/encode.c b/src/encode.c
+index d52336d..36c1b67 100644
+--- a/src/encode.c
++++ b/src/encode.c
+@@ -866,6 +866,13 @@ static int encoder_ioctx_ctrl_cb(AVBufferRef *event_ref, void *callback_ctx,
+             int bitrate = atoi(bitrate_str);
+ 
+             sp_log(ctx, SP_LOG_INFO, "Change bitrate to %d\n", bitrate);
++            // Keep the proportions of the rate control buffer
++            if (ctx->avctx->bit_rate > 0) {
++                ctx->avctx->rc_buffer_size =
++                    av_rescale(ctx->avctx->rc_buffer_size, bitrate, ctx->avctx->bit_rate);
++                ctx->avctx->rc_max_rate =
++                    av_rescale(ctx->avctx->rc_max_rate, bitrate, ctx->avctx->bit_rate);
++            }
+             ctx->avctx->bit_rate = bitrate;
+         } else if (!strcmp(command, "force_idr")) {
+             sp_log(ctx, SP_LOG_INFO, "Force IDR\n");
+diff --git a/src/net.c b/src/net.c
+index 6f5acee..299c8e5 100644
+--- a/src/net.c
++++ b/src/net.c
+@@ -93,6 +93,17 @@ net_socket(void) {
+     return sock;
+ }
+ 
++bool
++net_set_send_buffer(socket_t sock, int size) {
++    if (setsockopt(sock, SOL_SOCKET, SO_SNDBUF, (const void *) &size,
++                   sizeof(size)) == SOCKET_ERROR) {
++        net_perror("setsockopt(SO_SNDBUF)");
++        return false;
++    }
++
++    return true;
++}
++
+ bool
+ net_connect(socket_t sock, uint32_t addr, uint16_t port) {
+     SOCKADDR_IN sin;
+diff --git a/src/net.h b/src/net.h
+index c7275b9..5850b52 100644
+--- a/src/net.h
++++ b/src/net.h
+@@ -38,6 +38,9 @@ net_cleanup(void);
+ socket_t
+ net_socket(void);
+ 
++bool
++net_set_send_buffer(socket_t socket, int size);
++
+ bool
+ net_connect(socket_t socket, uint32_t addr, uint16_t port);
+ 
+diff --git a/src/packet_sink.c b/src/packet_sink.c
+index c94bd6d..b4e7ade 100644
+--- a/src/packet_sink.c
++++ b/src/packet_sink.c
+@@ -253,7 +253,7 @@ sp_packet_sink_alloc(void) {
+ 
+     pthread_mutex_init(&ctx->lock, NULL);
+     ctx->src_packets =
+-        sp_packet_fifo_create(ctx, 60, PACKET_FIFO_BLOCK_NO_INPUT | PACKET_FIFO_BLOCK_MAX_OUTPUT);
++        sp_packet_fifo_create(ctx, 2, PACKET_FIFO_BLOCK_NO_INPUT | PACKET_FIFO_BLOCK_MAX_OUTPUT);
+     if (!ctx->src_packets)
+         goto error;
+ 
+@@ -368,6 +368,10 @@ sp_packet_sink_init(AVBufferRef *ctx_ref, struct tx_metrics *metrics) {
+         return -1;
+     }
+ 
++    // Frames that wait in a buffer are late: when the network is slow, the
++    // encoder must notice it and skip some.
++    net_set_send_buffer(ctx->socket, 64 * 1024);
++
+     ok = net_connect(ctx->socket, host, port);
+     if (!ok) {
+         net_close(ctx->socket);

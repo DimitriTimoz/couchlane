@@ -1,0 +1,69 @@
+diff --git a/kycontroller/src/kydup.rs b/kycontroller/src/kydup.rs
+index 090efaa..9cbc4a9 100644
+--- a/kycontroller/src/kydup.rs
++++ b/kycontroller/src/kydup.rs
+@@ -70,6 +70,10 @@ const DEFAULT_CAPACITY: usize = 32;
+ /// broadcast's lag point.
+ const BACKPRESSURE_THRESHOLD: usize = 20;
+ 
++/// The same for video. A frame that waits is shown late, so on a slow
++/// connection it is better that the encoder skips some after a short queue.
++const VIDEO_BACKPRESSURE_THRESHOLD: usize = 2;
++
+ /// Fallback wakeup for the backpressure gate: it is normally woken by
+ /// [`GatedReceiver`], this only guards against a missed wakeup.
+ const BACKPRESSURE_GATE_FALLBACK: Duration = Duration::from_secs(1);
+@@ -205,6 +209,7 @@ impl ProtocolEndpointDriver for KydupVideoUpstreamDriver {
+         Ok(ProtocolSend::new(KydupBroadcastSendDriver::new(
+             tx,
+             Arc::clone(&self.notify),
++            VIDEO_BACKPRESSURE_THRESHOLD,
+         )))
+     }
+ }
+@@ -298,6 +303,7 @@ impl ProtocolEndpointDriver for KydupAudioUpstreamDriver {
+         Ok(ProtocolSend::new(KydupBroadcastSendDriver::new(
+             tx,
+             Arc::clone(&self.notify),
++            BACKPRESSURE_THRESHOLD,
+         )))
+     }
+ }
+@@ -322,23 +328,25 @@ struct KydupBroadcastSendDriver {
+     tx: broadcast::Sender<AVBroadcast>,
+     headers: Arc<HeaderPackets>,
+     notify: Arc<Notify>,
++    threshold: usize,
+ }
+ 
+ impl KydupBroadcastSendDriver {
+-    fn new(tx: broadcast::Sender<AVBroadcast>, notify: Arc<Notify>) -> Self {
++    fn new(tx: broadcast::Sender<AVBroadcast>, notify: Arc<Notify>, threshold: usize) -> Self {
+         Self {
+             tx,
+             headers: Arc::new(HeaderPackets::default()),
+             notify,
++            threshold,
+         }
+     }
+ 
+     /// Block the upstream push until the slowest output's backlog
+-    /// (`broadcast::Sender::len()`) drops below [`BACKPRESSURE_THRESHOLD`]: a
++    /// (`broadcast::Sender::len()`) drops below the threshold: a
+     /// lagging output throttles the whole shared stream.
+     async fn await_backpressure(&self) {
+         loop {
+-            if self.tx.len() < BACKPRESSURE_THRESHOLD {
++            if self.tx.len() < self.threshold {
+                 return;
+             }
+             let notified = self.notify.notified();
+@@ -346,7 +354,7 @@ impl KydupBroadcastSendDriver {
+             // Arm before re-reading so a wakeup racing in right now is
+             // captured rather than lost between the check and the await.
+             notified.as_mut().enable();
+-            if self.tx.len() < BACKPRESSURE_THRESHOLD {
++            if self.tx.len() < self.threshold {
+                 return;
+             }
+             tokio::select! {
