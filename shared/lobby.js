@@ -179,7 +179,8 @@ export function createLobby(root, host) {
             browse: () => { dialog.close(); play(find('browser')); }, canBrowse: Boolean(find('browser')?.installed),
             sendChunk: host.sendChunk,
         });
-        dialog.addEventListener('close', () => addedPanel.stop(), { once: true });
+        // This event comes late: the dialog may already be open again.
+        dialog.onclose = () => { if (!dialog.open) addedPanel.stop(); };
         open(addedPanel);
         if (!dialog.open) dialog.showModal();
     }
