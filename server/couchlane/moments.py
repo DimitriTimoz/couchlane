@@ -257,7 +257,8 @@ class Snapshot:
         stem = os.path.splitext(os.path.basename(argv[-1]))[0]
 
         def states():
-            return _found(self.app, "states", stem, ".state*")
+            # The emulator writes the automatic one when it closes, perhaps right now. It is not touched.
+            return [path for path in _found(self.app, "states", stem, ".state*") if not path.endswith((".state.auto", ".state.auto.png"))]
         # The emulator only writes to the slot of the player, which gets its content back.
         kept = {}
         for path in states():

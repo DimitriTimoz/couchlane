@@ -530,13 +530,14 @@ class Manager:
                        "playing": {**app.moment, "friend": app.friend} if app and app.moment else None}}
 
     def play_moment(self, moment, friend):
+        # Before anything else: the command prepares the folder that a running moment uses.
+        if friend and (self.app or self.next or guests.players()[0]):
+            return {"status": "error", "error": "Somebody is using the server. Try again later"}
         try:
             moments.command(moment)
         except moments.MomentError as e:
             return {"status": "error", "error": str(e)}
         name = moments.PREFIX + moment
-        if friend and (self.app or self.next or guests.players()[0]):
-            return {"status": "error", "error": "Somebody is using the server. Try again later"}
         result = self.request_launch(name, restart=True)
         if friend and self.app and self.app.app == name:
             self.app.friend = True

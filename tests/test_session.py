@@ -166,8 +166,9 @@ class WindowsTest(helpers.SandboxTest):
 
     def test_a_friend_waits_while_somebody_plays(self):
         from couchlane import session
-        with patch.object(session.moments, "command", return_value=["retroarch"]):
+        with patch.object(session.moments, "command", return_value=["retroarch"]) as command:
             reply = self.manager.handle({"action": "play-moment", "id": "0123456789abcdef", "friend": True})
+        command.assert_not_called()
         self.assertEqual(reply["error"], "Somebody is using the server. Try again later")
         self.assertEqual(self.manager.app.app, "game")
 

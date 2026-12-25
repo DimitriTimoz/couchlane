@@ -63,6 +63,16 @@ class MomentTest(SandboxTest):
         self.take()
         self.assertEqual(os.listdir(self.states), [])
 
+    def test_a_game_that_closes_meanwhile_keeps_its_last_state(self):
+        name = "games/retroarch/states/Nestopia/Some Game [!].state.auto"
+        self.write(name, b"yesterday")
+
+        class Closing(Emulator):
+            def flush(emulator):
+                self.write(name, b"just now")
+        self.take(Closing(self.states))
+        self.assertEqual(self.read(name), b"just now")
+
     def test_a_game_with_the_same_name_on_another_console(self):
         self.write("games/retroarch/saves/Another/Some Game [!].srm", b"not mine")
         self.assertEqual(self.read(f"games/moments/{self.take()}/save"), b"progress")
