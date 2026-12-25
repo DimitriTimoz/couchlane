@@ -151,7 +151,7 @@ Everything works, but games are drawn by the CPU. This is enough for the interfa
     |   |-- keys/         Switch encryption keys (prod.keys, title.keys)
     |   |-- firmware/     Extracted firmware components (.nca)
     |   `-- mods/         Custom game modifications
-    |-- ps1/, ps2/, n64/, snes/, nes/, gba/, megadrive/, arcade/
+    |-- nes/, snes/, n64/, gb/, gba/, nds/, megadrive/, mastersystem/, pcengine/, ps1/, ps2/, arcade/
     |-- switch -> eglantine/games   (Backwards-compatibility symlink)
     `-- saves/            Emulator saves and memory states
 ```
@@ -165,7 +165,13 @@ archives.
 Switch keys (`*.keys`) and firmware (`.nca`) are copied to the folders of the emulator after an upload or an
 extraction.
 
-RetroArch starts without any core. Install the core of each console from Online Updater.
+Games in these folders are in the library, with one collection for each console. A picture with the same name as
+the game, such as `Some Game.png` next to `Some Game.sfc`, is its cover.
+
+The image has a core for NES, Super Nintendo, Game Boy, Game Boy Advance, Nintendo DS, Mega Drive, Master System,
+Game Gear, PC Engine and PlayStation, which also needs its BIOS in `bios/`. For Nintendo 64, PlayStation 2, PSP
+(`psp/`), Dreamcast (`dreamcast/`), GameCube (`gamecube/`) and arcade games, install a core in RetroArch with
+Online Updater. The games appear once there is a core for them.
 
 ### Saves
 

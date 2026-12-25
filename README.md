@@ -27,7 +27,7 @@ Kyber Gaming runs your games on a Linux server and streams them with
 [Kyber](https://gitlab.com/kyber), the low-latency protocol made by VideoLAN developers. The GPU
 renders and encodes, and no monitor or dummy plug is needed.
 
-- **Made for large libraries**: the games of Steam, Epic, GOG and Amazon in one place, with covers, collections, search, sorting and a jump to any letter. Choose a game and it starts, without passing through its store.
+- **Made for large libraries**: the games of Steam, Epic, GOG, Amazon and your consoles in one place, with covers, collections, search, sorting and a jump to any letter. Choose a game and it starts, without passing through its store.
 - **One menu for everything**: Steam, Heroic, RetroArch, Eglantine (Nintendo Switch), a browser and a desktop. Hold the Guide button for the quick menu: windows of the game, screenshot, text, volume. Going back to the home screen leaves the game running.
 - **Your saves are kept**: they are backed up after each game with [Ludusavi](https://github.com/mtkennerly/ludusavi), and any of the last five versions can be restored.
 - **Nobody is playing**: pause the game, or close it after a time you choose.
