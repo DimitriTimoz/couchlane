@@ -71,6 +71,23 @@ The encoder is tested before it is used. `kyber-gaming doctor` shows what was ch
 - The hub gets its own token, valid until the container restarts, through the address fragment.
 - The desktop client pins the certificate that the user accepted.
 
+## Stream
+
+Kyber is built from its pinned release with the changes in `patches/`:
+
+| Patch | Why |
+| :--- | :--- |
+| `kyctl-repeated-audio-config` | A client that received the audio configuration twice stopped its sound |
+| `kyctl-metrics-for-every-client` | Only the first client of a stream received the times of the frames, so the others could not follow their connection |
+| `kyctl-short-video-queue`, `txproto-short-queues`, `kymux-slow-connections` | Seconds of video waited in buffers, and on a slow connection the picture stopped for good |
+| `kymedia-steady-bitrate` | A single frame could take two seconds of bitrate, and each change of the bitrate sent a keyframe |
+| `kyctl-compress-web-client` | The web client loads in a third of the data |
+| `kymedia-vaapi-low-power`, `txproto-virtual-monitor`, `txproto-capability-log` | Recent Intel GPUs, displays without a monitor, less noise in the log |
+
+No queue between the encoder and the network holds more than a few frames. When the connection is too slow, the encoder
+skips frames instead of sending late ones, and `webclient/adapt.js` lowers the bitrate within seconds. It starts at
+12 Mbps and grows quickly while everything arrives in time.
+
 ## Clients
 
 Only one client shows the stream at a time. The desktop client starts the native Kyber player, or, when
