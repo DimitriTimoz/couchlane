@@ -106,6 +106,7 @@ def _default_roots():
         {"path": os.path.join(config.GAMES_DIR, "retroarch"), "store": "other"},
         {"path": os.path.join(config.GAMES_DIR, "steam"), "store": "steam"},
         {"path": os.path.join(config.GAMES_DIR, "heroic"), "store": "other"},
+        {"path": os.path.join(config.GAMES_DIR, "added/*/prefix"), "store": "otherWine"},
     ]
 
 

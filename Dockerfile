@@ -255,13 +255,23 @@ RUN curl -fsSL --retry 3 -o /tmp/mangohud.tar.gz \
         tar -x --no-same-owner --no-overwrite-dir -C / ./usr/lib/mangohud ./usr/share/vulkan/implicit_layer.d && \
     rm -f /tmp/mangohud.tar.gz
 
-# 11. The gamer user replaces the default user of the base image
+# 11. umu runs the Windows games that come from no store. It downloads Proton when one is added
+ARG UMU_VERSION=1.4.4
+ARG UMU_SHA256=eb590691841f7fad3fc3ad8fd5db4ccb87849fe7948e62b28ece7a4ee48cc851
+RUN curl -fsSL --retry 3 -o /tmp/umu.tar \
+        "https://github.com/Open-Wine-Components/umu-launcher/releases/download/${UMU_VERSION}/umu-launcher-${UMU_VERSION}-zipapp.tar" && \
+    printf '%s  %s\n' "$UMU_SHA256" /tmp/umu.tar | sha256sum -c - && \
+    tar -xOf /tmp/umu.tar umu/umu-run > /usr/local/bin/umu-run && \
+    chmod 755 /usr/local/bin/umu-run && \
+    rm -f /tmp/umu.tar
+
+# 12. The gamer user replaces the default user of the base image
 RUN userdel -r ubuntu 2>/dev/null || true; \
     groupadd -f render && groupadd -f input && \
     useradd -m -s /bin/bash -u 1000 -U gamer && \
     usermod -aG video,audio,input,render gamer
 
-# 12. Kyber and the project files
+# 13. Kyber and the project files
 COPY --from=kyber-builder /opt/kyber /opt/kyber
 
 COPY config/openbox/themes/ /usr/share/themes/

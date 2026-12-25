@@ -19,6 +19,14 @@ EXTENSIONS = {
 }
 
 
+# The folder of the downloads has a name that no ROM folder has.
+DOWNLOADS = "@downloads"
+
+
+def downloads():
+    return os.path.join(config.GAMES_DIR, "downloads")
+
+
 class StorageError(Exception):
     def __init__(self, message, code=400):
         super().__init__(message)
@@ -34,7 +42,7 @@ def format_bytes(size):
     return f"{size:.1f} TB"
 
 
-def _inside(base, path):
+def inside(base, path):
     base, path = os.path.realpath(base), os.path.realpath(path)
     return path == base or path.startswith(base.rstrip("/") + "/")
 
@@ -42,7 +50,7 @@ def _inside(base, path):
 def resolve(path):
     """Turn a client path into (absolute path, clean relative path).
 
-    ROMs are at the root and BIOS files below ``bios/``. Raises StorageError when the
+    ROMs are at the root, BIOS files below ``bios/`` and downloads below ``@downloads/``. Raises StorageError when the
     path leaves these folders, directly or through a symbolic link."""
     if path is None:
         raise StorageError("A path is required")
@@ -61,19 +69,21 @@ def resolve(path):
         parts = parts[1:]
     if parts and parts[0] == "bios":
         base, inner = bios, parts[1:]
+    elif parts and parts[0] == DOWNLOADS:
+        base, inner = os.path.abspath(downloads()), parts[1:]
     else:
         base, inner = roms, parts
     full = os.path.join(base, *inner)
     # The parent is checked, so a broken or outside link can still be deleted by name.
-    if not _inside(base, os.path.dirname(full) if inner else full):
+    if not inside(base, os.path.dirname(full) if inner else full):
         raise StorageError("Access denied", 403)
     return full, "/".join(parts)
 
 
 def resolve_existing(path):
     full, rel = resolve(path)
-    base = config.BIOS_DIR if rel.split("/")[0] == "bios" else config.ROMS_DIR
-    if not os.path.exists(full) or not _inside(base, full):
+    base = {"bios": config.BIOS_DIR, DOWNLOADS: downloads()}.get(rel.split("/")[0], config.ROMS_DIR)
+    if not os.path.exists(full) or not inside(base, full):
         raise StorageError("Not found", 404)
     return full, rel
 
@@ -161,7 +171,7 @@ def delete(path):
     if path is None or not str(path).strip():
         raise StorageError("A path is required")
     full, rel = resolve(path)
-    if rel in ("", "bios"):
+    if rel in ("", "bios", DOWNLOADS):
         raise StorageError("This folder cannot be deleted", 403)
     if not os.path.lexists(full):
         raise StorageError("Not found", 404)

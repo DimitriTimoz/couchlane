@@ -28,6 +28,8 @@ def main():
     commands.add_parser("control", help="run the control API (service)")
     steam = commands.add_parser("run-steam", help="prepare and run Steam (internal)")
     steam.add_argument("argv", nargs=argparse.REMAINDER)
+    own = commands.add_parser("run-added", help="run a game that comes from no store (internal)")
+    own.add_argument("game")
     args = parser.parse_args()
 
     if args.command == "setup":
@@ -48,6 +50,9 @@ def main():
     if args.command == "run-steam":
         from . import steam_bootstrap
         return steam_bootstrap.run(args.argv)
+    if args.command == "run-added":
+        from . import added
+        return added.run(args.game)
 
     from . import ipc
     if args.command == "screenshot":

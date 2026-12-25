@@ -14,7 +14,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
-from . import (archives, auth, captures, config, discovery, display, gpu, guests, ipc, keyboard, launchers,
+from . import (added, archives, auth, captures, config, discovery, display, gpu, guests, ipc, keyboard, launchers,
                library, microphone, performance, records, saves, storage, telemetry, tls, uploads)
 
 MAX_BODY = 1024 * 1024
@@ -140,6 +140,13 @@ def games(h, _):
                       "seconds": max(game["seconds"], own["seconds"]), "favorite": game["id"] in favorites,
                       "hidden": game["id"] in hidden, "performance": performance.status(game["id"]),
                       "collections": [name for name, ids in collections.items() if game["id"] in ids]})
+    waiting = added.installing()
+    for game in found:
+        if game["id"] in waiting:
+            game["progress"] = waiting.pop(game["id"])[1]
+    found += [{"id": key, "store": "own", "name": name, "size": 0, "last_played": 0, "seconds": 0, "installed": False,
+               "progress": progress, "cover": False, "hero": False, "launcher": None, "favorite": False, "hidden": False,
+               "performance": None, "collections": []} for key, (name, progress) in waiting.items()]
     disk = shutil.disk_usage(config.GAMES_DIR)
     h.send_json({"games": found, "activity": played, "favorites": favorites,
                  "disk": {"free": disk.free, "total": disk.total}})
@@ -202,6 +209,29 @@ def change_settings(h, body):
         h.send_json(records.change_settings(body))
     except ValueError as e:
         raise ApiError(400, str(e)) from None
+
+
+# --- Games that come from no store ------------------------------------------------
+
+def _not_running(game):
+    if ipc.status().get("app") == game:
+        raise ApiError(409, "Close the game first")
+
+
+def add_file(h, body):
+    if body.get("update") is not None:
+        _not_running(body["update"])
+    h.send_json(added.install(body.get("file"), body.get("name"), body.get("update")))
+
+
+def change_added(h, body):
+    _not_running(body.get("id"))
+    h.send_json(added.change(body.get("id"), body))
+
+
+def remove_added(h, body):
+    _not_running(body.get("id"))
+    h.send_json(added.remove(body.get("id")))
 
 
 # --- Saves -----------------------------------------------------------------
@@ -365,6 +395,17 @@ ROUTES = {
     ("POST", "/api/library/hidden"): (hide, True),
     ("POST", "/api/library/collection"): (collect, True),
     ("POST", "/api/library/performance"): (change_performance, True),
+    ("GET", "/api/added"): (_json(added.listing), True),
+    ("GET", "/api/added/game"): (_json(added.details, "id"), True),
+    ("GET", "/api/added/folders"): (_json(added.folders), True),
+    ("POST", "/api/added/download"): (_json(added.download, "url"), True),
+    ("POST", "/api/added/cancel"): (_json(added.cancel, "id"), True),
+    ("POST", "/api/added/delete-download"): (_json(added.delete_download, "name"), True),
+    ("POST", "/api/added/install"): (add_file, True),
+    ("POST", "/api/added/adopt"): (_json(added.adopt, "folder", "name"), True),
+    ("POST", "/api/added/change"): (change_added, True),
+    ("POST", "/api/added/remove"): (remove_added, True),
+    ("POST", "/api/added/cover"): (_json(added.set_cover, "id", "file"), True),
     ("GET", "/api/guests"): (lambda h, _: h.send_json(guests.status(h.server.auth)), True),
     ("POST", "/api/guests"): (invitation, True),
     ("GET", "/api/settings"): (settings, True),
@@ -691,6 +732,7 @@ def main():
     context.load_cert_chain(config.TLS_CERT, config.TLS_KEY)
     authenticator = auth.Authenticator.load()
     discovery.start()
+    added.clean()
     threading.Thread(target=uploads.run_cleanup, daemon=True, name="uploads").start()
     threading.Thread(target=watch_sessions, daemon=True, name="saves").start()
     try:

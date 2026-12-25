@@ -16,7 +16,7 @@ import time
 import traceback
 import uuid
 
-from . import clients, config, gamepads, gpu, guests, launchers, launchers_setup, library, pad_mouse, performance, pictures, processes, records, recorder
+from . import added, clients, config, gamepads, gpu, guests, launchers, launchers_setup, library, pad_mouse, performance, pictures, processes, records, recorder
 from .windows import CENTER, FILL, HUB_CLASS, SHELL_CLASSES, Desktop, arrange, inside
 
 HUB_URL = f"http://127.0.0.1:{config.CONTROL_PORT}/hub/"
@@ -235,6 +235,13 @@ class Browser(Profile):
         path = os.path.join(config.HOME, ".config/google-chrome/Default/Preferences")
         if not os.path.exists(path):
             config.write_json(path, {"browser": {"custom_chrome_frame": False}}, 0o600, manager.owner)
+        # What it downloads can then be installed from the library.
+        settings = config.read_json(path)
+        if isinstance(settings, dict) and isinstance(settings.setdefault("download", {}), dict) \
+                and not settings["download"].get("default_directory"):
+            os.makedirs(added.downloads(), exist_ok=True)
+            settings["download"]["default_directory"] = added.downloads()
+            config.write_json(path, settings, 0o600, manager.owner)
 
 
 class RetroArch(Profile):
@@ -259,6 +266,26 @@ class DesktopMode(Profile):
         return not (window and window.fullscreen)
 
 
+class AddedGame(Profile):
+    """A game that comes from no store, or its installer."""
+    windowless = 20
+    start_seconds = 600
+    game = re.compile(r"wineserver|umu-run", re.I)
+    setup = False
+
+    def __init__(self, app=""):
+        self.app = app
+
+    def prepare(self, manager):
+        self.setup = added.is_setup(self.app)
+
+    def shared(self, window):
+        return not self.setup
+
+    def needs_mouse(self, window):
+        return self.setup
+
+
 PROFILES = {
     "steam": Steam, "steam-bigpicture": BigPicture, "heroic": Heroic, "browser": Browser,
     "retroarch": RetroArch, "desktop": DesktopMode,
@@ -270,6 +297,8 @@ def profile_of(app):
         return SteamGame()
     if re.match(r"(epic|gog|amazon|sideload)-", app):
         return HeroicGame()
+    if app.startswith(added.PREFIX):
+        return AddedGame(app)
     if app.startswith("rom-"):
         return Rom()
     return PROFILES.get(app, Profile)()

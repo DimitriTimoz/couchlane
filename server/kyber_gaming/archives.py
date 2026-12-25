@@ -11,12 +11,12 @@ from . import config, storage
 MIN_FREE = 1024 ** 3
 
 
-def _seven_zip():
+def seven_zip():
     return shutil.which("7z") or shutil.which("7zz") or shutil.which("7za")
 
 
-def _listed_size(tool, archive):
-    res = subprocess.run([tool, "l", "-slt", "-p", archive], capture_output=True, text=True,
+def listed_size(tool, archive, options=()):
+    res = subprocess.run([tool, "l", "-slt", "-p", *options, archive], capture_output=True, text=True,
                          errors="replace", timeout=120)
     if res.returncode != 0:
         raise storage.StorageError("This archive is damaged or protected by a password")
@@ -44,14 +44,15 @@ def _check_tree(root):
             os.chmod(path, 0o755 if stat.S_ISDIR(mode) else 0o644)
 
 
-def _merge(src, dst, written):
+def merge(src, dst, written):
+    """Move everything from ``src`` into ``dst``, over the files with the same names."""
     for entry in list(os.scandir(src)):
         target = os.path.join(dst, entry.name)
-        if entry.is_dir():
+        if entry.is_dir(follow_symlinks=False):
             if os.path.islink(target) or (os.path.lexists(target) and not os.path.isdir(target)):
                 raise storage.StorageError(f"{entry.name} already exists and is not a folder", 409)
             os.makedirs(target, exist_ok=True)
-            _merge(entry.path, target, written)
+            merge(entry.path, target, written)
         else:
             if os.path.isdir(target) and not os.path.islink(target):
                 raise storage.StorageError(f"{entry.name} already exists and is a folder", 409)
@@ -80,11 +81,11 @@ def extract(path, delete_archive=False):
         raise storage.StorageError("This is not an archive")
     if storage.file_type(full) != "archive" and not full.lower().endswith(".iso"):
         raise storage.StorageError("This archive format is not supported")
-    tool = _seven_zip()
+    tool = seven_zip()
     if not tool:
         raise storage.StorageError("7-Zip is not installed on the server", 500)
     folder = os.path.dirname(full)
-    needed = _listed_size(tool, full)
+    needed = listed_size(tool, full)
     if shutil.disk_usage(folder).free < needed + MIN_FREE:
         raise storage.StorageError(
             f"Not enough disk space, {storage.format_bytes(needed)} are needed", 507)
@@ -104,7 +105,7 @@ def extract(path, delete_archive=False):
             source = work
         _check_tree(source)
         written = []
-        _merge(source, folder, written)
+        merge(source, folder, written)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     install_switch_files(written)

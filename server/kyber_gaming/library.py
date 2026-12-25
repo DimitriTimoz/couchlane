@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from urllib.parse import unquote, urlparse
 
-from . import config, roms
+from . import added, config, roms
 
 CACHE_TTL = 5.0
 MAX_FILE_BYTES = 16 * 1024 * 1024
@@ -939,6 +939,11 @@ def _scan_roms(watched: set[str]) -> list[_GameRecord]:
             for data, command, cover in roms.scan(watched)]
 
 
+def _scan_added(watched: set[str]) -> list[_GameRecord]:
+    return [_GameRecord(data=data, command=command, cover=cover, hero=None)
+            for data, command, cover in added.scan(watched)]
+
+
 # --- Public API and cache ------------------------------------------------
 
 
@@ -956,7 +961,7 @@ def _load() -> _CacheEntry:
     watched: set[str] = set()
     by_id: dict[str, _GameRecord] = {}
 
-    for scanner in (_scan_steam, _scan_heroic, _scan_roms):
+    for scanner in (_scan_steam, _scan_heroic, _scan_roms, _scan_added):
         try:
             for rec in scanner(watched):
                 by_id[rec.data["id"]] = rec
