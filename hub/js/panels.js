@@ -32,6 +32,7 @@ export function showOptions(item) {
     sheet.replaceChildren(cover, el('h2', { text: item.name }), el('p', { text: facts(item).join(', ') }),
         el('div', { class: 'sheet-list' },
             button(active ? 'Resume' : item.setup ? 'Run its installer' : 'Play', act(() => play(item)), { class: 'k-btn primary', 'data-first': true }),
+            !active && item.resumes && button('Start from the beginning', act(() => play(item, true))),
             active && !item.moment && button('Restart', act(() => play(item, true))),
             active && button('Close', act(stop)),
             !item.moment && button(item.favorite ? 'Remove from favorites' : 'Add to favorites', act(() => toggleFavorite(item))),

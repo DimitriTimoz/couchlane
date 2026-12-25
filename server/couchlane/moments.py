@@ -62,7 +62,7 @@ def _public(moment, info):
             "clip": os.path.isfile(os.path.join(path, FILES["clip"])),
             "picture": os.path.isfile(os.path.join(path, FILES["picture"])),
             "message": info.get("message") or "",
-            "installed": _runner(info["app"]) is not None}
+            "installed": runner(info["app"]) is not None}
 
 
 def listing():
@@ -125,7 +125,7 @@ def shared(moment):
 
 # --- Games -------------------------------------------------------------------
 
-def _runner(app):
+def runner(app):
     """Command of a game that can be continued from its exact state, or None."""
     argv = library.command(app) if app.startswith("rom-") else None
     return argv if argv and os.path.basename(argv[0]) == "retroarch" else None
@@ -153,7 +153,7 @@ def playing(app):
 
 def available(app):
     try:
-        return _runner(source(app)) is not None
+        return runner(source(app)) is not None
     except MomentError:
         return False
 
@@ -164,15 +164,15 @@ def _settings(name, values):
     return path
 
 
-def listening(argv):
-    """The command of a game, which then takes requests on its standard input."""
-    return [*argv[:-1], "--appendconfig", _settings("retroarch-live.cfg", LISTEN), argv[-1]]
+def listening(argv, values):
+    """The command of a game with these settings, which then takes requests on its standard input."""
+    return [*argv[:-1], "--appendconfig", _settings("retroarch-live.cfg", {**LISTEN, **values}), argv[-1]]
 
 
 def command(moment):
     """Command that continues a moment, away from the saves of the player."""
     info = _read(moment)
-    argv = _runner(info["app"])
+    argv = runner(info["app"])
     if not argv:
         raise MomentError("The game of this moment is not installed", 409)
     private, stem = _private(), os.path.splitext(os.path.basename(argv[-1]))[0]
@@ -228,7 +228,7 @@ class Snapshot:
             self.error = str(e)
 
     def _take(self, pipe):
-        argv = _runner(source(self.app))
+        argv = runner(source(self.app))
         if not argv:
             raise MomentError("This game cannot be continued from a moment")
         stem = os.path.splitext(os.path.basename(argv[-1]))[0]

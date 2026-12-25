@@ -106,6 +106,8 @@ class WindowsTest(helpers.SandboxTest):
                                  name=Mock(return_value="game"))
         patcher.start()
         self.addCleanup(patcher.stop)
+        self.players = patch.object(session.guests, "players", return_value=(1, 0)).start()
+        self.addCleanup(patch.stopall)
         self.now = 1000.0
         clock = patch.object(session.time, "monotonic", lambda: self.now)
         clock.start()
@@ -267,6 +269,21 @@ class WindowsTest(helpers.SandboxTest):
             connected.return_value = 0
             self.wait(400)
             self.assertEqual(self.manager.status()["state"], "stopping")
+
+    def test_an_open_page_is_not_a_player(self):
+        from couchlane import session
+        self.open(2)
+        with patch.object(session.clients, "connected", return_value=1):
+            self.wait(300)
+            self.assertTrue(self.manager.status()["connected"])
+            self.players.return_value = (0, 0)
+            self.wait(50)
+            self.assertTrue(self.manager.status()["connected"], "the page opens before the game")
+            self.wait(20)
+            self.assertFalse(self.manager.status()["connected"])
+            self.players.return_value = (0, 1)
+            self.wait(4)
+            self.assertTrue(self.manager.status()["connected"])
 
     def test_the_controller_is_a_mouse_where_it_is_needed(self):
         from couchlane import session

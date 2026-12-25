@@ -22,7 +22,7 @@ import time
 from unittest.mock import patch
 
 from helpers import ROOT
-from couchlane import added, archives, auth, config, guests, http_api, launchers, library, microphone, moments, performance, pictures, records, saves, telemetry, tls
+from couchlane import added, archives, auth, config, guests, http_api, launchers, library, microphone, moments, performance, pictures, records, resume, saves, telemetry, tls
 
 CREDENTIALS = {"user": "gamer", "password": "test-password", "token_key": "ab" * 32, "kiosk_token": "kiosk"}
 
@@ -207,7 +207,8 @@ def main():
             "app": games[game]["id"], "name": games[game]["name"], "when": now - i * 50000, "message": message})
     with open(os.path.join(root, f"moments/{1:016}/clip.mp4"), "wb") as f:
         f.write(bytes(4000))
-    patch.object(moments, "_runner", lambda app: ["retroarch", app]).start()
+    patch.object(resume, "games", lambda: {games[0]["id"]}).start()
+    patch.object(moments, "runner", lambda app: ["retroarch", app]).start()
     backups = [{"game": name, "backups": [{"id": f"backup-{i}", "when": int(time.time()) - i * 90000, "bytes": 40000} for i in range(3)]}
                for name in NAMES[:4]]
     patch.multiple(saves, status=lambda: {"available": True, "running": False, "finished": int(time.time()), "error": None,

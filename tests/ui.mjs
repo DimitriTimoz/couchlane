@@ -332,7 +332,11 @@ const tests = {
         await page.shot('web-games');
         await page.eval('document.querySelector("#games .game").click()');
         await page.until('document.querySelector("#details").open');
+        const actions = 'document.querySelector("#details").textContent';
+        assert.ok(!(await page.eval(actions)).includes('from the beginning'));
         await page.shot('web-details');
+        await page.eval(`document.querySelector("#details").close(); document.querySelector('[data-id="steam-1000"]').click()`);
+        assert.ok((await page.eval(actions)).includes('Start from the beginning'));
         await page.eval('document.querySelector("#details").close()');
         const tab = (name) => page.eval(`[...document.querySelectorAll('#tabs button')].find((b) => b.textContent === '${name}').click()`);
         await tab('Moments');

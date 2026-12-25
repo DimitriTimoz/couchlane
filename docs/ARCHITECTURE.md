@@ -41,6 +41,7 @@ they are, and conflicts are kept in a separate folder.
 | `session`, `windows`, `processes`, `gamepads` | Hub and applications, one at a time |
 | `recorder`, `captures` | Videos and screenshots, in `/games/captures`. The last minute is kept in `/dev/shm` |
 | `moments` | States of console games to continue from, and their links, in `/games/moments` |
+| `resume` | Lets RetroArch load the state of the last time, while the save of the cartridge is still the same |
 | `performance` | Frame limit and measurements of a game, made by MangoHud, which reads its file again while the game runs |
 | `pad_mouse` | Uses a controller as a mouse, and draws the pointer that the stream does not have |
 | `http_api`, `auth`, `ipc` | Control API, logins, link to the session manager |

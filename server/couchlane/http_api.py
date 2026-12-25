@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from . import (added, archives, auth, captures, config, discovery, display, gpu, guests, ipc, keyboard, launchers,
-               library, microphone, moments, performance, records, saves, storage, telemetry, tls, uploads)
+               library, microphone, moments, performance, records, resume, saves, storage, telemetry, tls, uploads)
 
 MAX_BODY = 1024 * 1024
 MAX_PICTURE = 64 * 1024 * 1024
@@ -133,12 +133,14 @@ def games(h, _):
     """Installed games, with the time played through this server."""
     played, favorites, hidden = records.activity(), records.favorites(), records.hidden()
     collections = records.collections()
+    left = resume.games() if records.settings()["resume"] else ()
     found = []
     for game in library.games():
         own = played.get(game["id"], {"last": 0, "seconds": 0})
         found.append({**game, "last_played": max(game["last_played"], own["last"]),
                       "seconds": max(game["seconds"], own["seconds"]), "favorite": game["id"] in favorites,
                       "hidden": game["id"] in hidden, "performance": performance.status(game["id"]),
+                      "resumes": game["id"] in left,
                       "collections": [name for name, ids in collections.items() if game["id"] in ids]})
     waiting = added.installing()
     for game in found:
@@ -146,7 +148,7 @@ def games(h, _):
             game["progress"] = waiting.pop(game["id"])[1]
     found += [{"id": key, "store": "own", "name": name, "size": 0, "last_played": 0, "seconds": 0, "installed": False,
                "progress": progress, "cover": False, "hero": False, "launcher": None, "favorite": False, "hidden": False,
-               "performance": None, "collections": []} for key, (name, progress) in waiting.items()]
+               "performance": None, "resumes": False, "collections": []} for key, (name, progress) in waiting.items()]
     disk = shutil.disk_usage(config.GAMES_DIR)
     h.send_json({"games": found, "activity": played, "favorites": favorites,
                  "disk": {"free": disk.free, "total": disk.total}})

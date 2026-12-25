@@ -325,7 +325,7 @@ $('menuMore').addEventListener('click', () => {
     if (!$('menuRest').hidden) $('menuRest').scrollIntoView({ block: 'nearest' });
 });
 $('menuClose').addEventListener('click', async () => {
-    if (await window.couchlaneAsk({ title: `Close ${nameOf(running())}?`, text: 'Progress that is not saved will be lost.', action: 'Close', danger: true })) act('stop');
+    if (await window.couchlaneAsk({ title: `Close ${nameOf(running())}?`, text: state.session.resumes ? 'It goes on from here the next time.' : 'Progress that is not saved will be lost.', action: 'Close', danger: true })) act('stop');
 });
 $('menuInvite').addEventListener('click', () => showInvitation({ api, guestLink }));
 $('menuDisconnect').addEventListener('click', () => player?.stop());

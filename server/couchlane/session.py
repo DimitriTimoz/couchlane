@@ -17,7 +17,7 @@ import time
 import traceback
 import uuid
 
-from . import added, clients, config, gamepads, gpu, guests, launchers, launchers_setup, library, moments, pad_mouse, performance, pictures, processes, records, recorder
+from . import added, clients, config, gamepads, gpu, guests, launchers, launchers_setup, library, moments, pad_mouse, performance, pictures, processes, records, recorder, resume
 from .windows import CENTER, FILL, HUB_CLASS, SHELL_CLASSES, Desktop, arrange, inside
 
 HUB_URL = f"http://127.0.0.1:{config.CONTROL_PORT}/hub/"
@@ -30,6 +30,7 @@ TITLE_BAR = 26
 # A lost connection comes back within seconds, so a game is not frozen at once.
 FREEZE_SECONDS = 45
 SAVE_SECONDS = 60
+PAGE_SECONDS = 60
 # A friend who left does not keep the server, and neither does one who never leaves.
 FRIEND_LEFT_SECONDS, FRIEND_SECONDS = 30, 3600
 TICK = 0.25
@@ -399,6 +400,7 @@ class Manager:
         self.seen_twice = 0
         self.alone_since = None
         self.checked = 0.0
+        self.page_since = None
         self.screen = None
         self.moment = {"saving": False, "last": None, "error": None}
         moments.clean()
@@ -521,6 +523,7 @@ class Manager:
             "next": self.next, "seconds": round(time.monotonic() - app.started) if app else 0,
             "video": self.recorder.status(), "error": self.error,
             "performance": performance.status(app.app) if app else None, "guests": guests.invited(),
+            "resumes": bool(app and app.pipe and not app.moment and records.settings()["resume"]),
             "moment": {**self.moment, "available": bool(app and app.pipe and not app.friend),
                        "playing": {**app.moment, "friend": app.friend} if app and app.moment else None}}
 
@@ -589,13 +592,13 @@ class Manager:
                 return {"status": "ok", **self.status()}
             if self.hand_over(app):
                 return {"status": "ok", **self.status()}
-            self.next = app
+            self.next, self.next_fresh = app, restart
             self.show_hub()
             self.stop_app()
         elif self.app:
-            self.next = app
+            self.next, self.next_fresh = app, restart
         else:
-            self.launch(app)
+            self.launch(app, restart)
         return {"status": "ok", **self.status()}
 
     @staticmethod
@@ -609,7 +612,7 @@ class Manager:
                 return None
         return launchers.command(app)
 
-    def launch(self, app):
+    def launch(self, app, fresh=False):
         profile = profile_of(app)
         self.app = Session(app, profile)
         self.placed.clear()
@@ -630,7 +633,7 @@ class Manager:
                 if argv is None:
                     raise OSError("it is not installed anymore")
                 if app.startswith("rom-") and moments.available(app):
-                    argv = moments.listening(argv)
+                    argv = moments.listening(argv, resume.settings(app, records.settings()["resume"], fresh))
                 listens = "--appendconfig" in argv
                 self.app.pipe = self.spawn(profile.command(argv), self.app.id, app, listens)
         except OSError as e:
@@ -691,6 +694,8 @@ class Manager:
         self.error = error
         if self.app:
             self.save_activity(self.app)
+            if self.app.pipe and not self.app.moment:
+                self.remember_state(self.app)
             if self.app.friend:
                 # The link was for this moment, not for what is played next.
                 guests.end()
@@ -703,7 +708,7 @@ class Manager:
         self.menu = False
         upcoming, self.next = self.next, None
         if upcoming:
-            self.launch(upcoming)
+            self.launch(upcoming, self.next_fresh)
         else:
             self.show_hub()
 
@@ -912,7 +917,7 @@ class Manager:
                 print("[session] The friend has left the moment.")
                 self.stop_app()
         # The health check connects for an instant. A player stays.
-        self.seen_twice = self.seen_twice + 1 if clients.connected() != 0 else 0
+        self.seen_twice = self.seen_twice + 1 if self.somebody(now) else 0
         if self.seen_twice >= 2:
             self.present, self.alone_since = True, None
             self.wake()
@@ -941,6 +946,19 @@ class Manager:
                 app.frozen = alive
                 processes.freeze(alive)
 
+    def somebody(self, now):
+        """Whether there is a player. A page that is only open, such as the list of the games, is
+        connected to the same port, and counts for a minute: a player opens it first."""
+        connected = clients.connected()
+        if connected == 0:
+            self.page_since = None
+            return False
+        if connected is None or any(guests.players()):
+            self.page_since = now
+            return True
+        self.page_since = self.page_since or now
+        return now - self.page_since < PAGE_SECONDS
+
     def wake(self):
         if self.app and self.app.frozen:
             print(f"[session] Continuing {self.app.app}.")
@@ -953,6 +971,13 @@ class Manager:
             app.unsaved += elapsed
             if app.unsaved >= SAVE_SECONDS:
                 self.save_activity(app)
+
+    @staticmethod
+    def remember_state(app):
+        try:
+            resume.closed(app.app, time.monotonic() - app.started, bool(app.stopping))
+        except OSError as e:
+            print(f"[session] Where the game was left is not known: {e}")
 
     @staticmethod
     def save_activity(app):

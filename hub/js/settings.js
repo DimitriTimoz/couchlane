@@ -84,6 +84,7 @@ export class Settings {
             row('The running game', 'Counts from the moment nobody is connected. A download in progress is never interrupted.',
                 choice(IDLE, set.idle_minutes, (value) => this.change({ idle_minutes: value }))),
             row('Pause it', 'Freezes the game after 45 seconds and continues when you are back. Online games lose their connection.', toggle('pause')),
+            row('Go on where you left', 'Console games open at the exact place where you closed them. Their options can start them from the beginning.', toggle('resume')),
             el('h2', { text: 'Videos' }),
             row('Keep the last minute', 'Adds the video of what led to it to every moment you save. Costs a little of the graphics card while you play.', toggle('replay')),
             el('h2', { text: 'Sound' }),

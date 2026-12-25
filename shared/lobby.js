@@ -49,6 +49,7 @@ const MARKUP = `
                     </label>
                 </div>
                 <label class="check"><input id="pause" type="checkbox"> Pause the game until you are back</label>
+                <label class="check"><input id="resume" type="checkbox"> Console games go on where you closed them</label>
             </section>
             <section id="videoSettings">
                 <h2>Videos</h2>
@@ -149,14 +150,14 @@ export function createLobby(root, host) {
         const app = running();
         if (app && item.launcher !== app && !await window.couchlaneAsk({
             title: `Close ${nameOf(app)}?`, action: restart ? 'Restart' : 'Close and play', danger: true,
-            text: 'Only one game runs at a time. Progress that is not saved will be lost.',
+            text: state.session.resumes && !restart ? `${nameOf(app)} goes on from here the next time.` : 'Only one game runs at a time. Progress that is not saved will be lost.',
         })) return;
         host.connect(item, before);
     }
 
     async function closeApp() {
         const app = running();
-        if (app && await window.couchlaneAsk({ title: `Close ${nameOf(app)}?`, text: 'Progress that is not saved will be lost.', action: 'Close', danger: true })) {
+        if (app && await window.couchlaneAsk({ title: `Close ${nameOf(app)}?`, text: state.session.resumes ? 'It goes on from here the next time.' : 'Progress that is not saved will be lost.', action: 'Close', danger: true })) {
             await attempt(() => api('POST', '/api/session', { action: 'stop' }));
             refreshSession();
         }
@@ -175,6 +176,7 @@ export function createLobby(root, host) {
             el('h2', { text: game.name }),
             el('p', { text: [storeName(game.store), played(game.seconds), game.last_played ? `last played ${day(game.last_played)}` : 'not played yet', game.size && bytes(game.size)].filter(Boolean).join(', ') }),
             el('div', { class: 'details-actions' }, start,
+                !active && game.resumes && button('Start from the beginning', act(() => play(game, true))),
                 active && button('Restart', act(() => play(game, true))),
                 button(game.favorite ? 'Remove from favorites' : 'Add to favorites', act(() => change('favorite', { id: game.id, favorite: !game.favorite }))),
                 button('Collections', () => showCollections(game.id)),
@@ -329,7 +331,7 @@ export function createLobby(root, host) {
     // --- Settings ----------------------------------------------------------------------------
 
     function bindSettings() {
-        for (const [id, read] of [['idle_minutes', (n) => Number(n.value)], ['pause', (n) => n.checked], ['backup', (n) => n.checked], ['replay', (n) => n.checked]]) {
+        for (const [id, read] of [['idle_minutes', (n) => Number(n.value)], ['pause', (n) => n.checked], ['backup', (n) => n.checked], ['replay', (n) => n.checked], ['resume', (n) => n.checked]]) {
             $(id).addEventListener('change', () => attempt(() => api('POST', '/api/settings', { [id]: read($(id)) })));
         }
         $('backupNow').addEventListener('click', async () => {
@@ -347,6 +349,7 @@ export function createLobby(root, host) {
             $('pause').checked = values.pause;
             $('backup').checked = values.backup;
             $('replay').checked = values.replay;
+            $('resume').checked = values.resume;
             $('serverSettings').hidden = false;
         });
         drawSaves();

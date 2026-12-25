@@ -687,7 +687,7 @@ def test_moments():
         until(lambda: state() == "idle", "The game did not stop")
         before = files()
         assert b"notification_show_save_state = \"false\"" not in b"".join(before.values())
-        assert any(name.endswith(".srm") for name in before) and not any(".state" in name for name in before), list(before)
+        assert any(name.endswith(".srm") for name in before) and not any(name.endswith(".state") for name in before), list(before)
         begin = time.monotonic()
         assert api("/api/moments/play", {"id": made[0]})[0] == 200
         until(lambda: windows("retroarch") and hub_minimized(), "The moment did not start", 60)
@@ -698,6 +698,18 @@ def test_moments():
         session("stop")
         until(lambda: state() == "idle", "The moment did not stop")
         assert files() == before, "Playing a moment changed the files of the player"
+
+        # The game goes on where it was closed, and starts again when it is asked to.
+        assert next(g for g in api("/api/library")[1]["games"] if g["id"] == game["id"])["resumes"]
+        for restart in (False, True):
+            session("launch", app=game["id"], restart=restart)
+            until(lambda: windows("retroarch") and hub_minimized(), "The game did not start again", 60)
+            time.sleep(1)
+            made.append(save())
+            assert (pictures(made[-1]) > pictures(made[1])) != restart, [restart, *map(pictures, made)]
+            session("stop")
+            until(lambda: state() == "idle", "The game did not stop")
+        before = files()
 
         key = api("/api/moments/share", {"id": made[0], "active": True})[1]["key"]
         assert shared("/api/shared", key)[1]["video"]

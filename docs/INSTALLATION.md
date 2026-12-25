@@ -200,6 +200,12 @@ After each game, its saves are copied to `/games/saves/backups` with
 versions are kept. Restore one in Settings, in the hub or in the web client: the current save is backed up first.
 A cloud save of the store can be newer than the restored one, and the store then asks which to keep.
 
+### Going on where you left
+
+Console games that RetroArch plays open at the exact place where you closed them, also after the server restarted.
+**Start from the beginning**, in the options of the game, or **Restart** while it runs, ignores this place once. When you
+restored an older save in the meantime, the game starts from that save. Settings can turn all of this off.
+
 ### Moments
 
 While you play a console game, open the menu and choose **Save this moment**. The Moments screen shows what you kept,

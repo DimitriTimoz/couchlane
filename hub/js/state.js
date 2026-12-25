@@ -115,9 +115,9 @@ async function start(item, launch, restart = false) {
     const app = running();
     const related = isGame(item) && item.launcher && find(app)?.id === item.launcher;
     if (app && !related && !await window.couchlaneAsk({
-        title: `Close ${nameOf(app)}?`, danger: true,
+        title: `Close ${nameOf(app)}?`, danger: restart || !state.session.resumes,
         action: restart ? 'Restart' : `Close and play`,
-        text: restart ? 'Progress that is not saved will be lost.'
+        text: state.session.resumes && !restart ? `${nameOf(app)} goes on from here the next time.` : restart ? 'Progress that is not saved will be lost.'
             : `Only one game runs at a time. Progress that is not saved in ${nameOf(app)} will be lost.`,
     })) return;
     sound('accept');
@@ -133,7 +133,7 @@ export async function stop() {
     const app = running();
     if (!app) return;
     if (await window.couchlaneAsk({
-        title: `Close ${nameOf(app)}?`, text: 'Progress that is not saved will be lost.', action: 'Close', danger: true,
+        title: `Close ${nameOf(app)}?`, text: state.session.resumes ? 'It goes on from here the next time.' : 'Progress that is not saved will be lost.', action: 'Close', danger: !state.session.resumes,
     })) send('stop');
 }
 

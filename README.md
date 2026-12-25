@@ -30,6 +30,7 @@ Couchlane runs your games on a Linux server and streams them with
 renders and encodes, and no monitor or dummy plug is needed.
 
 - **Moments you can play**: save a moment of a console game, and it is kept with its picture and the minute before it. Go on from there whenever you want, or send the link: your friend watches it, then plays on from that exact second in a browser, without an account or an installation. Your own progress never changes.
+- **Go on where you left**: a console game opens at the exact place where you closed it.
 - **Made for large libraries**: the games of Steam, Epic, GOG, Amazon and your consoles in one place, with covers, your own collections, search, sorting and a jump to any letter. Choose a game and it starts, without passing through its store.
 - **Games from anywhere**: a game that is in no store is added from a link, a file of your device or the browser of the server. Archives are extracted, installers for Windows run on the screen with Proton, and the game is then in the library like any other.
 - **One menu for everything**: Steam, Heroic, RetroArch, Eglantine (Nintendo Switch), a browser and a desktop. Hold the Guide button for the quick menu: windows of the game, screenshot, text, volume. Going back to the home screen leaves the game running.
