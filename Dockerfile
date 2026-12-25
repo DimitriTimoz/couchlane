@@ -39,10 +39,17 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --de
 
 # 1. Clone kyctl and checkout all dependencies (kymux, kyutil, kynput, kymedia) into /src
 WORKDIR /src
+COPY patches/ /tmp/patches/
 # Pinned upstream release. Bump together with webclient/ and scripts/prepare_kyclient_sidecar.sh.
 ARG KYBER_VERSION=0.30.0
 RUN git clone --depth 1 --branch "${KYBER_VERSION}" https://gitlab.com/kyber.stream/core/kyctl.git && \
     cd kyctl && \
+    git apply /tmp/patches/kyctl-repeated-audio-config.patch \
+        /tmp/patches/kyctl-metrics-for-every-client.patch \
+        /tmp/patches/kyctl-short-video-queue.patch \
+        /tmp/patches/kyctl-compress-web-client.patch && \
+    sed -i '/git_clone "core\/kymux.git"/a git -C kymux apply /tmp/patches/kymux-slow-connections.patch || exit 1' build-linux.sh && \
+    grep -q kymux-slow-connections build-linux.sh && \
     sed -i 's|git@gitlab.com:${ROOT_NAMESPACE}/|https://gitlab.com/kyber.stream/|g' build-linux.sh && \
     sed -i 's|git@gitlab.com:|https://gitlab.com/|g' build-linux.sh && \
     sed -i "s|git clone |git clone --depth 1 --branch ${KYBER_VERSION} |g; s|REF=\"main\"|REF=\"${KYBER_VERSION}\"|g" build-linux.sh && \
@@ -59,14 +66,15 @@ RUN sed -i 's|git@gitlab.com:${ROOT_NAMESPACE}/|https://gitlab.com/kyber.stream/
 
 # 3. Build kymedia (kyavserver for audio/video capture and encoding)
 WORKDIR /src/kymedia
-COPY patches/ /tmp/patches/
-RUN git apply /tmp/patches/kymedia-vaapi-low-power.patch && \
+RUN git apply /tmp/patches/kymedia-vaapi-low-power.patch \
+        /tmp/patches/kymedia-steady-bitrate.patch && \
     apt-get update && apt-get install -y --no-install-recommends \
         libv4l-dev libxcb-shm0-dev libxcb-randr0-dev libedit-dev libcap-dev && \
     rm -rf /var/lib/apt/lists/* && \
     git submodule update --init --depth 1 subprojects/txproto subprojects/libavconv && \
     git -C subprojects/txproto apply /tmp/patches/txproto-virtual-monitor.patch \
-        /tmp/patches/txproto-capability-log.patch && \
+        /tmp/patches/txproto-capability-log.patch \
+        /tmp/patches/txproto-short-queues.patch && \
     sed -i 's|git@gitlab.com:${ROOT_NAMESPACE}/|https://gitlab.com/kyber.stream/|g' build-linux.sh && \
     sed -i 's|git@gitlab.com:|https://gitlab.com/|g' build-linux.sh && \
     sed -i 's|"-Dbuild_server=enabled"|"-Dbuild_server=enabled" "-Dbuild_client=disabled"|g' build-linux.sh && \

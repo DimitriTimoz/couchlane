@@ -1,0 +1,76 @@
+diff --git a/kycontroller/src/kydup.rs b/kycontroller/src/kydup.rs
+index fe809a8..090efaa 100644
+--- a/kycontroller/src/kydup.rs
++++ b/kycontroller/src/kydup.rs
+@@ -547,7 +547,7 @@ async fn run_av_output(
+             SyncOutcome::Shutdown => break,
+         }
+ 
+-        match forward_until_desync(rx, &mut send).await {
++        match forward_until_desync(rx, &mut send, &mut last_headers_version).await {
+             DesyncReason::Lagged(skipped) => {
+                 warn!("Kydup AV output lagged, skipped {skipped} packets");
+                 match lag_handler() {
+@@ -608,7 +608,11 @@ async fn wait_for_first_packet(
+             Ok(AVBroadcast::Shutdown) => return Ok(SyncOutcome::Shutdown),
+             Ok(AVBroadcast::Data(packet, headers)) => {
+                 send_headers_if_changed(send, &headers, last_headers_version).await?;
+-                send.send(packet).await?;
++                // The headers of a header packet already contain it. A client
++                // stops its sound when it receives its configuration twice.
++                if !is_header(&packet) {
++                    send.send(packet).await?;
++                }
+                 return Ok(SyncOutcome::Synced);
+             }
+             Err(broadcast::error::RecvError::Lagged(_)) => {}
+@@ -646,14 +650,17 @@ async fn send_headers_if_changed(
+ async fn forward_until_desync(
+     rx: &mut GatedReceiver,
+     send: &mut ProtocolSend<AVPacket>,
++    last_headers_version: &mut u64,
+ ) -> DesyncReason {
+     loop {
+         match rx.recv().await {
+-            Ok(AVBroadcast::Data(packet, _)) => {
++            Ok(AVBroadcast::Data(packet, headers)) => {
+                 if let Err(e) = send.send(packet).await {
+                     debug!("Kydup AV output send error: {e}");
+                     return DesyncReason::Error;
+                 }
++                // Forwarded headers must not be sent again after a lag.
++                *last_headers_version = headers.version;
+             }
+             Ok(AVBroadcast::Shutdown) => return DesyncReason::Shutdown,
+             Err(broadcast::error::RecvError::Lagged(skipped)) => {
+@@ -858,6 +865,30 @@ mod tests {
+         assert_eq!(p2.lock().unwrap().len(), 4);
+     }
+ 
++    /// An audio output that attaches between the codec and the configuration
++    /// receives each of them once.
++    #[tokio::test]
++    async fn audio_joiner_between_headers() {
++        let (kydup, upstream) = KydupAudio::new(|| LagAction::Continue);
++        let (early, _) = collect_output();
++        let first = kydup.add_output(early);
++        let mut proto = upstream.ready().await.unwrap();
++        proto.send(codec(1)).await.unwrap();
++
++        let (send, pkts) = collect_output();
++        let oh = kydup.add_output(send);
++        proto.send(config(b"opus")).await.unwrap();
++        proto.send(media(20, b"a")).await.unwrap();
++        drop(proto);
++        first.await;
++        oh.await;
++
++        let p = pkts.lock().unwrap();
++        assert_eq!(p.len(), 3); // codec, config, media
++        assert!(matches!(&p[1], AVPacket::Media(m) if m.header.is_config));
++        assert!(matches!(&p[2], AVPacket::Media(m) if m.header.pts == 20));
++    }
++
+     #[tokio::test]
+     async fn av_output_count() {
+         let (kydup, upstream) = KydupAudio::new(|| LagAction::Continue);
