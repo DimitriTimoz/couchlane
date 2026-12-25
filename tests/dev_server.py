@@ -22,7 +22,7 @@ import time
 from unittest.mock import patch
 
 from helpers import ROOT
-from kyber_gaming import added, archives, auth, config, guests, http_api, launchers, library, microphone, performance, pictures, records, saves, telemetry, tls
+from couchlane import added, archives, auth, config, guests, http_api, launchers, library, microphone, performance, pictures, records, saves, telemetry, tls
 
 CREDENTIALS = {"user": "gamer", "password": "test-password", "token_key": "ab" * 32, "kiosk_token": "kiosk"}
 
@@ -100,7 +100,7 @@ def fake_library(root):
             "launcher": {"steam": "steam", "snes": "retroarch"}.get(store, "heroic")})
     by_id = {game["id"]: i for i, game in enumerate(found)}
     # For the pictures of the documentation: a folder with cover0.png, hero0.png, cover1.png...
-    drawn = os.environ.get("KYBER_ART")
+    drawn = os.environ.get("COUCHLANE_ART")
     if drawn:
         for game in found:
             game.update(cover=True, hero=True)
@@ -175,11 +175,11 @@ def main():
     patch.object(added, "prepare_windows", lambda *_: time.sleep(1)).start()
     patch.object(archives, "MIN_FREE", 0).start()
     fake_downloads(root)
-    patch.multiple(config, HOME=root, GAMES_DIR=root, PREVIEW_FILE=os.path.join(os.environ.get("KYBER_ART") or root + "/art", "hero3.png")).start()
+    patch.multiple(config, HOME=root, GAMES_DIR=root, PREVIEW_FILE=os.path.join(os.environ.get("COUCHLANE_ART") or root + "/art", "hero3.png")).start()
     records.set_favorite("steam-1005", True)
     os.makedirs(os.path.join(root, "captures"))
     for i in range(5):
-        shutil.copy(os.path.join(os.environ.get("KYBER_ART") or root + "/art", f"hero{i}.png"), os.path.join(root, f"captures/steam-{1000 + i * 5}_2026-12-2{i}_20-00-00.png"))
+        shutil.copy(os.path.join(os.environ.get("COUCHLANE_ART") or root + "/art", f"hero{i}.png"), os.path.join(root, f"captures/steam-{1000 + i * 5}_2026-12-2{i}_20-00-00.png"))
     # Not a real video: the pages are tested, not the decoder.
     os.makedirs(os.path.join(root, "captures/.posters"))
     video = "steam-1000_2026-12-25_20-00-00.mp4"

@@ -173,7 +173,7 @@ export function createAdded(root, page) {
         const name = await page.ask({ title: 'Name of the game', action: 'Install', value: file.title });
         if (!name) return;
         const known = games.find((g) => g.name.toLowerCase() === name.toLowerCase());
-        if (known && !await window.kyberAsk({
+        if (known && !await window.couchlaneAsk({
             title: `Update ${known.name}?`, action: 'Update',
             text: 'It is already in your library. Its files are replaced by the new ones, and the others stay, such as saves.',
         })) return;
@@ -184,7 +184,7 @@ export function createAdded(root, page) {
     }
 
     async function removeFile(file) {
-        if (!await window.kyberAsk({ title: 'Delete this download?', text: `${file.name} will be deleted for good. Installed games stay.`, action: 'Delete', danger: true })) return;
+        if (!await window.couchlaneAsk({ title: 'Delete this download?', text: `${file.name} will be deleted for good. Installed games stay.`, action: 'Delete', danger: true })) return;
         await attempt(() => api('POST', '/api/added/delete-download', { name: file.name }));
         again();
     }
@@ -292,7 +292,7 @@ export function createAdded(root, page) {
                     if (file && await attempt(() => sendCover(game.id, file))) { toast('The cover was changed'); page.changed(); }
                 }),
                 button('Remove from the library', async () => {
-                    if (!await window.kyberAsk({
+                    if (!await window.couchlaneAsk({
                         title: `Remove ${data.name}?`, action: 'Remove', danger: true,
                         text: data.folder ? `The files in ${data.folder} stay on the server. What it saved in its own Windows is deleted.`
                             : 'The game is deleted from the server, with the saves that are in its folder.',

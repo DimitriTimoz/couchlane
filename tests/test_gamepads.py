@@ -2,7 +2,7 @@ import unittest
 from unittest import mock
 
 import helpers  # noqa: F401
-from kyber_gaming import gamepads
+from couchlane import gamepads
 
 DEVICES = """I: Bus=0003 Vendor=045e Product=028e Version=0110
 N: Name="Microsoft X-Box 360 pad"

@@ -275,20 +275,21 @@ RUN userdel -r ubuntu 2>/dev/null || true; \
 COPY --from=kyber-builder /opt/kyber /opt/kyber
 
 COPY config/openbox/themes/ /usr/share/themes/
-COPY config/desktop/kyber-hub.desktop /usr/share/applications/
+COPY config/desktop/couchlane-hub.desktop /usr/share/applications/
 COPY config/pipewire/pipewire.conf.d/ /etc/pipewire/pipewire.conf.d/
 COPY config/supervisor/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 COPY config/openbox/rc.xml config/openbox/menu.xml config/openbox/autostart /etc/kyber/openbox/
 COPY config/tint2/tint2rc /etc/kyber/tint2/
 COPY config/xorg/ config/kyber/kyber_config.toml config/launchers.json VERSION /etc/kyber/
 COPY scripts/make_edid.py scripts/run_kycontroller.sh scripts/install_steam_webview2.sh \
-     scripts/install_nvidia_xorg.sh scripts/entrypoint.sh scripts/kyber-gaming /usr/local/bin/
+     scripts/install_nvidia_xorg.sh scripts/entrypoint.sh scripts/couchlane /usr/local/bin/
 COPY server /opt/kyber/server
 COPY shared /opt/kyber/shared
 COPY hub /opt/kyber/hub
 COPY webclient /opt/kyber/webclient
 COPY shared /opt/kyber/webclient/shared
 RUN mv /etc/kyber/VERSION /etc/kyber/version && \
+    ln -s couchlane /usr/local/bin/kyber-gaming && \
     chmod 755 /usr/local/bin/* /etc/kyber/openbox/autostart && \
     python3 -m compileall -q /opt/kyber/server && \
     chown -R gamer:gamer /home/gamer
@@ -297,7 +298,7 @@ RUN mv /etc/kyber/VERSION /etc/kyber/version && \
 EXPOSE 8080/tcp 8080/udp 8081/tcp 8082/udp
 
 HEALTHCHECK --interval=15s --timeout=8s --start-period=90s --retries=4 \
-    CMD curl -kfsS -o /dev/null "https://127.0.0.1:${KYBER_CONTROL_PORT:-8081}/api/health"
+    CMD curl -kfsS -o /dev/null "https://127.0.0.1:${COUCHLANE_CONTROL_PORT:-${KYBER_CONTROL_PORT:-8081}}/api/health"
 
 WORKDIR /home/gamer
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

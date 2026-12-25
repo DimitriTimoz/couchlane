@@ -9,8 +9,8 @@ import zipfile
 from unittest.mock import patch
 
 from helpers import SandboxTest
-from kyber_gaming import archives, config, storage, uploads
-from kyber_gaming.storage import StorageError
+from couchlane import archives, config, storage, uploads
+from couchlane.storage import StorageError
 
 
 class PathTest(SandboxTest):
@@ -134,7 +134,7 @@ class UploadTest(SandboxTest):
             self.send(b"cd", 1, 2, 4, 2, name="other.iso")
 
     def test_disk_space_is_checked_first(self):
-        with patch("kyber_gaming.uploads.shutil.disk_usage") as usage:
+        with patch("couchlane.uploads.shutil.disk_usage") as usage:
             usage.return_value.free = 1000
             with self.assertRaisesRegex(StorageError, "disk space"):
                 self.send(b"abcd")

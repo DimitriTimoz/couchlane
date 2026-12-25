@@ -3,43 +3,43 @@
   <menu id="root-menu" label="Couchlane">
     <item label="Hub">
       <action name="Execute">
-        <command>kyber-gaming hub</command>
+        <command>couchlane hub</command>
       </action>
     </item>
     <item label="Back to the Running Application">
       <action name="Execute">
-        <command>kyber-gaming resume</command>
+        <command>couchlane resume</command>
       </action>
     </item>
     <separator label="Launchers" />
     <item label="Steam">
       <action name="Execute">
-        <command>kyber-gaming launch steam</command>
+        <command>couchlane launch steam</command>
       </action>
     </item>
     <item label="Steam Big Picture">
       <action name="Execute">
-        <command>kyber-gaming launch steam-bigpicture</command>
+        <command>couchlane launch steam-bigpicture</command>
       </action>
     </item>
     <item label="Heroic Games Launcher">
       <action name="Execute">
-        <command>kyber-gaming launch heroic</command>
+        <command>couchlane launch heroic</command>
       </action>
     </item>
     <item label="Eglantine (Switch / NX2)">
       <action name="Execute">
-        <command>kyber-gaming launch eglantine</command>
+        <command>couchlane launch eglantine</command>
       </action>
     </item>
     <item label="RetroArch (Multi-System Emulator)">
       <action name="Execute">
-        <command>kyber-gaming launch retroarch</command>
+        <command>couchlane launch retroarch</command>
       </action>
     </item>
     <item label="Web Browser (Google Chrome)">
       <action name="Execute">
-        <command>kyber-gaming launch browser</command>
+        <command>couchlane launch browser</command>
       </action>
     </item>
     <separator label="Desktop Tools" />
@@ -55,7 +55,7 @@
     </item>
     <item label="Desktop Mode (Panel + Icons)">
       <action name="Execute">
-        <command>kyber-gaming launch desktop</command>
+        <command>couchlane launch desktop</command>
       </action>
     </item>
     <separator label="Window Management" />
@@ -76,7 +76,7 @@
     </item>
     <item label="Restart Steam">
       <action name="Execute">
-        <command>kyber-gaming launch steam --restart</command>
+        <command>couchlane launch steam --restart</command>
       </action>
     </item>
   </menu>

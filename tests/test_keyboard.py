@@ -3,7 +3,7 @@
 import unittest
 
 import helpers  # noqa: F401
-from kyber_gaming import clients, keyboard
+from couchlane import clients, keyboard
 
 TCP = """  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid
    0: 00000000:1F90 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000

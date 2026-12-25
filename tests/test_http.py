@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import patch
 
 from helpers import CREDENTIALS, SandboxTest
-from kyber_gaming import auth, config, http_api, ipc, tls
+from couchlane import auth, config, http_api, ipc, tls
 
 BASIC = {"Authorization": "Basic " + base64.b64encode(
     f"{CREDENTIALS['user']}:{CREDENTIALS['password']}".encode()).decode()}
@@ -136,7 +136,7 @@ class HttpTest(SandboxTest):
         self.assertEqual(self.call("POST", "/api/session", {"action": "hub"}, BASIC)[0], 503)
 
     def test_library(self):
-        from kyber_gaming import library, records
+        from couchlane import library, records
         picture = self.write("home/cover.jpg", b"\xff\xd8picture")
         game = {"id": "steam-70", "store": "steam", "name": "Half-Life", "size": 5, "last_played": 9, "seconds": 60,
                 "installed": True, "progress": None, "cover": True, "hero": False, "launcher": "steam"}
@@ -182,7 +182,7 @@ class HttpTest(SandboxTest):
         self.assertTrue(self.call("GET", "/api/settings", headers=BASIC)[1]["pause"])
 
     def test_saves(self):
-        from kyber_gaming import saves
+        from couchlane import saves
         state = {"available": True, "running": False, "finished": 0, "error": None, "games": 0, "bytes": 0}
         with patch.object(saves, "status", return_value=state), patch.object(saves, "backups", return_value=[]), \
                 patch.object(saves, "start_backup", return_value=False), \
@@ -194,7 +194,7 @@ class HttpTest(SandboxTest):
                 self.assertEqual(self.call("POST", "/api/saves/restore", {"game": "a", "id": "b"}, BASIC)[0], 409)
 
     def test_backup_after_each_application(self):
-        from kyber_gaming import records, saves
+        from couchlane import records, saves
 
         class Done(Exception):
             pass
@@ -211,7 +211,7 @@ class HttpTest(SandboxTest):
         self.assertEqual(run(), 0)
 
     def test_captures(self):
-        from kyber_gaming import pictures
+        from couchlane import pictures
         self.write("games/captures/steam-70_2026-12-25_10-00-00.png", pictures.png(1, 1, [b"\0\0\0"]))
         self.write("games/captures/notes.txt")
         found = self.call("GET", "/api/captures", headers=BASIC)[1]["captures"]

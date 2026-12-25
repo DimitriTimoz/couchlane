@@ -26,7 +26,7 @@ rm -f /run/dbus/pid
 chown gamer:gamer "$XDG_RUNTIME_DIR" /home/gamer
 chmod 0700 "$XDG_RUNTIME_DIR"
 
-python3 -m kyber_gaming setup
+python3 -m couchlane setup
 
 # Some games crash each time they close. A dump of their memory fills the disk by 1 GB each time.
 ulimit -c 0

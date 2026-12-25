@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from helpers import CREDENTIALS, SandboxTest
-from kyber_gaming import auth, config, guests
+from couchlane import auth, config, guests
 
 
 class InvitationTest(SandboxTest):

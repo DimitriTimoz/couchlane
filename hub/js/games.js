@@ -15,7 +15,7 @@ export class Games {
         this.root.append(this.title, box);
         this.library = new GameLibrary(box, {
             picture, onPlay: play, onOptions: showOptions, onFocus: show, onAdd: addGame,
-            openSearch: (value) => window.kyberType({ title: 'Search games', action: 'Search', value }),
+            openSearch: (value) => window.couchlaneType({ title: 'Search games', action: 'Search', value }),
         });
         // With a controller the field opens the on-screen keyboard. A real keyboard types in it.
         this.library.search.addEventListener('click', () => { if (usesPad()) this.library.find(); });

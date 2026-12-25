@@ -21,8 +21,8 @@ import urllib.error
 import urllib.request
 
 sys.path.insert(0, "/opt/kyber/server")
-from kyber_gaming import config  # noqa: E402
-from kyber_gaming.windows import HUB_CLASS, Desktop  # noqa: E402
+from couchlane import config  # noqa: E402
+from couchlane.windows import HUB_CLASS, Desktop  # noqa: E402
 
 CONTROL = f"https://127.0.0.1:{config.CONTROL_PORT}"
 STREAM = f"https://127.0.0.1:{config.STREAM_PORT}"

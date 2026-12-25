@@ -1,8 +1,8 @@
 import unittest
 
 import helpers  # noqa: F401
-from kyber_gaming import pad_mouse
-from kyber_gaming.pad_mouse import BUTTON_PRESS, BUTTON_RELEASE, HAT_Y, KEY_PRESS, KEY_RELEASE, LEFT_X, RIGHT_Y
+from couchlane import pad_mouse
+from couchlane.pad_mouse import BUTTON_PRESS, BUTTON_RELEASE, HAT_Y, KEY_PRESS, KEY_RELEASE, LEFT_X, RIGHT_Y
 
 A, B, LB, GUIDE = 0x130, 0x131, 0x136, 0x13C
 

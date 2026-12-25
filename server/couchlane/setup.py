@@ -111,7 +111,7 @@ def sync_desktop_config(owner):
     sources = {
         os.path.join(config.ETC_DIR, "openbox"): ".config/openbox",
         os.path.join(config.ETC_DIR, "tint2"): ".config/tint2",
-        "/usr/share/themes/KyberDark": ".themes/KyberDark",
+        "/usr/share/themes/CouchlaneDark": ".themes/CouchlaneDark",
     }
 
     def digest(path):
@@ -266,7 +266,7 @@ def main():
     print(f"[setup] Display: {', then '.join(report['display_candidates'])}")
 
     with open(os.path.join(config.ETC_DIR, "kyber_config.toml"), encoding="utf-8") as f:
-        text = streamconf.render(f.read(), creds, report, config.env_flag("KYBER_BASIC_AUTH", True))
+        text = streamconf.render(f.read(), creds, report, config.env_flag("COUCHLANE_BASIC_AUTH", True))
     config.write_atomic(os.path.join(config.RUN_DIR, "kyber_config.toml"), text, 0o600, owner)
 
     print(f"[setup] Login user: {creds['user']}")

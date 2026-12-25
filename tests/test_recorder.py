@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch
 
 import helpers
-from kyber_gaming import captures, recorder
+from couchlane import captures, recorder
 
 SIZE = (1920, 1080)
 

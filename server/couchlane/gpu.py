@@ -2,7 +2,7 @@
 
 One place decides which GPU is used, which encoder works, which X server to
 start and which environment games need. The result is a plain dictionary saved
-in ``config.GPU_FILE`` so every process (and ``kyber-gaming doctor``) agrees.
+in ``config.GPU_FILE`` so every process (and ``couchlane doctor``) agrees.
 """
 
 import ctypes
@@ -153,7 +153,7 @@ def choose_gpu(nvidia, drm, wanted="auto"):
         ]
         if matching:
             return matching[0]
-        print(f"[gpu] KYBER_GPU={wanted} does not match any available GPU, using auto.")
+        print(f"[gpu] COUCHLANE_GPU={wanted} does not match any available GPU, using auto.")
     return candidates[0] if candidates else None
 
 
@@ -211,7 +211,7 @@ def choose_encoder(gpu, override=None):
     """Return (encoder, extra environment, note)."""
     override = (override or "auto").strip().lower()
     if override != "auto" and override not in ENCODERS:
-        print(f"[gpu] KYBER_ENCODER={override} is not one of {', '.join(ENCODERS)}, using auto.")
+        print(f"[gpu] COUCHLANE_ENCODER={override} is not one of {', '.join(ENCODERS)}, using auto.")
         override = "auto"
     if override == "x264" or gpu is None:
         return "x264", {}, "software encoding on the CPU"
@@ -264,7 +264,7 @@ def display_candidates(gpu, wanted="auto", nvidia_ready=None):
             if gpu and vendor != "nvidia" and "modesetting" not in auto:
                 auto.insert(0, "modesetting")
         elif wanted != "auto":
-            print(f"[gpu] KYBER_DISPLAY_BACKEND={wanted} is unknown, using auto.")
+            print(f"[gpu] COUCHLANE_DISPLAY_BACKEND={wanted} is unknown, using auto.")
         order = auto
     return order + ([] if "dummy" in order else ["dummy"])
 
@@ -272,11 +272,11 @@ def display_candidates(gpu, wanted="auto", nvidia_ready=None):
 def detect():
     nvidia = list_nvidia_gpus()
     drm = list_drm_gpus()
-    gpu = choose_gpu(nvidia, drm, os.environ.get("KYBER_GPU", "auto"))
-    encoder, encoder_env, note = choose_encoder(gpu, os.environ.get("KYBER_ENCODER"))
-    grab = os.environ.get("KYBER_GRAB_BACKEND", "xcb").strip().lower()
+    gpu = choose_gpu(nvidia, drm, os.environ.get("COUCHLANE_GPU", "auto"))
+    encoder, encoder_env, note = choose_encoder(gpu, os.environ.get("COUCHLANE_ENCODER"))
+    grab = os.environ.get("COUCHLANE_GRAB_BACKEND", "xcb").strip().lower()
     if grab not in GRAB_BACKENDS:
-        print(f"[gpu] KYBER_GRAB_BACKEND={grab} is unknown, using xcb.")
+        print(f"[gpu] COUCHLANE_GRAB_BACKEND={grab} is unknown, using xcb.")
         grab = "xcb"
     return {
         "gpu": gpu,
@@ -286,7 +286,7 @@ def detect():
         "encoder_env": encoder_env,
         "encoder_note": note,
         "grab_backend": grab,
-        "display_candidates": display_candidates(gpu, os.environ.get("KYBER_DISPLAY_BACKEND")),
+        "display_candidates": display_candidates(gpu, os.environ.get("COUCHLANE_DISPLAY_BACKEND")),
     }
 
 

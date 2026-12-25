@@ -56,14 +56,14 @@ jobs:
           context: .
           platforms: linux/amd64
           load: true
-          tags: kyber-gaming:test
+          tags: couchlane:test
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
       - name: Start the image and test it
         run: |
           sudo modprobe uinput
-          tests/container/run.sh kyber-gaming:test
+          tests/container/run.sh couchlane:test
 
       - uses: docker/login-action@v4
         if: github.event_name != 'pull_request'

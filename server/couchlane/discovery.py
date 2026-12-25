@@ -35,5 +35,5 @@ def _serve():
 
 
 def start():
-    if config.env_flag("KYBER_DISCOVERY", True):
+    if config.env_flag("COUCHLANE_DISCOVERY", True):
         threading.Thread(target=_serve, daemon=True, name="discovery").start()

@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from helpers import SandboxTest
-from kyber_gaming import gpu, telemetry
+from couchlane import gpu, telemetry
 
 NVIDIA = {"vendor": "nvidia", "index": "0", "name": "NVIDIA GeForce RTX 4060", "pci": "0000:01:00.0",
           "driver": "570.86", "has_encoder": True}

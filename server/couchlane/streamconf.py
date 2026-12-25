@@ -48,12 +48,12 @@ def render(template, creds, report, basic_auth=True):
     text = drop_tables(template, "kycontroller.auth")
     text = set_value(text, "kyavserver", "encoder", toml_string(report["encoder"]))
     text = set_value(text, "kyavserver", "grab_backend", toml_string(report["grab_backend"]))
-    bitrate = os.environ.get("KYBER_MINIMUM_BITRATE", "").strip()
+    bitrate = os.environ.get("COUCHLANE_MINIMUM_BITRATE", "").strip()
     if bitrate:
         if bitrate.isdigit() and int(bitrate) > 0:
             text = set_value(text, "kyavserver", "minimum_bitrate", bitrate)
         else:
-            print("[setup] KYBER_MINIMUM_BITRATE must be a number of bits per second, ignoring it.")
+            print("[setup] COUCHLANE_MINIMUM_BITRATE must be a number of bits per second, ignoring it.")
     text = set_value(text, "kycontroller", "port", str(config.STREAM_PORT))
     text = set_value(text, "kycontroller", "tls_cert", toml_string(config.TLS_CERT))
     text = set_value(text, "kycontroller", "tls_key", toml_string(config.TLS_KEY))

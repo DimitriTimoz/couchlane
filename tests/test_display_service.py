@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 import helpers  # noqa: F401
-from kyber_gaming import display
+from couchlane import display
 
 
 class FakeXrandr:

@@ -30,7 +30,7 @@ class Microphone:
     def _start(self, rate):
         self._player = subprocess.Popen(
             ["pacat", "--playback", "--raw", f"--device={DEVICE}", "--format=s16le", f"--rate={rate}", "--channels=1",
-             "--latency-msec=40", "--client-name=Kyber microphone"],
+             "--latency-msec=40", "--client-name=Couchlane microphone"],
             stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         self._rate = rate
         pipe = self._player.stdin.fileno()

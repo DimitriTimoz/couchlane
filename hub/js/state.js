@@ -85,7 +85,7 @@ export async function play(item, restart = false) {
     }
     const app = running();
     const related = isGame(item) && item.launcher && find(app)?.id === item.launcher;
-    if (app && !related && !await window.kyberAsk({
+    if (app && !related && !await window.couchlaneAsk({
         title: `Close ${nameOf(app)}?`, danger: true,
         action: restart ? 'Restart' : `Close and play`,
         text: restart ? 'Progress that is not saved will be lost.'
@@ -103,7 +103,7 @@ export async function play(item, restart = false) {
 export async function stop() {
     const app = running();
     if (!app) return;
-    if (await window.kyberAsk({
+    if (await window.couchlaneAsk({
         title: `Close ${nameOf(app)}?`, text: 'Progress that is not saved will be lost.', action: 'Close', danger: true,
     })) send('stop');
 }

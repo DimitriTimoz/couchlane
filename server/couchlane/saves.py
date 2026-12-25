@@ -168,7 +168,7 @@ def _default_config():
 
 
 def configure(owner=None):
-    """Write the configuration of Ludusavi. Kyber owns this file: JSON is also valid YAML."""
+    """Write the configuration of Ludusavi. Couchlane owns this file: JSON is also valid YAML."""
     os.makedirs(FOLDER(), exist_ok=True)
     os.makedirs(_config_dir(), exist_ok=True)
     path = _config_path()

@@ -21,7 +21,7 @@ from .windows import CENTER, FILL, HUB_CLASS, SHELL_CLASSES, Desktop, arrange, i
 
 HUB_URL = f"http://127.0.0.1:{config.CONTROL_PORT}/hub/"
 HUB_PROFILE = "/tmp/kyber-hub-profile"
-LOG_DIR = "/tmp/kyber-logs"
+LOG_DIR = "/tmp/couchlane-logs"
 GONE_SECONDS = 1
 # How long the screen may stay empty before the hub comes back.
 BLANK_SECONDS = 1.5
@@ -96,7 +96,7 @@ class Steam(Profile):
         if os.environ.get("STEAM_GPU_WEBVIEWS", "auto").strip().lower() != "on":
             # Big Picture is black without it, with NVIDIA and with software rendering.
             options.append("-cef-disable-gpu-compositing")
-        return ["/usr/local/bin/kyber-gaming", "run-steam", *argv, *(o for o in options if o not in argv)]
+        return ["/usr/local/bin/couchlane", "run-steam", *argv, *(o for o in options if o not in argv)]
 
     def prepare(self, manager):
         launchers_setup.clean_steam_locks()

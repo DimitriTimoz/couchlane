@@ -44,7 +44,7 @@ def main():
          if chosen else "none", None if chosen else
          "No GPU is available. NVIDIA: install the NVIDIA Container Toolkit. AMD or Intel: pass /dev/dri.")
     for other in others:
-        line("other GPU", f"{other['vendor']} {other['pci']} (set KYBER_GPU={other['pci']} to use it)")
+        line("other GPU", f"{other['vendor']} {other['pci']} (set COUCHLANE_GPU={other['pci']} to use it)")
     line("encoder", f"{report['encoder']} ({report['encoder_note']})",
          f"Video is encoded by the CPU: {report['encoder_note']}." if chosen and report["encoder"] == "x264" else None)
     line("display", backend or "not running", None if backend else

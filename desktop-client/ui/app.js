@@ -44,11 +44,11 @@ function trust(server, failure) {
 }
 
 async function askTrust(server, { certificate, changed }) {
-    const accepted = await window.kyberAsk({
+    const accepted = await window.couchlaneAsk({
         title: changed ? 'The certificate has changed' : `Is this ${server.name}?`,
         text: (changed
             ? 'This happens when the server was reinstalled or its certificate renewed. Otherwise, someone may be intercepting the connection. '
-            : 'This server uses its own certificate, which is normal at home. To be sure, compare it with the output of "kyber-gaming doctor" on the server. ')
+            : 'This server uses its own certificate, which is normal at home. To be sure, compare it with the output of "couchlane doctor" on the server. ')
             + `Fingerprint: ${certificate.fingerprint}`,
         action: changed ? 'Trust the new certificate' : 'Trust this server', danger: changed,
     });
@@ -146,7 +146,7 @@ $('serverDelete').addEventListener('click', async () => {
     const id = editing;
     $('serverDialog').close();
     const server = data.servers.find((s) => s.id === id);
-    if (!await window.kyberAsk({
+    if (!await window.couchlaneAsk({
         title: `Remove ${server.name}?`, text: 'Only this entry is removed. Nothing changes on the server.', action: 'Remove', danger: true,
     })) return;
     await invoke('delete_server', { id }).catch((error) => say(messageOf(error), true));

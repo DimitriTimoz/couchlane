@@ -19,7 +19,7 @@
     <primaryMonitor>1</primaryMonitor>
   </placement>
   <theme>
-    <name>KyberDark</name>
+    <name>CouchlaneDark</name>
     <titleLayout>NLIMC</titleLayout>
     <keepBorder>yes</keepBorder>
     <animateIconify>no</animateIconify>
@@ -67,12 +67,12 @@
 
     <keybind key="W-s">
       <action name="Execute">
-        <command>kyber-gaming screenshot</command>
+        <command>couchlane screenshot</command>
       </action>
     </keybind>
     <keybind key="W-Tab">
       <action name="Execute">
-        <command>kyber-gaming next-window</command>
+        <command>couchlane next-window</command>
       </action>
     </keybind>
 
@@ -100,17 +100,17 @@
     <!-- Back to the hub. F1 and other single keys are left to the games. -->
     <keybind key="C-A-Home">
       <action name="Execute">
-        <command>kyber-gaming hub</command>
+        <command>couchlane hub</command>
       </action>
     </keybind>
     <keybind key="W-space">
       <action name="Execute">
-        <command>kyber-gaming menu</command>
+        <command>couchlane menu</command>
       </action>
     </keybind>
     <keybind key="W-Home">
       <action name="Execute">
-        <command>kyber-gaming hub</command>
+        <command>couchlane hub</command>
       </action>
     </keybind>
 

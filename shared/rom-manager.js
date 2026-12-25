@@ -199,14 +199,14 @@
         }
 
         async createFolder() {
-            const name = await window.kyberAsk({ title: 'New folder', action: 'Create', input: '' });
+            const name = await window.couchlaneAsk({ title: 'New folder', action: 'Create', input: '' });
             if (!name) return;
             const body = { path: this.path, folder_name: name };
             if (await this.run(() => this.transport.api('POST', '/api/roms/create_folder', body), `Created ${name}`)) this.open();
         }
 
         async remove(item, isFolder) {
-            const sure = await window.kyberAsk({
+            const sure = await window.couchlaneAsk({
                 title: `Delete ${isFolder ? 'this folder' : 'this file'}?`,
                 text: isFolder ? `${item.name} and everything inside it will be deleted for good.`
                     : `${item.name} will be deleted for good.`,
@@ -241,7 +241,7 @@
             this.uploadBar.max = Math.max(1, total);
             let warning = '';
             try {
-                if (replaced.length && !await window.kyberAsk({
+                if (replaced.length && !await window.couchlaneAsk({
                     title: 'Replace existing files?', text: replaced.map((f) => f.name).join(', '), action: 'Replace', danger: true,
                 })) return;
                 for (const [i, file] of files.entries()) {

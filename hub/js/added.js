@@ -22,7 +22,7 @@ function start() {
         api, button, list: 'sheet-list', close: hide, changed: () => refreshLibrary().catch(() => {}),
         toast: (text) => notify(text, 'done'),
         ask: async ({ title, action, value, empty }) => {
-            const text = (await window.kyberType({ title, action, value }))?.trim();
+            const text = (await window.couchlaneType({ title, action, value }))?.trim();
             return empty ? text ?? null : text || null;
         },
         browse: () => { hide(); play(find('browser')); }, canBrowse: Boolean(find('browser')?.installed),

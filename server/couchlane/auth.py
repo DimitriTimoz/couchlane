@@ -121,7 +121,7 @@ class Authenticator:
     def load(cls):
         creds = config.read_json(config.CREDENTIALS_FILE)
         if not creds:
-            raise SystemExit(f"[control] {config.CREDENTIALS_FILE} is missing. Run 'kyber-gaming setup' first.")
+            raise SystemExit(f"[control] {config.CREDENTIALS_FILE} is missing. Run 'couchlane setup' first.")
         return cls(creds)
 
     def check_password(self, user, password):

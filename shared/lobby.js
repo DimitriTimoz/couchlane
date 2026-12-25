@@ -138,7 +138,7 @@ export function createLobby(root, host) {
         const app = running();
         if (item.progress !== null && item.progress !== undefined) { toast(`${item.name} is still being installed.`); return; }
         if (app === item.id && !restart) { host.connect(item); return; }
-        if (app && item.launcher !== app && !await window.kyberAsk({
+        if (app && item.launcher !== app && !await window.couchlaneAsk({
             title: `Close ${nameOf(app)}?`, action: restart ? 'Restart' : 'Close and play', danger: true,
             text: 'Only one game runs at a time. Progress that is not saved will be lost.',
         })) return;
@@ -147,7 +147,7 @@ export function createLobby(root, host) {
 
     async function closeApp() {
         const app = running();
-        if (app && await window.kyberAsk({ title: `Close ${nameOf(app)}?`, text: 'Progress that is not saved will be lost.', action: 'Close', danger: true })) {
+        if (app && await window.couchlaneAsk({ title: `Close ${nameOf(app)}?`, text: 'Progress that is not saved will be lost.', action: 'Close', danger: true })) {
             await attempt(() => api('POST', '/api/session', { action: 'stop' }));
             refreshSession();
         }
@@ -188,7 +188,7 @@ export function createLobby(root, host) {
         addedPanel?.stop();
         addedPanel = createAdded(box, {
             api, toast, button: (label, action, options) => button(label, action, options?.class), list: 'details-actions', close: () => dialog.close(), changed: () => refreshLibrary().catch(() => {}),
-            ask: ({ title, action, value, empty }) => window.kyberAsk({ title, action, empty, input: value }),
+            ask: ({ title, action, value, empty }) => window.couchlaneAsk({ title, action, empty, input: value }),
             browse: () => { dialog.close(); play(find('browser')); }, canBrowse: Boolean(find('browser')?.installed),
             sendChunk: host.sendChunk,
         });
@@ -241,7 +241,7 @@ export function createLobby(root, host) {
                     return node;
                 }),
                 button('New collection', async () => {
-                    const name = await window.kyberAsk({ title: 'Name of the collection', input: '', action: 'Create' });
+                    const name = await window.couchlaneAsk({ title: 'Name of the collection', input: '', action: 'Create' });
                     if (name) toggle(name, true);
                 }),
                 button('Done', () => $('details').close(), 'k-btn primary'))));
@@ -272,7 +272,7 @@ export function createLobby(root, host) {
                 capture.video && host.watch && button('Watch', () => attempt(() => host.watch(capture.name))),
                 button('Download', () => attempt(async () => { const saved = await host.downloadCapture(capture.name); if (saved) toast(saved); })),
                 button('Delete', async () => {
-                    if (!await window.kyberAsk({ title: 'Delete this capture?', text: 'It will be deleted for good.', action: 'Delete', danger: true })) return;
+                    if (!await window.couchlaneAsk({ title: 'Delete this capture?', text: 'It will be deleted for good.', action: 'Delete', danger: true })) return;
                     if (await attempt(() => api('POST', '/api/captures/delete', { name: capture.name }))) openCaptures();
                 }, 'k-btn danger')));
         }));
@@ -344,7 +344,7 @@ export function createLobby(root, host) {
 
     async function restore() {
         const [game, id] = [$('saveGame').value, $('saveVersion').value];
-        if (!id || !await window.kyberAsk({ title: `Restore ${game}?`, action: 'Restore', text: 'The current save is backed up first.' })) return;
+        if (!id || !await window.couchlaneAsk({ title: `Restore ${game}?`, action: 'Restore', text: 'The current save is backed up first.' })) return;
         $('saveRestore').disabled = true;
         await attempt(() => api('POST', '/api/saves/restore', { game, id }), `The save of ${game} was restored`);
         $('saveRestore').disabled = false;

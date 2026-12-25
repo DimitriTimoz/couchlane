@@ -36,7 +36,7 @@ def _openssl(*args):
 
 def _names():
     names = ["localhost", "couchlane.local", "kyber.local", socket.gethostname()]
-    names += re.split(r"[\s,]+", os.environ.get("KYBER_TLS_NAMES", ""))
+    names += re.split(r"[\s,]+", os.environ.get("COUCHLANE_TLS_NAMES", ""))
     names.append(os.environ.get("DOMAIN", ""))
     addresses = ["127.0.0.1", "::1"]
     res = subprocess.run(["hostname", "-I"], capture_output=True, text=True)

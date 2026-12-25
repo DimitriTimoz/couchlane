@@ -16,7 +16,7 @@ MEASUREMENTS = ("fps", "frametime", "frame_timing", "gpu_stats", "gpu_temp", "vr
 
 
 def available(app):
-    return os.environ.get("KYBER_GAME_TOOLS", "true").strip().lower() not in ("false", "0", "no", "off") \
+    return os.environ.get("COUCHLANE_GAME_TOOLS", "true").strip().lower() not in ("false", "0", "no", "off") \
         and not WITHOUT.fullmatch(app)
 
 

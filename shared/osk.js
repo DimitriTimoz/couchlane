@@ -1,6 +1,6 @@
 /*
  * On-screen keyboard for controllers, remotes and touch screens. A real keyboard works too.
- * kyberType({ title, action, value }) resolves to the text, or null when it is closed.
+ * couchlaneType({ title, action, value }) resolves to the text, or null when it is closed.
  */
 (function () {
     'use strict';
@@ -22,7 +22,7 @@
         return node;
     }
 
-    window.kyberType = function ({ title, action = 'Done', value = '', password = false }) {
+    window.couchlaneType = function ({ title, action = 'Done', value = '', password = false }) {
         return new Promise((resolve) => {
             const dialog = document.createElement('dialog');
             dialog.className = 'osk';

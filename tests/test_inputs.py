@@ -2,7 +2,7 @@ import unittest
 from unittest import mock
 
 import helpers  # noqa: F401
-from kyber_gaming import inputs
+from couchlane import inputs
 
 DEVICES = """I: Bus=0003 Vendor=0000 Product=0000 Version=0000
 N: Name="Kyber keyboard"

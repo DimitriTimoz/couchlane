@@ -161,7 +161,7 @@ export class Settings {
             notify(`Close ${nameOf(running())} first: it could overwrite the save.`);
             return;
         }
-        if (!await window.kyberAsk({ title: `Restore ${game}?`, action: 'Restore',
+        if (!await window.couchlaneAsk({ title: `Restore ${game}?`, action: 'Restore',
             text: `The save goes back to ${new Date(backup.when * 1000).toLocaleString()}. If the game uses a cloud save, its store may ask which one to keep.` })) return;
         notify('Restoring the save', 'done');
         try {

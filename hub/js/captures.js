@@ -99,7 +99,7 @@ export class Captures {
 
     async remove() {
         const capture = this.captures[this.index];
-        if (!await window.kyberAsk({ title: 'Delete this capture?', text: 'It will be deleted for good.', action: 'Delete', danger: true })) return;
+        if (!await window.couchlaneAsk({ title: 'Delete this capture?', text: 'It will be deleted for good.', action: 'Delete', danger: true })) return;
         try {
             await api('POST', '/api/captures/delete', { name: capture.name });
             this.closeViewer();

@@ -5,11 +5,11 @@
 # Every setting goes in .env. Docker Compose 2.24 or newer is required.
 
 services:
-  kyber-gaming:
-    image: ${KYBER_IMAGE:-ghcr.io/dimitritimoz/couchlane:latest}
+  couchlane:
+    image: ${COUCHLANE_IMAGE:-${KYBER_IMAGE:-ghcr.io/dimitritimoz/couchlane:latest}}
     # Only used by "docker compose build".
     build: .
-    container_name: kyber-gaming
+    container_name: couchlane
     restart: unless-stopped
     # Gives Steam up to 15 seconds to save and close.
     stop_grace_period: 30s
@@ -61,6 +61,7 @@ services:
       - /dev/input:/dev/input
       - /run/udev:/run/udev:ro
 
+# These names are from before the project was called Couchlane. Changing them would start with empty volumes.
 volumes:
   kyber_games:
   kyber_config:

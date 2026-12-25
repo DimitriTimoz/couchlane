@@ -139,7 +139,7 @@ def settings():
     minutes = data.get("idle_minutes")
     if minutes not in IDLE_CHOICES or isinstance(minutes, bool):
         try:
-            minutes = max(0, int(os.environ.get("KYBER_IDLE_MINUTES", "0")))
+            minutes = max(0, int(os.environ.get("COUCHLANE_IDLE_MINUTES", "0")))
         except ValueError:
             minutes = 0
     return {"idle_minutes": minutes,

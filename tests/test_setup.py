@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from helpers import CREDENTIALS, ROOT, SandboxTest
-from kyber_gaming import auth, config, credentials, launchers_setup, migrate, streamconf, tls
+from couchlane import auth, config, credentials, launchers_setup, migrate, streamconf, tls
 
 
 class MigrationTest(SandboxTest):
@@ -100,7 +100,7 @@ class StreamConfigTest(SandboxTest):
         self.assertEqual(self.render({"user": name})["kycontroller"]["auth"]["basic"]["logins"][0]["username"], name)
 
     def test_values(self):
-        with patch.dict(os.environ, {"KYBER_MINIMUM_BITRATE": "8000000"}):
+        with patch.dict(os.environ, {"COUCHLANE_MINIMUM_BITRATE": "8000000"}):
             result = self.render()
         self.assertEqual(result["kyavserver"]["encoder"], "vaapi")
         self.assertEqual(result["kyavserver"]["minimum_bitrate"], 8000000)
@@ -210,7 +210,7 @@ class AuthTest(unittest.TestCase):
         self.assertFalse(a.authenticate("203.0.113.9", {"Authorization": f"Bearer {a.issue_download('x')}"})[0])
         for bad in ("", "a.b", "a.b.c", token[:-2], token + "é"):
             self.assertFalse(a.authenticate("203.0.113.9", {"Authorization": f"Bearer {bad}"})[0])
-        with patch("kyber_gaming.auth.time.time", return_value=9e9):
+        with patch("couchlane.auth.time.time", return_value=9e9):
             self.assertFalse(a.authenticate("203.0.113.9", ok)[0])
 
 

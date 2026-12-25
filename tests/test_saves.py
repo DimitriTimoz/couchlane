@@ -8,8 +8,8 @@ import unittest
 from unittest.mock import patch
 
 from helpers import SandboxTest
-from kyber_gaming import config, saves
-from kyber_gaming.saves import SavesError
+from couchlane import config, saves
+from couchlane.saves import SavesError
 
 FAKE_LUDUSAVI = r"""#!/usr/bin/env python3
 import json

@@ -64,7 +64,7 @@ class Run:
             ["parec", "--device=@DEFAULT_MONITOR@", "--format=s16le", "--rate=48000", "--channels=2", "--latency-msec=30"],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)
         try:
-            with open("/tmp/kyber-logs/recorder.log", "ab") as log:
+            with open("/tmp/couchlane-logs/recorder.log", "ab") as log:
                 if log.tell() > 1_000_000:
                     log.truncate(0)
                 self.video = subprocess.Popen(command(encoder, rate, os.path.join(folder, "%06d.ts")), stdin=self.sound.stdout,
@@ -247,7 +247,7 @@ class Recorder:
         if early:
             self.failures += 1
             self.encoder += 1
-            print("[recorder] The encoder does not start. Details are in /tmp/kyber-logs/recorder.log")
+            print("[recorder] The encoder does not start. Details are in /tmp/couchlane-logs/recorder.log")
             if self.failures >= MAX_FAILURES and self.recording:
                 self.error = "The game cannot be recorded on this server"
                 self.recording = False

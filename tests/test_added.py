@@ -13,7 +13,7 @@ import zipfile
 from unittest.mock import patch
 
 from helpers import SandboxTest
-from kyber_gaming import added, archives, config, library, programs, storage
+from couchlane import added, archives, config, library, programs, storage
 
 WINDOWS = b"MZ" + bytes(200)
 
@@ -135,7 +135,7 @@ class AddedTest(SandboxTest):
         self.assertIsNone(job.error)
         game = self.game("own-ksa")
         self.assertEqual((game["name"], game["installed"], game["setup"], game["store"]), ("KSA", True, False, "own"))
-        self.assertEqual(library.command("own-ksa"), ["/usr/local/bin/kyber-gaming", "run-added", "own-ksa"])
+        self.assertEqual(library.command("own-ksa"), ["/usr/local/bin/couchlane", "run-added", "own-ksa"])
         self.assertTrue(os.access(self.path("games/added/ksa/files/KSA"), os.X_OK))
         self.assertTrue(os.path.islink(self.path("games/added/ksa/files/libx.so")))
         with self.assertRaises(storage.StorageError):

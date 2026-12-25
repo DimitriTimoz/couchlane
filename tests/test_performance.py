@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 import helpers  # noqa: F401
-from kyber_gaming import config, performance, records
+from couchlane import config, performance, records
 
 
 class PerformanceTest(unittest.TestCase):
@@ -37,7 +37,7 @@ class PerformanceTest(unittest.TestCase):
         for app in ("rom-1", "retroarch", "eglantine", "browser", "desktop"):
             self.assertEqual((performance.status(app), performance.environment(app)), (None, {}))
         self.assertEqual(performance.environment("steam")["MANGOHUD"], "1")
-        with patch.dict(os.environ, KYBER_GAME_TOOLS="false"):
+        with patch.dict(os.environ, COUCHLANE_GAME_TOOLS="false"):
             self.assertIsNone(performance.status("steam-70"))
 
     def test_a_damaged_choice_is_none(self):

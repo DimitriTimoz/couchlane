@@ -6,7 +6,7 @@ set -euo pipefail
 image=${1:?Usage: $0 IMAGE [docker run options]}
 shift
 here=$(cd "$(dirname "$0")" && pwd)
-name=kyber-gaming-test-$$
+name=couchlane-test-$$
 password=container-test-password
 
 cleanup() {

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Command line of the server. Run 'couchlane --help'.
+PYTHONPATH=/opt/kyber/server exec /usr/bin/python3 -m couchlane "$@"

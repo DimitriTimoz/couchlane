@@ -4,7 +4,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from kyber_gaming import microphone
+from couchlane import microphone
 
 
 class MicrophoneTest(unittest.TestCase):

@@ -2,7 +2,7 @@
 #   COMPOSE_FILE=docker-compose.yml:docker-compose.no-nvidia.yml
 
 services:
-  kyber-gaming:
+  couchlane:
     deploy: !reset null
     environment: !reset null
     # The graphics card. An empty folder without one, and everything is then drawn by the CPU.

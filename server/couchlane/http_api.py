@@ -442,7 +442,7 @@ RAW = {"/api/roms/upload_chunk", "/api/microphone"}
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "KyberGaming"
+    server_version = "Couchlane"
     sys_version = ""
     timeout = 60
 
@@ -670,9 +670,9 @@ class Server(ThreadingHTTPServer):
         self.auth = authenticator
         self.microphone = microphone.Microphone()
         self.tls_context = tls_context
-        self.allow_http = config.env_flag("KYBER_ALLOW_HTTP")
+        self.allow_http = config.env_flag("COUCHLANE_ALLOW_HTTP")
         self.allowed_origins = {
-            o.rstrip("/") for o in re.split(r"[\s,]+", os.environ.get("KYBER_ALLOWED_ORIGINS", "")) if o}
+            o.rstrip("/") for o in re.split(r"[\s,]+", os.environ.get("COUCHLANE_ALLOWED_ORIGINS", "")) if o}
         self.slots = threading.BoundedSemaphore(128)
         super().__init__(address, Handler)
 

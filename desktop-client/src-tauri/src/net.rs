@@ -250,7 +250,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn trusts_only_the_accepted_certificate() {
-        let port = std::env::var("KYBER_TEST_PORT").unwrap().parse().unwrap();
+        let port = std::env::var("COUCHLANE_TEST_PORT").unwrap().parse().unwrap();
         let mut server = Server {
             id: "a".into(), host: "127.0.0.1".into(), port: 8080, control_port: Some(port),
             user: Some("gamer".into()), password: Some("test-password".into()), ..Default::default()

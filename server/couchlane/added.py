@@ -135,7 +135,7 @@ def scan(watched):
             "id": game_id, "store": "own", "name": data["name"], "size": int(data["size"] or 0), "last_played": 0, "seconds": 0,
             "installed": bool(start), "progress": None, "cover": bool(cover), "hero": False, "launcher": None,
             "setup": bool(data["setup"]),
-        }, ["/usr/local/bin/kyber-gaming", "run-added", game_id], cover
+        }, ["/usr/local/bin/couchlane", "run-added", game_id], cover
 
 
 # --- Jobs -----------------------------------------------------------------------

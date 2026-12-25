@@ -117,7 +117,7 @@ def main():
         if proc:
             break
     if not proc:
-        print("[display] No X server could be started. Run 'kyber-gaming doctor' for details.")
+        print("[display] No X server could be started. Run 'couchlane doctor' for details.")
         sys.exit(1)
     if backend == "nvidia-headless":
         display.set_resolution(*initial_mode())
@@ -128,5 +128,5 @@ def main():
     inputs.start()
     if report.get("gpu") and not info["accelerated"]:
         print("[display] WARNING: a GPU was found, but the display cannot use it. "
-              "Run 'kyber-gaming doctor' for details.")
+              "Run 'couchlane doctor' for details.")
     sys.exit(proc.wait())

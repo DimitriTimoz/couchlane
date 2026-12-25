@@ -22,7 +22,7 @@ jobs:
           case "$GITHUB_REF" in refs/tags/v*) test "$GITHUB_REF_NAME" = "v$version" ;; esac
 
       - name: Shell scripts
-        run: shellcheck -x scripts/*.sh scripts/kyber-gaming tests/*.sh tests/container/*.sh config/openbox/autostart
+        run: shellcheck -x scripts/*.sh scripts/couchlane tests/*.sh tests/container/*.sh config/openbox/autostart
 
       - name: Compose files and Caddyfile
         env:

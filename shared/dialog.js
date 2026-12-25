@@ -2,7 +2,7 @@
 (function () {
     'use strict';
 
-    window.kyberAsk = function ({ title, text = '', action = 'OK', danger = false, input = null, empty = false }) {
+    window.couchlaneAsk = function ({ title, text = '', action = 'OK', danger = false, input = null, empty = false }) {
         return new Promise((resolve) => {
             const dialog = document.createElement('dialog');
             dialog.className = 'k-dialog';

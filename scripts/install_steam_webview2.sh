@@ -7,7 +7,7 @@ if [[ $# -lt 1 || $# -gt 3 || ! $1 =~ ^[0-9]+$ ]]; then
 fi
 
 if [[ $(id -un) != gamer ]]; then
-    echo "Run this command inside Kyber as the gamer user." >&2
+    echo "Run this command inside Couchlane as the gamer user." >&2
     exit 2
 fi
 

@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from helpers import SandboxTest
-from kyber_gaming import config, library, roms, session
+from couchlane import config, library, roms, session
 
 
 class RomTest(SandboxTest):

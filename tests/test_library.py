@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from unittest.mock import patch
 
 from helpers import SandboxTest
-from kyber_gaming import library
+from couchlane import library
 
 
 def _manifest(appid, name, state_flags=4, size=1000, last_played=0, to_dl=0, dl=0, installdir=""):

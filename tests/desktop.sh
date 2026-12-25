@@ -8,6 +8,6 @@ python3 tests/dev_server.py >"$ready" &
 server=$!
 trap 'kill "$server"; rm -f "$ready"' EXIT
 until [ -s "$ready" ]; do kill -0 "$server"; sleep 0.2; done
-KYBER_TEST_PORT=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["port"])' "$ready")
-export KYBER_TEST_PORT
+COUCHLANE_TEST_PORT=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["port"])' "$ready")
+export COUCHLANE_TEST_PORT
 cargo test --manifest-path desktop-client/src-tauri/Cargo.toml --lib -- --include-ignored

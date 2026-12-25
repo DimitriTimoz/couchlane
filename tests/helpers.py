@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.join(ROOT, "server"))
 # Tests must never touch the display of the machine. On macOS this would even start XQuartz.
 os.environ["DISPLAY"] = ":4095"
 
-from kyber_gaming import config  # noqa: E402
+from couchlane import config  # noqa: E402
 
 CREDENTIALS = {"user": "gamer", "password": "pässwörd-é", "token_key": "ab" * 32, "kiosk_token": "kiosk-secret"}
 

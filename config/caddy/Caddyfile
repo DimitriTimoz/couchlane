@@ -14,12 +14,12 @@
 
 	# Control API: sessions, resolution and ROM library.
 	handle /api/* {
-		reverse_proxy 127.0.0.1:{$KYBER_CONTROL_PORT:8081}
+		reverse_proxy 127.0.0.1:{$COUCHLANE_CONTROL_PORT:8081}
 	}
 
 	# Web client, stream signaling and the WebSocket stream.
 	handle {
-		reverse_proxy https://127.0.0.1:{$KYBER_PORT:8080} {
+		reverse_proxy https://127.0.0.1:{$COUCHLANE_PORT:8080} {
 			transport http {
 				# The certificate behind the proxy is self-signed.
 				tls_insecure_skip_verify

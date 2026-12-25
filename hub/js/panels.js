@@ -61,7 +61,7 @@ function showCollections(id, focused) {
                 return button(name, () => toggle(name, !member), { class: 'k-btn member', 'aria-pressed': String(member), 'data-first': name === focused });
             }),
             button('New collection', async () => {
-                const name = await window.kyberType({ title: 'Name of the collection', action: 'Create' });
+                const name = await window.couchlaneType({ title: 'Name of the collection', action: 'Create' });
                 if (name?.trim()) toggle(name.trim(), true);
             }, { 'data-first': !names.includes(focused) }),
             button('Done', hideOptions)));
@@ -116,7 +116,7 @@ async function run(action, done) {
 }
 
 async function type() {
-    const text = await window.kyberType({ title: `Type in ${nameOf(running())}`, action: 'Send' });
+    const text = await window.couchlaneType({ title: `Type in ${nameOf(running())}`, action: 'Send' });
     if (text) run(() => api('POST', '/api/text', { text }));
 }
 

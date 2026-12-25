@@ -10,7 +10,7 @@ import helpers  # noqa: F401
 @unittest.skipUnless(importlib.util.find_spec("Xlib"), "needs python-xlib")
 class WatchTest(unittest.TestCase):
     def test_an_application_is_not_lost_while_it_replaces_itself(self):
-        from kyber_gaming import session
+        from couchlane import session
         manager = session.Manager.__new__(session.Manager)
         manager.app = app = session.Session("game", Mock(windowless=None, start_seconds=None))
         manager.app_windows = Mock(return_value=[])
@@ -26,7 +26,7 @@ class WatchTest(unittest.TestCase):
             self.assertEqual(manager.finish.called, finished, seconds)
 
     def test_steam_is_not_closed_while_it_updates(self):
-        from kyber_gaming import session
+        from couchlane import session
         steam, app = session.Steam(), Mock(settled=False)
         self.assertGreater(steam.patience(app, ["steam"]), 60)
         manager = Mock(app=app)
@@ -45,7 +45,7 @@ class WatchTest(unittest.TestCase):
         self.assertTrue(steam.game.search("/x/reaper SteamLaunch AppId=70 -- hl.sh"))
 
     def test_the_launch_window_of_steam_is_shown_only_when_it_stays(self):
-        from kyber_gaming import session
+        from couchlane import session
         game = session.SteamGame()
         launching = Mock(title="Launching...", wm_class="steamwebhelper steam", is_steam=True, is_placeholder=False,
                          kind="NORMAL", viewable=True)
@@ -60,7 +60,7 @@ SCREEN = (1920, 1080)
 
 
 def window(wid, title="Game", wm_class="game game", **values):
-    from kyber_gaming.windows import Window
+    from couchlane.windows import Window
     return Window(**{
         "id": wid, "title": title, "wm_class": wm_class, "viewable": True, "iconic": False, "kind": "NORMAL",
         "transient": False, "x": 100, "y": 100, "width": 800, "height": 600, "pid": 7, "fixed": False,
@@ -101,7 +101,7 @@ class FakeDesktop:
 class WindowsTest(helpers.SandboxTest):
     def setUp(self):
         super().setUp()
-        from kyber_gaming import session
+        from couchlane import session
         patcher = patch.multiple(session.processes, members=Mock(return_value={7}), reap=Mock(),
                                  name=Mock(return_value="game"))
         patcher.start()
@@ -187,7 +187,7 @@ class WindowsTest(helpers.SandboxTest):
         self.assertEqual(self.desktop.active, 2)
 
     def test_a_game_uses_the_steam_that_is_open(self):
-        from kyber_gaming import session
+        from couchlane import session
         app = self.manager.app = session.Session("steam", session.Steam())
         steam = self.open(2, "Steam", "steamwebhelper steam")
         self.wait(1)
@@ -208,7 +208,7 @@ class WindowsTest(helpers.SandboxTest):
         self.assertIn("steam-70", session.records.activity())
 
     def test_nobody_is_connected(self):
-        from kyber_gaming import session
+        from couchlane import session
         self.open(2)
         self.manager.home.triggered.return_value = False
         with patch.object(session.clients, "connected", return_value=1) as connected, \
@@ -233,7 +233,7 @@ class WindowsTest(helpers.SandboxTest):
             self.assertEqual(self.manager.status()["state"], "stopping")
 
     def test_the_controller_is_a_mouse_where_it_is_needed(self):
-        from kyber_gaming import session
+        from couchlane import session
         mouse = self.manager.pad_mouse = Mock()
 
         def used():
@@ -256,7 +256,7 @@ class WindowsTest(helpers.SandboxTest):
         self.assertFalse(used())
 
     def test_a_game_is_still_starting_after_the_questions_of_steam(self):
-        from kyber_gaming import session
+        from couchlane import session
         app = self.manager.app
         app.profile, app.app = session.SteamGame(), "steam-1"
         for ending in ("window", "crash"):
@@ -291,7 +291,7 @@ class WindowsTest(helpers.SandboxTest):
         self.assertEqual((self.manager.view, self.manager.status()["menu"]), ("app", False))
 
     def test_arrangement(self):
-        from kyber_gaming.windows import CENTER, FILL, KEEP, arrange, inside
+        from couchlane.windows import CENTER, FILL, KEEP, arrange, inside
         main = window(2, width=1920, height=1080)
         for expected, values, others in (
                 (FILL, {}, []),
@@ -322,7 +322,7 @@ class WindowsTest(helpers.SandboxTest):
 
 class GuestsTest(helpers.SandboxTest):
     def test_guests_play_only_while_a_game_is_in_front(self):
-        from kyber_gaming import session
+        from couchlane import session
 
         def welcome(app, view="app", **shown):
             manager = session.Manager.__new__(session.Manager)
@@ -348,7 +348,7 @@ class PictureTest(unittest.TestCase):
     def test_png(self):
         import struct
         import zlib
-        from kyber_gaming import pictures
+        from couchlane import pictures
         data = pictures.png(2, 1, [b"\xff\0\0\0\xff\0"])
         self.assertEqual(struct.unpack(">II", data[16:24]), (2, 1))
         length = struct.unpack(">I", data[33:37])[0]

@@ -11,7 +11,7 @@ export KYBER_INVITATION_FILE=/run/kyber/invitation KYBER_GUEST_PLAY_FILE=/run/ky
 until [ -s /run/kyber/display.json ] && xdpyinfo >/dev/null 2>&1; do sleep 0.5; done
 until pactl info >/dev/null 2>&1; do sleep 0.5; done
 
-# Driver selection found by 'kyber-gaming setup', for example LIBVA_DRIVER_NAME.
+# Driver selection found by 'couchlane setup', for example LIBVA_DRIVER_NAME.
 while IFS= read -r assignment; do
     export "${assignment?}"
 done < <(python3 -c '

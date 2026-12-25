@@ -268,7 +268,7 @@ async function typeText() {
     gamepads.options.muted = true;
     const title = 'Type or paste text';
     // A controller needs keys on the screen. Phones and computers have their own.
-    const text = usedPad ? await window.kyberType({ title, action: 'Send' }) : await window.kyberAsk({ title, action: 'Send', input: '' });
+    const text = usedPad ? await window.couchlaneType({ title, action: 'Send' }) : await window.couchlaneAsk({ title, action: 'Send', input: '' });
     gamepads.options.muted = muted;
     if (text && await attempt(() => api('POST', '/api/text', { text }))) closeMenu();
 }
@@ -289,7 +289,7 @@ $('menuReplay').addEventListener('click', async () => {
     if (await attempt(() => api('POST', '/api/session', { action: 'save-replay' }), 'The last minute will be in Captures in a moment')) closeMenu();
 });
 $('menuClose').addEventListener('click', async () => {
-    if (await window.kyberAsk({ title: `Close ${nameOf(running())}?`, text: 'Progress that is not saved will be lost.', action: 'Close', danger: true })) act('stop');
+    if (await window.couchlaneAsk({ title: `Close ${nameOf(running())}?`, text: 'Progress that is not saved will be lost.', action: 'Close', danger: true })) act('stop');
 });
 $('menuInvite').addEventListener('click', () => showInvitation({ api, guestLink }));
 $('menuDisconnect').addEventListener('click', () => player?.stop());

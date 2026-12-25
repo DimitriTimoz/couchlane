@@ -2,7 +2,7 @@
 name = "kyber-desktop"
 version = "2.1.0"
 description = "Desktop client of Couchlane"
-authors = ["Kyber Contributors"]
+authors = ["Couchlane Contributors"]
 edition = "2021"
 
 [lib]
