@@ -1,6 +1,6 @@
 /* The stream and the menu over it. */
 
-import { artwork } from './shared/library.js';
+import { FRAME_LIMITS, artwork } from './shared/library.js';
 import * as gamepads from './gamepads.js';
 import { nameOf, refreshSession, running, state } from './lobby.js';
 import { $, attempt, button, screen, toast } from './page.js';
@@ -172,6 +172,12 @@ function drawMenu() {
         node.setAttribute('aria-pressed', String(w.active));
         return node;
     }));
+    const { performance: tuned } = session || {};
+    $('menuPerformance').hidden = !tuned;
+    if (tuned) {
+        choices($('menuLimit'), FRAME_LIMITS, tuned.fps, (fps) => tune({ fps }));
+        $('menuOverlay').setAttribute('aria-pressed', String(tuned.overlay));
+    }
     choices($('menuQuality'), QUALITY, settings.bitrate, (value) => {
         settings.bitrate = value;
         $('bitrate').value = String(value);
@@ -191,6 +197,14 @@ function drawMenu() {
             closeMenu();
         });
     $('menuMute').textContent = settings.muted ? 'Sound on' : 'Mute';
+}
+
+/** The frame limit and the measurements, which change at once in the game. */
+async function tune(values) {
+    await attempt(() => api('POST', '/api/library/performance', { id: state.session.app, ...values }));
+    await refreshSession();
+    drawMenu();
+    if ('fps' in values) $('menuLimit').querySelector('[aria-pressed="true"]')?.focus();
 }
 
 function openMenu() {
@@ -238,6 +252,7 @@ async function typeText() {
 $('menuResume').addEventListener('click', closeMenu);
 $('menuHub').addEventListener('click', () => act('hub'));
 $('menuType').addEventListener('click', typeText);
+$('menuOverlay').addEventListener('click', () => tune({ overlay: !state.session.performance.overlay }));
 $('menuShot').addEventListener('click', async () => {
     if (await attempt(() => api('POST', '/api/captures', {}), 'The screenshot is in Captures')) closeMenu();
 });

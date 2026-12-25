@@ -8,7 +8,7 @@
  * deviceSettings, an element for the settings screen, onSettings() and onSystem(info).
  */
 
-import { GameLibrary, artwork, collectionNames, storeName } from './library.js';
+import { FRAME_LIMITS, GameLibrary, artwork, collectionNames, storeName } from './library.js';
 import { attempt, button, bytes, day, el, played, toast } from './page.js';
 
 const MARKUP = `
@@ -152,6 +152,7 @@ export function createLobby(root, host) {
                 active && button('Restart', act(() => play(game, true))),
                 button(game.favorite ? 'Remove from favorites' : 'Add to favorites', act(() => change('favorite', { id: game.id, favorite: !game.favorite }))),
                 button('Collections', () => showCollections(game.id)),
+                game.performance && button('Performance', () => showPerformance(game.id)),
                 button(game.hidden ? 'Show in the library' : 'Hide from the library', act(() => change('hidden', { id: game.id, hidden: !game.hidden }))),
                 find(game.launcher) && button(`Open ${nameOf(game.launcher)}`, act(() => play(find(game.launcher)))),
                 button('Back', () => dialog.close()))));
@@ -163,6 +164,27 @@ export function createLobby(root, host) {
         await api('POST', `/api/library/${what}`, values);
         await refreshLibrary();
     });
+
+    /** The frame limit of a game, and the measurements over it. */
+    function showPerformance(id) {
+        const game = find(id);
+        const { fps, overlay } = game.performance;
+        const set = async (values) => {
+            await change('performance', { id, ...values });
+            if ($('details').open) showPerformance(id);
+        };
+        const choice = (label, pressed, values) => {
+            const node = button(label, () => set(values), 'k-btn member');
+            node.setAttribute('aria-pressed', String(pressed));
+            return node;
+        };
+        $('details').replaceChildren(el('div', {},
+            el('h2', { text: 'Performance' }), el('p', { text: game.name }),
+            el('div', { class: 'details-actions' },
+                ...FRAME_LIMITS.map(([value, label]) => choice(value ? `At most ${label} fps` : 'No frame limit', value === fps, { fps: value })),
+                choice('Measurements over the game', overlay, { overlay: !overlay }),
+                button('Done', () => $('details').close()))));
+    }
 
     /** Choose the collections of a game, or make a new one. */
     function showCollections(id) {
