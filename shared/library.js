@@ -7,6 +7,8 @@
  * onFocus(game), and optionally openSearch(value) -> Promise of a text, for controllers.
  */
 
+import { storeLogo } from './store-logos.js';
+
 const STORES = {
     steam: 'Steam', epic: 'Epic Games', gog: 'GOG', amazon: 'Amazon', sideload: 'Added by you',
     switch: 'Nintendo Switch', nes: 'NES', snes: 'Super Nintendo', n64: 'Nintendo 64', gb: 'Game Boy', gba: 'Game Boy Advance',
@@ -243,6 +245,7 @@ export class GameLibrary {
                 node.type = 'button';
                 node.dataset.collection = id;
                 node.setAttribute('aria-current', String(id === this.collection));
+                if (id.startsWith('store:')) node.append(storeLogo(id.slice(6)));
                 node.append(el('span', '', name), el('span', 'library-number', String(games.length)));
                 node.addEventListener('click', () => this.choose(id));
                 return node;

@@ -19,7 +19,8 @@
 
 .library-collection:hover { color: var(--k-text); }
 .library-collection[aria-current="true"] { background: rgb(255 255 255 / 0.1); color: #fff; }
-.library-number { font-size: 0.82em; font-variant-numeric: tabular-nums; opacity: 0.75; }
+.library-collection svg { flex: none; width: 1.1em; height: 1.1em; align-self: center; fill: currentColor; }
+.library-number { margin-left: auto; font-size: 0.82em; font-variant-numeric: tabular-nums; opacity: 0.75; }
 
 .library-main { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .library-bar { display: flex; align-items: center; gap: 0.7em; padding: 0.3em 0.4em 1em; }
