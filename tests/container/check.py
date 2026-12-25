@@ -696,6 +696,9 @@ def test_moments():
         code, reply = shared("/api/shared/play", key, {})
         assert code == 200 and reply["token"], reply
         assert shared("/api/shared/play", key, {})[0] == 200, "The friend cannot come back"
+        until(lambda: shared("/api/shared", key)[1]["ready"], "The moment is never ready", 60)
+        invited, data = request(CONTROL + "/api/invited", None, authorization=f"Bearer {reply['token']}")
+        assert invited == 200 and json.loads(data)["name"] == "Counter", data
         connection.enter_context(client())
         until(lambda: os.path.exists("/run/kyber/guest-play"), "The friend cannot play", 60)
         connection.close()
