@@ -219,7 +219,7 @@ there, with a controller, a phone or the keyboard:
 
 - The game runs on your server, and nothing of it is sent but the picture and the sound.
 - They can play for an hour, and only while nobody else plays on the server. It closes 30 seconds after they leave.
-- The link works until you choose **Stop sharing** or delete the moment.
+- The link works until you choose **Stop sharing** or delete the moment. A friend who is playing it then leaves too.
 - Your friend must reach the server, see [Remote access](#remote-access). Without your own domain, their browser warns
   about the certificate, once for port 8080 and once for port 8081.
 

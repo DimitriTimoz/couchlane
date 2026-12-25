@@ -572,7 +572,7 @@ class Manager:
             try:
                 moments.store(moment, snapshot, picture)
                 # The video ends a moment later than the state, which is enough to play it.
-                ready.wait(60)
+                ready.wait(120)
             except Exception as e:
                 print(f"[session] The moment was not saved: {type(e).__name__}: {e}")
                 error = f"The moment was not saved: {e}"

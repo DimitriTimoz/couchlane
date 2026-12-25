@@ -280,7 +280,11 @@ class HttpTest(SandboxTest):
                               ({"id": moment, "friend": True}, 200)):
             with self.subTest(playing=playing), patch.object(ipc, "status", return_value={"moment": {"playing": playing}}):
                 self.assertEqual(self.call("POST", "/api/shared/play", {}, link)[0], code)
-        self.call("POST", "/api/moments/share", {"id": moment, "active": False}, BASIC)
+        for playing, stopped in (({"id": other, "friend": True}, 0), ({"id": moment, "friend": False}, 0), ({"id": moment, "friend": True}, 1)):
+            with self.subTest(playing=playing), patch.object(ipc, "status", return_value={"moment": {"playing": playing}}), \
+                    patch.object(ipc, "request") as request:
+                self.call("POST", "/api/moments/share", {"id": moment, "active": False}, BASIC)
+                self.assertEqual(request.call_count, stopped)
         self.assertEqual(self.call("GET", "/api/shared", headers=link)[0], 401)
 
     @patch.object(http_api.guests, "playing", return_value=0)

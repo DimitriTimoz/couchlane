@@ -307,7 +307,7 @@ $('menuMoment').addEventListener('click', async () => {
     if (!await attempt(() => api('POST', '/api/moments', {}))) return;
     closeMenu();
     // The video of what led to it takes a little longer than the game.
-    for (let i = 0; i < 60; i += 1) {
+    for (let i = 0; i < 120; i += 1) {
         const kept = (await refreshSession())?.moment;
         if (kept && !kept.saving) {
             toast(kept.error || 'This moment is kept. Play or share it from Moments');

@@ -329,7 +329,23 @@ def play_moment(h, body):
 
 
 def share_moment(h, body):
-    h.send_json(moments.share(body.get("id"), _flag(body, "active"), body.get("message")))
+    active = _flag(body, "active")
+    result = moments.share(body.get("id"), active, body.get("message"))
+    if not active:
+        _send_away(body["id"])
+    h.send_json(result)
+
+
+def _send_away(moment):
+    """The friend who plays this moment leaves with the link."""
+    if _played_by_friend(ipc.status()) == moment:
+        ipc.request("stop")
+
+
+def delete_moment(h, body):
+    result = moments.delete(body.get("id"))
+    _send_away(body["id"])
+    h.send_json(result)
 
 
 def _moment_file(h, moment, kind):
@@ -535,7 +551,7 @@ ROUTES = {
     ("POST", "/api/moments/play"): (play_moment, True),
     ("POST", "/api/moments/share"): (share_moment, True),
     ("POST", "/api/moments/ticket"): (moment_ticket, True),
-    ("POST", "/api/moments/delete"): (_json(moments.delete, "id"), True),
+    ("POST", "/api/moments/delete"): (delete_moment, True),
     ("GET", "/api/moments/file"): (moment_file, True),
     # These check the secret of a link themselves.
     ("GET", "/api/invited"): (invited, False),

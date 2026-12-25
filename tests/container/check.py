@@ -683,6 +683,12 @@ def test_moments():
         assert pictures(made[1]) - pictures(made[0]) < 60 * 5, [pictures(m) for m in made]
         clip = next(m for m in api("/api/moments")[1]["moments"] if m["id"] == made[0])
         assert clip["clip"] and clip["picture"], clip
+        video = os.path.join(config.GAMES_DIR, "moments", made[0], "clip.mp4")
+        with open(video, "rb") as f:
+            # The height, in the header of the track: 16.16, after the width.
+            data = f.read()
+        track = data.index(b"tkhd") + 4
+        assert int.from_bytes(data[track + 80:track + 82], "big") == 720, "The video of a moment is not small"
         session("stop")
         until(lambda: state() == "idle", "The game did not stop")
         before = files()
