@@ -684,6 +684,7 @@ const tauri = (port, token) => `(() => {
             if (!args.own) window.common = args.settings;
             return null;
         }
+        if (command === 'controller_owner') return window.owner || null;
         if (command === 'scan') return [{ name: 'Attic', address: '192.0.2.9:8080' }];
         if (command === 'trust_certificate') { trusted = true; return null; }
         if (command === 'wake') { setTimeout(() => { awake = true; }, 500); return null; }
@@ -728,7 +729,12 @@ tests['desktop: trust, library, play, settings and wake up'] = async () => {
     await page.shot('desktop-games');
     await page.eval('document.querySelector("#games .game").click()');
     await page.until('document.querySelector("#details").open');
+    await page.eval('window.owner = "Another App"');
     await press('Play', '#details');
+    await page.until('document.querySelector("dialog[open] h2")?.textContent === "Another App is using your controller"');
+    await page.shot('desktop-controller');
+    assert.equal(await page.eval('calls.some(([c, a]) => c === "play" || a.path === "/api/session" && a.method === "POST")'), false, 'nothing starts before the answer');
+    await press('Play without it', 'dialog[open]');
     await page.until('!document.querySelector("#opening").hidden');
     await page.shot('desktop-opening');
     await page.until('document.querySelector("#opening").hidden');

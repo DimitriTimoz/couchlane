@@ -322,10 +322,29 @@ async function follow(server, version) {
     }
 }
 
+const warned = new Set();
+/** Only one application can use some wired controllers. Returns whether to go on. */
+async function controllerIsFree() {
+    const owner = await invoke('controller_owner').catch(() => null);
+    if (!owner || warned.has(owner)) return true;
+    const anyway = await window.couchlaneAsk({
+        title: `${owner} is using your controller`,
+        text: `Only one application can use this controller at a time. To play with it, unplug it, quit ${owner} completely, and plug it in again.`,
+        action: 'Play without it',
+    });
+    // Whoever plays with a keyboard is not asked again.
+    if (anyway) warned.add(owner);
+    return Boolean(anyway);
+}
+
 /** Open the stream. The answer comes when the player is closed. */
 async function start(server, item, before) {
     if (playing || updating) return;
     playing = true;
+    if (!await controllerIsFree()) {
+        playing = false;
+        return;
+    }
     $('openingTitle').textContent = `Opening ${item?.name || server.name}`;
     $('opening').hidden = false;
     let message = '';

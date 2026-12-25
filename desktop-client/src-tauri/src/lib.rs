@@ -1,6 +1,7 @@
 //! Commands called by the interface (ui/app.js).
 
 mod config;
+mod controller;
 mod net;
 mod player;
 mod update;
@@ -295,6 +296,12 @@ fn fit(width: u32, height: u32, limit: u32) -> (u32, u32) {
     (even(width), even(height))
 }
 
+/// The other application that keeps the controller for itself, or None.
+#[tauri::command]
+async fn controller_owner() -> Option<String> {
+    tauri::async_runtime::spawn_blocking(controller::owner).await.ok().flatten()
+}
+
 struct Playing<'a>(&'a AtomicBool);
 
 impl Drop for Playing<'_> {
@@ -367,7 +374,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(App { config: Mutex::new(config::load()), connections: Default::default(), playing: Default::default() })
         .invoke_handler(tauri::generate_handler![
-            overview, save_server, delete_server, save_settings, trust_certificate, ping, api, picture, send_chunk, download, scan, play, remember_card, wake, advice, update
+            overview, save_server, delete_server, save_settings, trust_certificate, ping, api, picture, send_chunk, download, scan, controller_owner, play, remember_card, wake, advice, update
         ])
         .run(tauri::generate_context!())
         .expect("the application could not start");

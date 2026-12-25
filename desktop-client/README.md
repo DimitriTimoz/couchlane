@@ -25,6 +25,7 @@ controllers and many made by third parties, the player talks to the controller o
 during the game. Nothing has to be installed. This relies on SDL 3, see [KYCLIENT.md](KYCLIENT.md).
 
 If a controller is not seen, quit other applications that use it, such as Chrome or Steam: only one can hold it.
+The application tells you which one it is before a game starts.
 
 ### Files
 
