@@ -719,6 +719,8 @@ def test_moments():
 
         key = api("/api/moments/share", {"id": made[0], "active": True})[1]["key"]
         assert shared("/api/shared", key)[1]["video"]
+        # Forgotten since another evening, it does not keep a friend away.
+        api("/api/guests", {"active": True})
         with played_by("kynputserver"):
             assert shared("/api/shared/play", key, {})[0] == 409, "A friend took the screen of the player"
         # An open page is connected too, and nobody plays in it.

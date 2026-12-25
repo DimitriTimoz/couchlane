@@ -398,16 +398,28 @@ def _played_by_friend(state):
     return playing.get("id") if playing.get("friend") else None
 
 
+_starting = threading.Lock()
+
+
 def play_shared(h, _):
     """Start the moment, and let the friend join with a controller."""
     moment = _opened(h)
+    # Two friends with the same link can click at the same time.
+    with _starting:
+        token = _start_shared(h, moment)
+    h.send_json({"status": "ok", "token": token})
+
+
+def _start_shared(h, moment):
     current = guests.status(h.server.auth)
-    if current["active"] and _played_by_friend(ipc.status()) == moment:
+    state = ipc.status()
+    if current["active"] and _played_by_friend(state) == moment:
         # They come back after a lost connection, or bring somebody along.
-        h.send_json({"status": "ok", "token": current["token"]})
-        return
-    if current["active"]:
+        return current["token"]
+    if state.get("state") != "idle" or any(guests.players()):
         raise ApiError(409, "Somebody is playing. Try again later")
+    # An invitation that the host has forgotten. Its link must not open this moment.
+    guests.end()
     # Invited first: the session manager ends the invitation together with the moment.
     guests.invite()
     token = guests.status(h.server.auth)["token"]
@@ -419,7 +431,7 @@ def play_shared(h, _):
             guests.end()
     if result.get("status") != "ok" or result.get("state") == "idle":
         raise ApiError(409, result.get("error") or "The moment cannot be played now")
-    h.send_json({"status": "ok", "token": token})
+    return token
 
 
 def _invited_game(h):

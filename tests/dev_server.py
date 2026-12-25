@@ -216,6 +216,7 @@ def main():
                                           "games": 4, "bytes": 9}, backups=lambda: backups).start()
     patch.object(http_api, "read_volume", lambda: 80).start()
     patch.object(guests, "playing", lambda: 1).start()
+    patch.object(guests, "players", lambda: (0, 0)).start()
     patch.object(microphone.Microphone, "play", lambda *_: None).start()
     patch.object(telemetry, "system_info", lambda: system).start()
     patch.multiple(config, TLS_CERT=os.path.join(root, "cert.pem"), TLS_KEY=os.path.join(root, "key.pem")).start()

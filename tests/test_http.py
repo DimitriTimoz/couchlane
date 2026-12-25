@@ -247,8 +247,8 @@ class HttpTest(SandboxTest):
         self.assertEqual(self.call("POST", "/api/captures/delete", {"name": name}, BASIC)[0], 200)
         self.assertEqual(os.listdir(os.path.join(self.root, "games/captures/.posters")), [])
 
-    @patch.object(http_api.guests, "playing", return_value=0)
-    def test_a_shared_moment(self, _):
+    @patch.object(http_api.guests, "players", return_value=(0, 0))
+    def test_a_shared_moment(self, players):
         moment = "0123456789abcdef"
         self.write(f"games/moments/{moment}/moment.json", json.dumps({"app": "rom-1", "name": "Game", "when": 5}))
         self.write(f"games/moments/{moment}/clip.mp4", b"video")
@@ -275,11 +275,18 @@ class HttpTest(SandboxTest):
         # The friend is invited only while the moment is played.
         for reply, code in (({"status": "error", "error": "Somebody is playing"}, 409),
                             ({"status": "ok", "state": "idle"}, 409), ({"status": "ok", "state": "starting"}, 200)):
-            with patch.object(ipc, "request", return_value=reply) as request:
+            # Left over from another evening.
+            old = self.call("POST", "/api/guests", {"active": True}, BASIC)[1]["token"]
+            with patch.object(ipc, "request", return_value=reply) as request, patch.object(ipc, "status", return_value={"state": "idle"}):
                 status, body, _ = self.call("POST", "/api/shared/play", {}, link)
+            self.assertNotEqual(body.get("token"), old)
             self.assertEqual((status, os.path.exists(self.path("run/invitation"))), (code, code == 200))
             request.assert_called_once_with("play-moment", id=moment, friend=True)
         self.assertEqual(self.call("GET", "/api/session", headers={"Authorization": f"Bearer {body['token']}"})[0], 401)
+        with patch.object(ipc, "status", return_value={"state": "idle"}):
+            players.return_value = (1, 0)
+            self.assertEqual(self.call("POST", "/api/shared/play", {}, link)[0], 409, "somebody is in the hub")
+            players.return_value = (0, 0)
         for playing, code in ((None, 409), ({"id": other, "friend": True}, 409), ({"id": moment, "friend": False}, 409),
                               ({"id": moment, "friend": True}, 200)):
             with self.subTest(playing=playing), patch.object(ipc, "status", return_value={"moment": {"playing": playing}}):

@@ -500,6 +500,7 @@ const tests = {
         await host.eval('[...document.querySelectorAll("dialog.invite button")].find((b) => b.textContent === "End the invitation").click()');
         await host.until('!document.querySelector("dialog.invite")');
         assert.deepEqual(host.errors, []);
+        await host.eval(`fetch('http://127.0.0.1:${info.port}/api/session', { method: 'POST', headers: { Authorization: 'Kiosk kiosk', 'Content-Type': 'application/json' }, body: '{"action":"stop"}' })`);
     },
 
     async 'web: a moment is shared, and played by a friend'() {
