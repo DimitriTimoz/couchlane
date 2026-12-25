@@ -1,0 +1,356 @@
+diff --git a/kycontroller/src/avservices_manager.rs b/kycontroller/src/avservices_manager.rs
+index 8c9f768..25968f0 100644
+--- a/kycontroller/src/avservices_manager.rs
++++ b/kycontroller/src/avservices_manager.rs
+@@ -22,7 +22,9 @@ use std::collections::HashMap;
+ use std::time::Duration;
+ 
+ use kyavservice_types::VideoCodec;
++use kymux::types::{MetricsPacket, ProtocolRecv, ProtocolSend};
+ use log::{error, info, warn};
++use tokio::sync::broadcast;
+ use uuid::Uuid;
+ 
+ use crate::avservice;
+@@ -99,84 +101,59 @@ impl AVCleanup {
+     }
+ }
+ 
+-/// Per-video metrics forwarder (avserver → first client only).
+-///
+-/// The forwarder task starts in drain mode (packets discarded). The
+-/// [`MetricsClaim`] handed to the first requesting client carries the
+-/// upgrade channel; once that client provides its send, the task switches
+-/// to forward mode. If the client disconnects, the task falls back to drain;
+-/// no other client can claim metrics on this stream after the first one.
++/// How many metrics packets a slow client can be late before it misses some.
++const METRICS_BACKLOG: usize = 256;
++
++/// Per-video metrics, broadcast to every client that requests them.
+ pub(crate) struct VideoMetrics {
++    packets: broadcast::Sender<MetricsPacket>,
+     /// Forwarder task running [`metrics_forwarder_loop`]. Aborted on stream
+     /// teardown by [`AVCleanup`].
+     pub(crate) _forwarder_task: Task,
+ }
+ 
+-/// Handle returned to the first client requesting metrics on a freshly-created
+-/// shared stream. Consumes the upgrade channel to bind the forwarder to the
+-/// client's `ProtocolSend<MetricsPacket>` once the kyproto endpoint is ready.
+-pub(crate) struct MetricsClaim {
+-    upgrade_tx:
+-        tokio::sync::oneshot::Sender<kymux::types::ProtocolSend<kymux::types::MetricsPacket>>,
++impl VideoMetrics {
++    fn claim(&self) -> MetricsClaim {
++        MetricsClaim {
++            packets: self.packets.subscribe(),
++        }
++    }
+ }
+ 
+-impl MetricsClaim {
+-    /// Hand the client's send to the forwarder. Ignores errors: if the
+-    /// forwarder task is gone (e.g. avservice already torn down), there's
+-    /// nothing to do.
+-    pub(crate) fn claim(self, send: kymux::types::ProtocolSend<kymux::types::MetricsPacket>) {
+-        let _ = self.upgrade_tx.send(send);
+-    }
++/// Handle returned to each client requesting metrics.
++pub(crate) struct MetricsClaim {
++    packets: broadcast::Receiver<MetricsPacket>,
+ }
+ 
+-/// Drives the per-shared-stream metrics endpoint exposed by the avservice.
+-///
+-/// - **Phase 1 (drain)**: until either a client upgrades the destination or
+-///   `recv` closes. Packets are read and discarded so the avservice's metrics
+-///   IPC stays drained.
+-/// - **Phase 2 (forward)**: write each packet to the upgraded destination.
+-///   If the send fails (e.g. the client disconnected), fall back to draining
+-///   for the rest of the avservice's lifetime; no new client can take over,
+-///   metrics for this stream are effectively dropped.
+-pub(crate) async fn metrics_forwarder_loop(
+-    mut recv: kymux::types::ProtocolRecv<kymux::types::MetricsPacket>,
+-    upgrade_rx: tokio::sync::oneshot::Receiver<
+-        kymux::types::ProtocolSend<kymux::types::MetricsPacket>,
+-    >,
+-) {
+-    // Phase 1: drain while waiting for the upgrade.
+-    let mut send = {
+-        tokio::pin!(upgrade_rx);
++impl MetricsClaim {
++    /// Forward the metrics to the client, until it leaves or the stream stops.
++    pub(crate) async fn forward(self, mut send: ProtocolSend<MetricsPacket>) {
++        // Skip what was measured before the client was ready.
++        let mut packets = self.packets.resubscribe();
++        drop(self);
+         loop {
+-            tokio::select! {
+-                biased;
+-                up = &mut upgrade_rx => {
+-                    // Ok(send) → switch to forward; Err(_) → upgrade_tx dropped
+-                    // (no client ever claimed; just keep draining).
+-                    break up.ok();
+-                }
+-                packet = recv.recv() => {
+-                    match packet {
+-                        Ok(Some(_)) => continue, // discard
+-                        _ => return,             // recv closed or errored
++            match packets.recv().await {
++                Ok(packet) => {
++                    if send.send(packet).await.is_err() {
++                        return;
+                     }
+                 }
++                Err(broadcast::error::RecvError::Lagged(_)) => {}
++                Err(broadcast::error::RecvError::Closed) => return,
+             }
+         }
+-    };
++    }
++}
+ 
+-    // Phase 2: forward, with fallback to drain if send fails.
+-    loop {
+-        let packet = match recv.recv().await {
+-            Ok(Some(p)) => p,
+-            _ => return,
+-        };
+-        if let Some(s) = send.as_mut()
+-            && s.send(packet).await.is_err()
+-        {
+-            send = None; // client gone; drain for the rest of the stream
+-        }
+-        // else: drain mode, discard.
++/// Drives the per-stream metrics endpoint exposed by the avservice. It is
++/// always drained: packets are discarded while no client listens, and a slow
++/// client does not hold back the others.
++async fn metrics_forwarder_loop(
++    mut recv: ProtocolRecv<MetricsPacket>,
++    packets: broadcast::Sender<MetricsPacket>,
++) {
++    while let Ok(Some(packet)) = recv.recv().await {
++        let _ = packets.send(packet);
+     }
+ }
+ 
+@@ -290,8 +267,8 @@ pub(crate) struct VideoAcquisition {
+     /// this kydup). `None` for `Exclusive` (avservice writes directly to the
+     /// caller-supplied URI; no fan-out).
+     pub(crate) dup: Option<kydup::KydupVideo>,
+-    /// `Some` only when this call is the first to acquire metrics on a fresh
+-    /// entry. Caller hands the kyproto metrics send to it via `claim()`.
++    /// `Some` when the client requested metrics and the stream has them.
++    /// Caller hands the kyproto metrics send to it via `forward()`.
+     pub(crate) metrics_claim: Option<MetricsClaim>,
+     pub(crate) subscription: VideoSubscription,
+ }
+@@ -316,11 +293,9 @@ pub(crate) struct VideoStream {
+     pub(crate) dup: Option<kydup::KydupVideo>,
+     /// The forwarder reading the avservice IPC (`None` only in tests).
+     pub(crate) ipc_forwarder: Option<AbortOnDrop>,
+-    /// Only present if the first client to create the entry requested
+-    /// metrics. The choice sticks for the lifetime of the entry; later
+-    /// clients asking for metrics on the same `Shared` entry will silently
+-    /// not receive them. TODO: add a runtime toggle on the avservice API.
+-    pub(crate) _metrics: Option<VideoMetrics>,
++    /// Always present on a `Shared` entry, because a later client may request
++    /// metrics. On an `Exclusive` one, only if its client requested them.
++    pub(crate) metrics: Option<VideoMetrics>,
+     /// Effective config the avservice was started with. Kept around so that
+     /// later subscribers can be warned when they ask for something different.
+     pub(crate) config: VideoStreamConfig,
+@@ -644,10 +619,8 @@ impl AVServicesManager {
+                             stream.config, config,
+                         );
+                     }
+-                    // Metrics are bound to the first client to request them when
+-                    // the stream was created. A later subscriber cannot claim,
+-                    // even if the first client is already gone (one-shot slot).
+-                    return Ok((key, stream.dup.clone(), None));
++                    let claim = stream.metrics.as_ref().filter(|_| metrics_requested);
++                    return Ok((key, stream.dup.clone(), claim.map(VideoMetrics::claim)));
+                 }
+ 
+                 // Lag handler: continue (re-sync on lag) AND force an IDR so the
+@@ -691,19 +664,14 @@ impl AVServicesManager {
+             }
+         };
+ 
+-        // Metrics infra is only allocated if the caller requested it; kymedia
+-        // receives a metrics URI only in that case, so it won't emit metrics
+-        // packets at all otherwise. The forwarder task drains the IPC until
+-        // the requesting client provides its `ProtocolSend` via the
+-        // `MetricsClaim` returned below, then forwards. The claim is one-shot:
+-        // for `Shared` entries, later subscribers never get metrics; for
+-        // `Exclusive` the single client is always the claimant, so this is
+-        // trivially "1st client only" in both modes.
+-        let (_metrics, metrics_claim, metrics_uri) = if metrics_requested {
++        // Kymedia only emits metrics packets when it receives a metrics URI.
++        // The forwarder task drains the IPC, whether a client listens or not.
++        let (metrics, metrics_uri) = if metrics_requested || dup.is_some() {
+             let metrics_kycom_channel = ctrl.kycom.register_channel()?;
+             let metrics_uri = metrics_kycom_channel.addr().url();
+ 
+-            let (upgrade_tx, upgrade_rx) = tokio::sync::oneshot::channel();
++            let (packets, _) = broadcast::channel(METRICS_BACKLOG);
++            let forwarded = packets.clone();
+             let _forwarder_task = Task::spawn(async move {
+                 let recv = match metrics_kycom_channel.into_endpoint().ready().await {
+                     Ok(ipc) => ipc,
+@@ -712,17 +680,21 @@ impl AVServicesManager {
+                         return;
+                     }
+                 };
+-                metrics_forwarder_loop(recv, upgrade_rx).await;
++                metrics_forwarder_loop(recv, forwarded).await;
+             });
+ 
+-            (
+-                Some(VideoMetrics { _forwarder_task }),
+-                Some(MetricsClaim { upgrade_tx }),
+-                Some(metrics_uri),
+-            )
++            let metrics = VideoMetrics {
++                packets,
++                _forwarder_task,
++            };
++            (Some(metrics), Some(metrics_uri))
+         } else {
+-            (None, None, None)
++            (None, None)
+         };
++        let metrics_claim = metrics
++            .as_ref()
++            .filter(|_| metrics_requested)
++            .map(VideoMetrics::claim);
+ 
+         info!("Start Video avservice for display {display_id} ({key:?})");
+         // session_id: None; the StateMachine routes events by `stream_id` to
+@@ -751,7 +723,7 @@ impl AVServicesManager {
+                 avservice: avservice::SharedHandler::spawn(avservice),
+                 dup,
+                 ipc_forwarder,
+-                _metrics,
++                metrics,
+                 config,
+                 client_count: 0,
+             },
+@@ -942,8 +914,55 @@ impl AVServicesManager {
+ #[cfg(test)]
+ mod tests {
+     use super::*;
++    use kymux::types::{ProtocolError, ProtocolSendDriver};
+     use tokio::sync::mpsc::{error::TryRecvError, unbounded_channel};
+ 
++    struct SendMetrics(tokio::sync::mpsc::UnboundedSender<MetricsPacket>);
++
++    #[async_trait::async_trait]
++    impl ProtocolSendDriver for SendMetrics {
++        type Packet = MetricsPacket;
++        async fn send(&mut self, packet: MetricsPacket) -> std::result::Result<(), ProtocolError> {
++            self.0
++                .send(packet)
++                .map_err(|_| ProtocolError::new("client gone"))
++        }
++    }
++
++    /// A second client receives the metrics too, also after the first one left.
++    #[tokio::test]
++    async fn metrics_reach_every_client() {
++        let (packets, _) = broadcast::channel(4);
++        let metrics = VideoMetrics {
++            packets: packets.clone(),
++            _forwarder_task: Task::spawn(async {}),
++        };
++        let packet = |data: &'static [u8]| MetricsPacket {
++            payload: data.into(),
++        };
++        let connect = || {
++            let (tx, rx) = unbounded_channel();
++            let task = tokio::spawn(metrics.claim().forward(ProtocolSend::new(SendMetrics(tx))));
++            (task, rx)
++        };
++        let (first, mut seen_first) = connect();
++        let (second, mut seen_second) = connect();
++        tokio::task::yield_now().await;
++
++        packets.send(packet(b"one")).unwrap();
++        assert_eq!(&seen_first.recv().await.unwrap().payload[..], b"one");
++        assert_eq!(&seen_second.recv().await.unwrap().payload[..], b"one");
++
++        drop(seen_first);
++        packets.send(packet(b"two")).unwrap();
++        first.await.unwrap();
++        assert_eq!(&seen_second.recv().await.unwrap().payload[..], b"two");
++
++        drop(metrics);
++        drop(packets);
++        second.await.unwrap();
++    }
++
+     fn shared_key(display_id: u32) -> VideoStreamKey {
+         VideoStreamKey::Shared { display_id }
+     }
+@@ -1040,7 +1059,7 @@ mod tests {
+                 avservice: avservice::SharedHandler::stub(avservice::HandlerType::Video),
+                 dup: None,
+                 ipc_forwarder: None,
+-                _metrics: None,
++                metrics: None,
+                 config: video_config(),
+                 client_count,
+             },
+diff --git a/kycontroller/src/kymux_controller/mod.rs b/kycontroller/src/kymux_controller/mod.rs
+index 9b26cc5..d5b236f 100644
+--- a/kycontroller/src/kymux_controller/mod.rs
++++ b/kycontroller/src/kymux_controller/mod.rs
+@@ -526,10 +526,8 @@ async fn start_video(
+         };
+ 
+         // Metrics wiring is mode-agnostic. The forwarder lives inside
+-        // `av_services_manager` either way: in `Shared` it's claim-once across N
+-        // clients; in `Exclusive` there's just the single client, so the
+-        // claim is trivial. Either way the kyproto metrics endpoint is
+-        // attached identically.
++        // `av_services_manager` either way, and the kyproto metrics endpoint
++        // is attached identically.
+         let crate::avservices_manager::VideoAcquisition {
+             metrics_claim,
+             subscription,
+@@ -544,15 +542,7 @@ async fn start_video(
+                     (Some(meid), Some(task), connection_tx)
+                 }
+                 (true, None) => {
+-                    // Only reachable for `Shared` topology when the stream was
+-                    // already created without metrics by an earlier client, or
+-                    // when the one-shot slot is already claimed. `Exclusive`
+-                    // entries always have a fresh slot for the single client.
+-                    warn!(
+-                        "Client requested metrics for display {display_id} but the shared stream's \
+-                     metrics slot is unavailable (created without metrics, or already claimed); \
+-                     ignoring",
+-                    );
++                    warn!("No metrics for display {display_id}; ignoring the request");
+                     (None, None, None)
+                 }
+                 (false, _) => (None, None, None),
+@@ -609,8 +599,7 @@ async fn start_video_metrics(
+     };
+ 
+     // Spawn a task that awaits the kyproto ready handshake then
+-    // hands the `ProtocolSend` to the metrics forwarder via the
+-    // one-shot upgrade channel.
++    // forwards the metrics to the client. It ends with the session.
+     let task = Task::spawn(async move {
+         let protocol = match tokio::time::timeout(Duration::from_secs(5), endpoint.ready()).await {
+             Ok(Ok(p)) => p,
+@@ -623,7 +612,7 @@ async fn start_video_metrics(
+                 return;
+             }
+         };
+-        claim.claim(protocol);
++        claim.forward(protocol).await;
+     });
+ 
+     Ok((endpoint_id, task, connection_tx))
