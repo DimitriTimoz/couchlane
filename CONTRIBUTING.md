@@ -23,6 +23,10 @@ cd desktop-client && cargo tauri dev
 Set the same version in `VERSION`, `desktop-client/src-tauri/Cargo.toml` and
 `desktop-client/src-tauri/tauri.conf.json`, then push the tag `v<version>`.
 
+The desktop client only accepts updates signed with the key whose public half is in `tauri.conf.json`. The private half
+is the repository secret `TAURI_SIGNING_PRIVATE_KEY`. Keep a copy of it in a safe place: without it, installed clients
+cannot be updated anymore. A fork needs its own key (`cargo tauri signer generate`) and its own address in `update.rs`.
+
 ## Pull requests
 
 1. Create a branch with a descriptive name.

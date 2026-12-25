@@ -27,9 +27,11 @@ button.card-open { cursor: pointer; }
 #nearby .card-open { padding: 12px 22px; }
 footer { display: flex; justify-content: space-between; gap: 16px; min-height: 1.4em; color: var(--k-muted); font-size: 0.82rem; }
 
-#opening { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--k-bg); }
-#opening h2 { margin: 0; font-size: 1.9rem; letter-spacing: -0.02em; }
-#opening p { margin: 6px 0 0; color: var(--k-muted); }
+#opening, #updating { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--k-bg); }
+#opening h2, #updating h2 { margin: 0; font-size: 1.9rem; letter-spacing: -0.02em; }
+#updating { z-index: 5; }
+#updating progress { width: min(320px, 70vw); margin: 22px 0 14px; }
+#opening p, #updating p { margin: 6px 0 0; color: var(--k-muted); }
 
 .k-dialog form { display: flex; flex-direction: column; gap: 14px; }
 .k-dialog p:empty { display: none; }

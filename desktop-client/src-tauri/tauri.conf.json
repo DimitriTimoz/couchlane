@@ -22,6 +22,15 @@
     },
     "withGlobalTauri": true
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDgyMjZEOTY3QjI0MkJFMTIKUldRU3ZrS3laOWttZ3JhUUlHUzVtS1kwekdIdFE4M3Y4VDFVU2VsL2IxTzV3TWwwWXVjV1o3RmQK",
+      "requireSignedVersion": true,
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  },
   "bundle": {
     "active": true,
     "targets": "all",

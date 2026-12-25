@@ -17,6 +17,7 @@ jobs:
 
   desktop:
     uses: ./.github/workflows/desktop.yml
+    secrets: inherit
 
   release:
     needs: [docker, desktop]
@@ -24,11 +25,18 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           pattern: desktop-*
           path: packages
           merge-multiple: true
+
+      - name: What the desktop client needs for its update
+        run: |
+          python3 scripts/update_manifest.py "${GITHUB_REF_NAME#v}" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME" packages > latest.json
+          rm packages/*.sig
 
       - name: Checksums
         working-directory: packages
@@ -39,10 +47,15 @@ jobs:
           body: |
             Docker image: `ghcr.io/${{ github.repository }}:${{ github.ref_name }}`
 
-            Update the server and the desktop client together. Read the
+            Update the server. The desktop client then updates itself (from version 2.1.0). Read the
             [upgrade notes](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/INSTALLATION.md#updating) first.
 
             The packages include the native Kyber client. See its
             [notice and sources](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/desktop-client/KYCLIENT.md).
           files: packages/*
           generate_release_notes: true
+
+      # Last: the client may look for it as soon as the server is updated, and needs the packages then.
+      - uses: softprops/action-gh-release@v3
+        with:
+          files: latest.json

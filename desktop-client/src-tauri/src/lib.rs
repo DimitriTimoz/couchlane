@@ -3,6 +3,7 @@
 mod config;
 mod net;
 mod player;
+mod update;
 
 use config::{Config, Server, Settings};
 use net::{Connections, Failure};
@@ -344,12 +345,29 @@ async fn play(app: AppHandle, state: State<'_, App>, window: tauri::Window, id: 
     result.map_err(|e| refused(e.to_string()))?.map_err(refused)
 }
 
+/// What to do about the version of the server.
+#[tauri::command]
+async fn advice(app: AppHandle, version: String) -> update::Advice {
+    update::advice(&app, &version).await
+}
+
+/// Install the version of the server, and start again.
+#[tauri::command]
+async fn update(app: AppHandle, state: State<'_, App>, version: String, progress: ipc::Channel<u64>) -> Result<(), String> {
+    if state.playing.swap(true, Ordering::SeqCst) {
+        return Err("A stream is already open.".into());
+    }
+    let _playing = Playing(&state.playing);
+    update::install(&app, &version, &progress).await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(App { config: Mutex::new(config::load()), connections: Default::default(), playing: Default::default() })
         .invoke_handler(tauri::generate_handler![
-            overview, save_server, delete_server, save_settings, trust_certificate, ping, api, picture, send_chunk, download, scan, play, remember_card, wake
+            overview, save_server, delete_server, save_settings, trust_certificate, ping, api, picture, send_chunk, download, scan, play, remember_card, wake, advice, update
         ])
         .run(tauri::generate_context!())
         .expect("the application could not start");

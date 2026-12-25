@@ -13,6 +13,8 @@ It is written in Rust with Tauri 2.
   `Ctrl+Q` (`Cmd+Q` on a Mac) closes it, and the application comes back.
 - **Picture**: the resolution, frame rate, quality and connection are the same for every server. In the Picture settings
   of a server, "Only for" gives this one its own, for example when it is far away.
+- **Updates**: when the server is newer, the application installs the same version and starts again. The packages are
+  signed, and a package with another signature or another version is refused. Nothing happens during a game or an upload.
 - **Browser player**: used when there is no native player (Mac with an Intel processor), or when you choose it in
   the settings. It is a window with only the stream. It needs Chrome, Edge or Brave.
 

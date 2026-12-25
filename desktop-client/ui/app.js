@@ -6,7 +6,7 @@
 import { createLobby } from './shared/lobby.js';
 import { $, button, el, toast } from './shared/page.js';
 
-const { invoke } = window.__TAURI__.core;
+const { invoke, Channel } = window.__TAURI__.core;
 let data = { servers: [], settings: {}, native: false };
 let playing = false;
 
@@ -262,7 +262,10 @@ function lobbyOf(server) {
         downloadCapture: (name) => download(`/api/captures/file?${new URLSearchParams({ name })}`, name),
         guestLink: (token) => `https://${server.address}/webclient/#guest=${token}`,
         connect: (item, before) => start(server, item, before),
-        onSystem: (info) => { if (info.network_card) invoke('remember_card', { id: server.id, address: info.network_card }).catch(() => {}); },
+        onSystem: (info) => {
+            if (info.network_card) invoke('remember_card', { id: server.id, address: info.network_card }).catch(() => {});
+            follow(server, info.version);
+        },
     });
     const header = $('lobby').querySelector('header');
     header.prepend(button('Servers', leave));
@@ -270,9 +273,57 @@ function lobbyOf(server) {
     return lobby;
 }
 
+// --- Updates ---------------------------------------------------------------------------
+
+const TRIED = 'kyber-update';
+const checked = new Set();
+let updating = false;
+
+/** Install the version of the server, so that both always work together. */
+async function follow(server, version) {
+    if (updating || !version || version === data.version || checked.has(version)) return;
+    checked.add(version);
+    const advice = await invoke('advice', { version }).catch(() => 'nothing');
+    if (advice === 'server_is_old') {
+        toast(`${server.name} runs version ${version}. Update it to use everything in this application.`);
+        return;
+    }
+    if (advice !== 'update') {
+        // The release may not be complete yet.
+        setTimeout(() => checked.delete(version), 10 * 60 * 1000);
+        return;
+    }
+    if (localStorage.getItem(TRIED) === version) {
+        toast(`Version ${version} could not be installed by itself. Download it from the releases of Couchlane.`);
+        return;
+    }
+    // Nothing is interrupted: it is done the next time this server opens.
+    if (updating || playing || current?.lobby.uploading() || document.querySelector('dialog[open]')) {
+        checked.delete(version);
+        return;
+    }
+    updating = true;
+    localStorage.setItem(TRIED, version);
+    $('updateText').textContent = `${server.name} runs version ${version}.`;
+    $('updateBar').removeAttribute('value');
+    $('updating').hidden = false;
+    const progress = new Channel();
+    progress.onmessage = (percent) => { $('updateBar').value = percent; };
+    try {
+        await invoke('update', { version, progress });
+    } catch (error) {
+        // This one can be tried again. Only an update that changed nothing cannot.
+        localStorage.removeItem(TRIED);
+        toast(`The update failed: ${messageOf(error)}`);
+    } finally {
+        updating = false;
+        $('updating').hidden = true;
+    }
+}
+
 /** Open the stream. The answer comes when the player is closed. */
 async function start(server, item, before) {
-    if (playing) return;
+    if (playing || updating) return;
     playing = true;
     $('openingTitle').textContent = `Opening ${item?.name || server.name}`;
     $('opening').hidden = false;

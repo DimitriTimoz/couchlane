@@ -66,13 +66,22 @@ jobs:
 
       - name: Package
         working-directory: desktop-client
-        run: npx --yes @tauri-apps/cli@2 build ${{ matrix.args }}
+        env:
+          # Not available to pull requests of forks. Their packages work, and cannot be used for an update.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: |
+          signed=()
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            signed=(--config '{"bundle":{"createUpdaterArtifacts":true}}')
+          fi
+          npx --yes @tauri-apps/cli@2 build ${{ matrix.args }} ${signed[@]+"${signed[@]}"}
 
       - name: Collect the packages
         run: |
           mkdir packages
           find desktop-client/src-tauri/target -path '*/release/bundle/*' -type f \
-            ! -name 'linuxdeploy*' \( -name '*.dmg' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.msi' -o -name '*-setup.exe' \) \
+            ! -name 'linuxdeploy*' \( -name '*.dmg' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.msi' -o -name '*-setup.exe' -o -name '*.app.tar.gz' -o -name '*.sig' \) \
             -exec cp {} packages/ \;
           ls -l packages
 
