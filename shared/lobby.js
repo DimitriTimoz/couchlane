@@ -3,8 +3,8 @@
  * and settings.
  *
  * The page provides: api(method, path, body), picture(path) -> Promise of an address,
- * sendChunk(query, blob, signal), downloadFile(path, name), downloadCapture(name), and
- * connect(item, before), which runs ``before`` and opens the stream. It may also provide
+ * sendChunk(query, blob, signal), downloadFile(path, name), downloadCapture(name), maybe
+ * watch(name) for a video, and connect(item, before), which runs ``before`` and opens the stream. It may also provide
  * deviceSettings, an element for the settings screen, onSettings() and onSystem(info).
  */
 
@@ -43,6 +43,10 @@ const MARKUP = `
                     </label>
                 </div>
                 <label class="check"><input id="pause" type="checkbox"> Pause the game until you are back</label>
+            </section>
+            <section id="videoSettings">
+                <h2>Videos</h2>
+                <label class="check"><input id="replay" type="checkbox"> Keep the last minute of a game, ready to be saved in the menu</label>
             </section>
             <section id="saves" hidden>
                 <h2>Game saves</h2>
@@ -190,7 +194,7 @@ export function createLobby(root, host) {
         await attempt(async () => { captures = (await api('GET', '/api/captures')).captures; });
         const box = $('captures');
         if (!captures.length) {
-            box.replaceChildren(el('p', { class: 'empty', text: 'No capture yet. Choose Screenshot in the menu while you play: it is taken on the server, in full quality.' }));
+            box.replaceChildren(el('p', { class: 'empty', text: 'No capture yet. Take a screenshot or record a video in the menu while you play: both are made on the server, in full quality.' }));
             return;
         }
         const loader = new IntersectionObserver((entries) => {
@@ -201,10 +205,11 @@ export function createLobby(root, host) {
             }
         }, { rootMargin: '300px' });
         box.replaceChildren(...captures.map((capture) => {
-            const image = el('img', { alt: `Capture of ${nameOf(capture.app)}`, 'data-path': `/api/captures/file?name=${encodeURIComponent(capture.name)}` });
+            const image = el('img', { alt: `Capture of ${nameOf(capture.app)}`, 'data-path': `/api/captures/file?name=${encodeURIComponent(capture.name)}${capture.video ? '&poster=1' : ''}` });
             loader.observe(image);
-            return el('figure', {}, image, el('figcaption', {},
+            return el('figure', { class: capture.video ? 'video' : '' }, image, el('figcaption', {},
                 el('span', {}, el('b', { text: capture.app === 'screen' ? 'Home screen' : nameOf(capture.app) }), el('i', { text: day(capture.when) })),
+                capture.video && host.watch && button('Watch', () => attempt(() => host.watch(capture.name))),
                 button('Download', () => attempt(async () => { const saved = await host.downloadCapture(capture.name); if (saved) toast(saved); })),
                 button('Delete', async () => {
                     if (!await window.kyberAsk({ title: 'Delete this capture?', text: 'It will be deleted for good.', action: 'Delete', danger: true })) return;
@@ -228,7 +233,7 @@ export function createLobby(root, host) {
     // --- Settings ----------------------------------------------------------------------------
 
     function bindSettings() {
-        for (const [id, read] of [['idle_minutes', (n) => Number(n.value)], ['pause', (n) => n.checked], ['backup', (n) => n.checked]]) {
+        for (const [id, read] of [['idle_minutes', (n) => Number(n.value)], ['pause', (n) => n.checked], ['backup', (n) => n.checked], ['replay', (n) => n.checked]]) {
             $(id).addEventListener('change', () => attempt(() => api('POST', '/api/settings', { [id]: read($(id)) })));
         }
         $('backupNow').addEventListener('click', async () => {
@@ -245,6 +250,7 @@ export function createLobby(root, host) {
             $('idle_minutes').value = String(values.idle_minutes);
             $('pause').checked = values.pause;
             $('backup').checked = values.backup;
+            $('replay').checked = values.replay;
             $('serverSettings').hidden = false;
         });
         drawSaves();

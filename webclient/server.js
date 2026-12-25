@@ -62,11 +62,13 @@ export async function request(method, path, { body, raw, signal } = {}) {
 
 export const api = (method, path, body) => request(method, path, { body });
 
+/** An address that works without the login, for one file and a few minutes. */
+export const address = async (ticketPath, body) => apiBase + (await api('POST', ticketPath, body)).url;
+
 /** Save a file of the server on this device. */
 export async function download(ticketPath, body, name) {
-    const { url } = await api('POST', ticketPath, body);
     const link = document.createElement('a');
-    link.href = apiBase + url;
+    link.href = await address(ticketPath, body);
     link.download = name;
     link.click();
 }

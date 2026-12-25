@@ -161,6 +161,10 @@ function drawMenu() {
     $('menuHub').hidden = session?.view === 'hub' && !session?.menu;
     $('menuClose').hidden = !app;
     $('menuClose').textContent = app ? `Close ${nameOf(app)}` : '';
+    const video = session?.video || {};
+    $('menuRecord').hidden = !app;
+    $('menuRecord').textContent = video.recording ? 'Stop recording' : 'Record a video';
+    $('menuReplay').hidden = !app || video.recording || !video.replay;
     const windows = session?.windows || [];
     $('menuWindows').hidden = windows.length < 2;
     $('menuWindows').replaceChildren(...windows.map((w) => {
@@ -236,6 +240,13 @@ $('menuHub').addEventListener('click', () => act('hub'));
 $('menuType').addEventListener('click', typeText);
 $('menuShot').addEventListener('click', async () => {
     if (await attempt(() => api('POST', '/api/captures', {}), 'The screenshot is in Captures')) closeMenu();
+});
+$('menuRecord').addEventListener('click', async () => {
+    const enabled = !state.session?.video?.recording;
+    if (await attempt(() => api('POST', '/api/session', { action: 'record', enabled }), enabled ? 'Recording' : 'The video will be in Captures in a moment')) closeMenu();
+});
+$('menuReplay').addEventListener('click', async () => {
+    if (await attempt(() => api('POST', '/api/session', { action: 'save-replay' }), 'The last minute will be in Captures in a moment')) closeMenu();
 });
 $('menuClose').addEventListener('click', async () => {
     if (await window.kyberAsk({ title: `Close ${nameOf(running())}?`, text: 'Progress that is not saved will be lost.', action: 'Close', danger: true })) act('stop');

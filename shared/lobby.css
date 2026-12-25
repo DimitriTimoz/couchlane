@@ -45,6 +45,8 @@
 .captures { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); align-content: start; gap: 22px; }
 .captures figure { margin: 0; }
 .captures img { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; background: var(--k-surface); object-fit: cover; }
+.captures .video { position: relative; }
+.captures .video::before { content: 'Video'; position: absolute; top: 10px; left: 10px; padding: 2px 9px; border-radius: 6px; background: #05070acc; font-size: 0.8rem; font-weight: 600; }
 .captures figcaption { display: flex; align-items: center; gap: 8px; margin-top: 9px; }
 .captures figcaption span { flex: 1; min-width: 0; }
 .captures b, .captures i { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
