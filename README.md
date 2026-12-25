@@ -27,12 +27,16 @@ Kyber Gaming runs your games on a Linux server and streams them with
 [Kyber](https://gitlab.com/kyber), the low-latency protocol made by VideoLAN developers. The GPU
 renders and encodes, and no monitor or dummy plug is needed.
 
-- **One menu for everything**: Steam, Steam Big Picture, Heroic (Epic Games and GOG), RetroArch, Eglantine (Nintendo Switch), a browser and a desktop. Going back to the menu leaves the game running.
+- **Made for large libraries**: the games of Steam, Epic, GOG and Amazon in one place, with covers, collections, search, sorting and a jump to any letter. Choose a game and it starts, without passing through its store.
+- **One menu for everything**: Steam, Heroic, RetroArch, Eglantine (Nintendo Switch), a browser and a desktop. Hold the Guide button for the quick menu: windows of the game, screenshot, text, volume. Going back to the home screen leaves the game running.
+- **Your saves are kept**: they are backed up after each game with [Ludusavi](https://github.com/mtkennerly/ludusavi), and any of the last five versions can be restored.
+- **Nobody is playing**: pause the game, or close it after a time you choose.
 - **NVIDIA, AMD, Intel or no GPU**: the encoder and the display driver are chosen at startup, with a fallback when one does not work.
-- **The size of your screen**: the virtual display follows the resolution and frame rate of the client.
+- **The size of your screen**: the virtual display follows the resolution and frame rate of the client, and the bitrate follows the connection.
+- **On a phone or a tablet**: a controller and a trackpad on the screen, with buttons that can be moved.
 - **Two clients**: any recent browser, or an application for macOS, Windows and Linux with the native Kyber player. Wired Xbox controllers work on a Mac.
 - **ROM library**: upload files of any size, continue after a network cut, extract archives, and get Switch keys and firmware put in the right place.
-- **Safe by default**: a password is generated when you do not choose one, and every request needs a login.
+- **Safe by default**: a password is generated when you do not choose one, every request needs a login, and the container is not privileged.
 
 | Web client | Desktop client |
 | :---: | :---: |
@@ -84,13 +88,20 @@ the local network by itself.
 
 ### Shortcuts
 
+In the home screen, `LB` and `RB` change the screen, `LT` and `RT` jump to the next letter, `Y` shows the
+options of a game and View searches. With a keyboard, typing on the Games screen searches.
+
 | Input | Action |
 | :--- | :--- |
-| Select + Start for 2 seconds | Back to the hub, the game keeps running |
-| `Ctrl+Alt+Home` or `Super+Space` | Back to the hub, the game keeps running |
+| Hold Guide, or Select + Start | Quick menu, the game keeps running |
+| Press Guide | The overlay of Steam |
+| `Ctrl+Alt+Home` | Home screen, the game keeps running |
+| `Super+Space` | Quick menu |
+| `Super+Tab` | Next window of the game |
+| `Super+S` | Screenshot |
 | `Super+Q` or `Alt+F4` | Close the window in front |
 | `Super+F11` | Fullscreen window |
-| `F10`, Guide, or Select + Start for 1 second | Menu of the web client |
+| `F10` | Menu of the web client |
 | `Ctrl+Q` (`Cmd+Q` on a Mac) | Leave the native player |
 
 ## Documentation

@@ -59,6 +59,23 @@ Every setting is in `.env` and explained in [.env.example](../.env.example). App
 `config/launchers.json` is the list of applications of the hub. An entry needs an `id`, a `name` and a
 `command`. An application that is not installed is shown as such.
 
+Preferences such as the time before an idle game is closed are in the Settings screen of the hub and of the web
+client. They are kept in the `kyber_config` volume.
+
+### Permissions of the container
+
+The container is not privileged. `docker-compose.yml` lists what it gets and why:
+
+| Permission | Reason |
+| :--- | :--- |
+| `/dev/uinput` | Creates the virtual controllers, keyboards and mice |
+| `c 13:*` and `/dev/input` | Reads the ones that appear while playing |
+| `SYS_NICE` | Sound and stream run before the games |
+| `seccomp`, `apparmor`, `systempaths` unconfined | Lets Steam, Proton and Chrome create their own sandboxes |
+
+On a host where something of this does not work, `privileged: true` in a `docker-compose.override.yml` gives every
+permission. Please report it.
+
 ## GPUs
 
 The GPU, the encoder and the display are detected at startup. If one does not work, the next one is
@@ -150,6 +167,15 @@ extraction.
 
 RetroArch starts without any core. Install the core of each console from Online Updater.
 
+### Saves
+
+After each game, its saves are copied to `/games/saves/backups` with
+[Ludusavi](https://github.com/mtkennerly/ludusavi), which knows where thousands of games keep them. The last five
+versions are kept. Restore one in Settings, in the hub or in the web client: the current save is backed up first.
+A cloud save of the store can be newer than the restored one, and the store then asks which to keep.
+
+Screenshots are in `/games/captures`, and can be downloaded from the web client.
+
 ### Installing WebView2 for a Steam application
 
 Launch the shortcut with Proton once to create its prefix, then close the application.
@@ -205,6 +231,9 @@ docker compose up -d
 
 Games and settings are in volumes and are kept. Update the desktop client at the same time.
 
+Compare your `docker-compose.yml` with the new one if you changed it: the container does not need
+`privileged: true` anymore.
+
 ### From 1.0
 
 - **Login**: the published default password `kybergaming` no longer works. Without `AUTH_PASSWORD`, one is generated:
@@ -229,6 +258,8 @@ docker exec kyber-gaming kyber-gaming doctor
 | The video never starts | Open 8080 UDP, or set Connection to WebSocket |
 | The picture stutters | Lower the bitrate, use a cable, show Statistics in the menu of the web client |
 | Controllers do nothing | `sudo modprobe uinput` on the host, then restart the container |
+| Windows games of Steam do not start | Look at the `sandbox` line of `kyber-gaming doctor`. On Ubuntu 24.04 hosts, it says which setting to change |
+| Docker: `no such file /dev/uinput` | Load the `uinput` module, see [Requirements](#requirements) |
 | An application does not start | Its output is in `/tmp/kyber-logs` in the container |
 | A game is frozen | Go back to the hub and close it there. It is killed if it does not answer |
 
