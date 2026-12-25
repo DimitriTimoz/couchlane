@@ -43,6 +43,7 @@ they are, and conflicts are kept in a separate folder.
 | `performance` | Frame limit and measurements of a game, made by MangoHud, which reads its file again while the game runs |
 | `pad_mouse` | Uses a controller as a mouse, and draws the pointer that the stream does not have |
 | `http_api`, `auth`, `ipc` | Control API, logins, link to the session manager |
+| `added`, `programs` | Games that come from no store: download, installation, and finding the program to start |
 | `library`, `records`, `pictures` | Games of every store, favorites and time played, covers |
 | `saves`, `captures` | Backups made by Ludusavi, screenshots |
 | `storage`, `uploads`, `archives` | ROM library |
@@ -69,6 +70,8 @@ The encoder is tested before it is used. `kyber-gaming doctor` shows what was ch
 - Kyber accepts tokens signed with a public development key unless another key is configured. The
   generated configuration always sets one, and a test checks it.
 - Failed logins are limited per address. File paths are resolved and must stay in the library.
+- An archive of a game cannot write outside of its folder, and only programs inside the folders of a game can be
+  started. Adding a game runs a program that the user chose, with the rights of the `gamer` user.
 - The hub gets its own token, valid until the container restarts, through the address fragment.
 - The desktop client pins the certificate that the user accepted.
 

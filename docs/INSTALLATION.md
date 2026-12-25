@@ -142,6 +142,8 @@ Everything works, but games are drawn by the CPU. This is enough for the interfa
 |-- heroic/prefixes/      Heroic Wine/Proton prefixes
 |-- retroarch/            RetroArch cores, BIOS, saves, states, config
 |-- bios/                 Shared emulator BIOS files
+|-- added/                Games that come from no store, and Proton for them
+|-- downloads/            Files of the browser, of links and of uploads for these games
 |-- saves/                Standalone emulator saves
 `-- roms/
     |-- eglantine/
@@ -172,6 +174,24 @@ The image has a core for NES, Super Nintendo, Game Boy, Game Boy Advance, Ninten
 Game Gear, PC Engine and PlayStation, which also needs its BIOS in `bios/`. For Nintendo 64, PlayStation 2, PSP
 (`psp/`), Dreamcast (`dreamcast/`), GameCube (`gamecube/`) and arcade games, install a core in RetroArch with
 Online Updater. The games appear once there is a core for them.
+
+### Games that are in no store
+
+Choose **Add a game** above the library, in the hub or in a client. The game can come from:
+
+- the browser of the server: what it downloads is offered for installation,
+- a link to a file, which the server downloads and continues after an interruption,
+- a file of your device, from the web client or the desktop client,
+- a folder that is already in `/games`, which stays where it is.
+
+Archives (`.zip`, `.7z`, `.rar`, `.tar.*`, `.iso`), programs for Linux (`.AppImage`, `.sh`) and for Windows (`.exe`,
+`.msi`) are accepted. When the file is an installer, **Play** opens it the first time, with the controller as a mouse,
+and starts the game after that. Windows games run with Proton through
+[umu](https://github.com/Open-Wine-Components/umu-launcher): the first one downloads about 1 GB and uses 2 GB in
+`/games/added`.
+
+**Program and files**, in the options of the game, changes the program to start, its options, its name and its cover,
+and removes the game. To update a game, install the new file with the same name: its saves and settings stay.
 
 ### Saves
 
