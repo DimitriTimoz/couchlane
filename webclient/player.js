@@ -1,13 +1,11 @@
 /* The video stream: connection, picture, sound and statistics. No page logic here. */
 
+import { Adaptation, START } from './adapt.js';
 import init, { AudioResumeState, AuthCredentials, Client, StreamingConfigBuilder, supportedVideoCodecs } from './kyclient_wasm.js';
 
 const ready = init();
 const CANVAS = 'stream';
 
-// An automatic bitrate starts here and follows the delay of the network.
-const START = 25_000_000;
-const LOWEST = 4_000_000;
 // Above this, a better picture cannot be seen. In bits for each pixel.
 const ENOUGH = 0.28;
 
@@ -175,7 +173,7 @@ export class Player {
     /** Change the bitrate of the running stream. 0 follows the connection. */
     setBitrate(bitrate) {
         this.automatic = !bitrate;
-        this.calm = 0;
+        this.adaptation = null;
         if (bitrate) this.apply(bitrate);
     }
 
@@ -184,27 +182,14 @@ export class Player {
         this.client?.set_bitrate(this.bitrate).catch(() => {});
     }
 
-    /*
-     * A connection that is too slow fills the buffers on the way, so frames travel longer
-     * before any is lost. Going down is quick, going up again is slow.
-     */
+    /** Follow what the connection can carry. */
     adapt() {
-        if (!this.automatic || !this.client) return;
-        const { network, fps } = this.stats();
-        if (network === null || fps < 10) return;
-        this.delays = [...(this.delays || []).slice(-29), network];
-        const usual = Math.min(...this.delays);
+        if (!this.automatic || !this.client || document.hidden) return;
+        const { network, fps } = this.stats(1000);
         const [width, height] = this.size || [1920, 1080];
-        const highest = Math.max(LOWEST, width * height * this.rate * ENOUGH);
-        this.calm = (this.calm || 0) + 1;
-        if (network > usual * 1.5 + 12) {
-            // A new bitrate needs a moment before its effect is visible.
-            if (this.calm > 2) this.apply(Math.max(LOWEST, this.bitrate * 0.7));
-            this.calm = 0;
-        } else if (this.calm >= 8 && this.bitrate < highest) {
-            this.apply(Math.min(highest, this.bitrate * 1.15));
-            this.calm = 3;
-        }
+        this.adaptation ??= new Adaptation(width * height * this.rate * ENOUGH, this.rate);
+        const wanted = this.adaptation.step(network, fps);
+        if (Math.round(wanted) !== this.bitrate) this.apply(wanted);
     }
 
     /** Release every key held on the server. Kyber does it when the window loses the focus. */
@@ -218,16 +203,16 @@ export class Player {
         while (this.frames.length && now - this.frames[0].now > 2000) this.frames.shift();
     }
 
-    /** Averages of the last two seconds, in milliseconds. */
-    stats() {
+    /** Averages of the last two seconds or less, in milliseconds. */
+    stats(period = 2000) {
         const now = performance.now();
-        const frames = this.frames.filter((frame) => now - frame.now < 2000);
+        const frames = this.frames.filter((frame) => now - frame.now < period);
         const average = (from, to) => {
             const values = frames.filter((f) => f[from] && f[to]).map((f) => (f[to] - f[from]) / 1000);
             return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
         };
         return {
-            fps: Math.round(frames.length / 2), size: this.size,
+            fps: Math.round(frames.length * 1000 / period), size: this.size,
             total: average('acquired', 'shown'), encode: average('acquired', 'sent'),
             bitrate: this.bitrate, network: average('sent', 'received'), decode: average('received', 'shown'),
         };

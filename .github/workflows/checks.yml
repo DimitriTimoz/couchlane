@@ -45,7 +45,7 @@ jobs:
           node-version: 26
 
       - name: Interface tests
-        run: node tests/ui.mjs screenshots && node tests/touch.mjs
+        run: node tests/adapt.mjs && node tests/ui.mjs screenshots && node tests/touch.mjs
 
       - uses: actions/upload-artifact@v7
         if: failure()
