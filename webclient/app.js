@@ -71,11 +71,11 @@ whenEnded((message, kind) => {
     else if (kind === 'login' || !login) logout(message || '');
     else openLobby(message || '');
 });
-$('logout').addEventListener('click', () => logout());
 $('overRetry').addEventListener('click', () => connect());
 window.addEventListener('gamepadconnected', lobby.showPads);
 window.addEventListener('gamepaddisconnected', lobby.showPads);
 lobby.setup(connect);
+$('logout').addEventListener('click', () => logout());
 
 if (playerOnly) {
     if (login.token) connect();

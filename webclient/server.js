@@ -35,6 +35,8 @@ class ApiError extends Error {
     constructor(message, code) {
         super(message);
         this.code = code;
+        // The login screen already says it.
+        this.handled = code === 401;
         this.refused = code > 0 && code < 500 && code !== 429;
     }
 }

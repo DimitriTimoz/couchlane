@@ -11,6 +11,7 @@
     <link rel="apple-touch-icon" href="shared/icon-180.png">
     <link rel="stylesheet" href="shared/base.css">
     <link rel="stylesheet" href="shared/library.css">
+    <link rel="stylesheet" href="shared/lobby.css">
     <link rel="stylesheet" href="shared/rom-manager.css">
     <link rel="stylesheet" href="touch.css">
     <link rel="stylesheet" href="app.css">
@@ -31,98 +32,59 @@
         </form>
     </section>
 
-    <section id="lobby" hidden>
-        <header>
-            <div class="server"><h1 id="serverName">Kyber Gaming</h1><p id="serverInfo"></p></div>
-            <nav id="tabs" aria-label="Screens"></nav>
-            <button class="k-btn" id="logout" type="button">Log out</button>
-        </header>
-        <p class="k-error" id="lobbyError" role="alert"></p>
+    <section id="lobby" hidden></section>
 
-        <div class="view" id="viewGames">
-            <div class="now">
-                <div class="now-picture" id="nowPicture"></div>
-                <div class="now-text"><h2 id="nowTitle"></h2><p id="nowText"></p></div>
-                <button class="k-btn primary big" id="connect" type="button"></button>
-                <button class="k-btn big" id="home" type="button">Home screen</button>
-                <button class="k-btn big" id="closeApp" type="button" hidden>Close</button>
+    <!-- Added to the settings screen of the lobby. -->
+    <template id="deviceSettings">
+        <section>
+            <h2>Picture on this device</h2>
+            <div class="grid">
+                <label class="k-field">Resolution
+                    <select id="resolution">
+                        <option value="auto"></option>
+                        <option value="screen"></option>
+                        <option value="1280x720">1280 x 720</option>
+                        <option value="1280x800">1280 x 800</option>
+                        <option value="1920x1080">1920 x 1080</option>
+                        <option value="1920x1200">1920 x 1200</option>
+                        <option value="2560x1080">2560 x 1080</option>
+                        <option value="2560x1440">2560 x 1440</option>
+                        <option value="2560x1600">2560 x 1600</option>
+                        <option value="3440x1440">3440 x 1440</option>
+                        <option value="3840x2160">3840 x 2160</option>
+                        <option value="server">Keep the size of the server</option>
+                    </select>
+                </label>
+                <label class="k-field">Frame rate
+                    <select id="rate"><option value="30">30</option><option value="60">60</option><option value="90">90</option><option value="120">120</option><option value="144">144</option></select>
+                </label>
+                <label class="k-field">Quality
+                    <select id="bitrate">
+                        <option value="0">Automatic, follows the connection</option>
+                        <option value="10000000">10 Mbps, slow connection</option>
+                        <option value="20000000">20 Mbps, home internet</option>
+                        <option value="40000000">40 Mbps, local network</option>
+                        <option value="80000000">80 Mbps, wired network</option>
+                    </select>
+                </label>
+                <label class="k-field">Video format
+                    <select id="codec"><option value="h264">H.264, works everywhere</option><option value="hevc">HEVC, sharper</option></select>
+                </label>
+                <label class="k-field">Connection
+                    <select id="transport"><option value="quic">QUIC, lowest delay</option><option value="websocket">WebSocket, when UDP is blocked</option></select>
+                </label>
+                <label class="k-field">Controls on the screen
+                    <select id="touch"><option value="auto">On touch screens without a controller</option><option value="gamepad">Always, a controller</option><option value="mouse">Always, a trackpad</option><option value="off">Never</option></select>
+                </label>
             </div>
-            <div class="apps" id="apps" aria-label="Applications"></div>
-            <div id="games"></div>
-        </div>
-
-        <div class="view" id="viewCaptures" hidden><div class="captures" id="captures"></div></div>
-        <div class="view" id="viewFiles" hidden><div id="roms"></div></div>
-
-        <div class="view" id="viewSettings" hidden>
-            <div class="settings">
-                <section>
-                    <h2>Picture on this device</h2>
-                    <div class="grid">
-                        <label class="k-field">Resolution
-                            <select id="resolution">
-                                <option value="auto"></option>
-                                <option value="screen"></option>
-                                <option value="1280x720">1280 x 720</option>
-                                <option value="1280x800">1280 x 800</option>
-                                <option value="1920x1080">1920 x 1080</option>
-                                <option value="1920x1200">1920 x 1200</option>
-                                <option value="2560x1080">2560 x 1080</option>
-                                <option value="2560x1440">2560 x 1440</option>
-                                <option value="2560x1600">2560 x 1600</option>
-                                <option value="3440x1440">3440 x 1440</option>
-                                <option value="3840x2160">3840 x 2160</option>
-                                <option value="server">Keep the size of the server</option>
-                            </select>
-                        </label>
-                        <label class="k-field">Frame rate
-                            <select id="rate"><option value="30">30</option><option value="60">60</option><option value="90">90</option><option value="120">120</option><option value="144">144</option></select>
-                        </label>
-                        <label class="k-field">Quality
-                            <select id="bitrate">
-                                <option value="0">Automatic, follows the connection</option>
-                                <option value="10000000">10 Mbps, slow connection</option>
-                                <option value="20000000">20 Mbps, home internet</option>
-                                <option value="40000000">40 Mbps, local network</option>
-                                <option value="80000000">80 Mbps, wired network</option>
-                            </select>
-                        </label>
-                        <label class="k-field">Video format
-                            <select id="codec"><option value="h264">H.264, works everywhere</option><option value="hevc">HEVC, sharper</option></select>
-                        </label>
-                        <label class="k-field">Connection
-                            <select id="transport"><option value="quic">QUIC, lowest delay</option><option value="websocket">WebSocket, when UDP is blocked</option></select>
-                        </label>
-                        <label class="k-field">Controls on the screen
-                            <select id="touch"><option value="auto">On touch screens without a controller</option><option value="gamepad">Always, a controller</option><option value="mouse">Always, a trackpad</option><option value="off">Never</option></select>
-                        </label>
-                    </div>
-                </section>
-                <section>
-                    <h2>Controllers</h2>
-                    <p id="pads"></p>
-                    <label class="check"><input id="nintendo" type="checkbox"> Swap A/B and X/Y, for Nintendo controllers</label>
-                    <p>While you play, the menu opens with <kbd>F10</kbd>, by holding the Guide button, or by holding Select and Start.</p>
-                </section>
-                <section id="serverSettings" hidden>
-                    <h2>When you disconnect</h2>
-                    <div class="grid">
-                        <label class="k-field">The running game
-                            <select id="idle_minutes"><option value="0">Keeps running</option><option value="5">Closes after 5 minutes</option><option value="15">Closes after 15 minutes</option><option value="30">Closes after 30 minutes</option><option value="60">Closes after 1 hour</option><option value="120">Closes after 2 hours</option><option value="240">Closes after 4 hours</option></select>
-                        </label>
-                    </div>
-                    <label class="check"><input id="pause" type="checkbox"> Pause the game until you are back</label>
-                </section>
-                <section id="saves" hidden>
-                    <h2>Game saves</h2>
-                    <label class="check"><input id="backup" type="checkbox"> Back up the saves after each game</label>
-                    <p id="savesState"></p>
-                    <div class="line"><select class="k-input" id="saveGame" aria-label="Game"></select><select class="k-input" id="saveVersion" aria-label="Version"></select><button class="k-btn" id="saveRestore" type="button">Restore</button></div>
-                    <div class="line"><button class="k-btn" id="backupNow" type="button">Back up now</button></div>
-                </section>
-            </div>
-        </div>
-    </section>
+        </section>
+        <section>
+            <h2>Controllers</h2>
+            <p id="pads"></p>
+            <label class="check"><input id="nintendo" type="checkbox"> Swap A/B and X/Y, for Nintendo controllers</label>
+            <p>While you play, the menu opens with <kbd>F10</kbd>, by holding the Guide button, or by holding Select and Start.</p>
+        </section>
+    </template>
 
     <section id="stage" hidden>
         <div id="video"></div>
@@ -168,7 +130,6 @@
         </div>
     </section>
 
-    <dialog class="k-dialog details" id="details"></dialog>
     <div id="toast" role="alert" hidden></div>
 </body>
 </html>

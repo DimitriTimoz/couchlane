@@ -1,0 +1,83 @@
+/* What the web client and the desktop client show of a server (lobby.js). */
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+.check { display: flex; align-items: center; gap: 10px; font-size: 0.95rem; }
+.check input { width: 18px; height: 18px; accent-color: var(--k-text); }
+.line { display: flex; align-items: center; gap: 10px; }
+
+.lobby:not([hidden]) { display: flex; flex-direction: column; height: 100dvh; padding: 0 clamp(16px, 3vw, 44px); padding-top: env(safe-area-inset-top); }
+.lobby > header { display: flex; align-items: center; gap: 28px; min-height: 76px; }
+.server { min-width: 0; }
+.server h1 { margin: 0; overflow: hidden; font-size: 1.2rem; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+.server p { margin: 0; color: var(--k-muted); font-size: 0.82rem; }
+#tabs { display: flex; gap: 2px; margin-right: auto; }
+#tabs button { padding: 7px 14px; border: 0; border-radius: 8px; background: none; color: var(--k-muted); font-weight: 600; cursor: pointer; }
+#tabs button:hover { color: var(--k-text); }
+#tabs button[aria-current="true"] { background: var(--k-raised); color: var(--k-text); }
+#lobbyError { margin: 0 0 12px; }
+
+.view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+.now { position: relative; display: flex; align-items: center; gap: 12px; flex: none; min-height: 148px; padding: 22px 26px; overflow: hidden; border-radius: 16px; background: var(--k-surface); }
+.now-picture { position: absolute; inset: 0; background: center 30% / cover; }
+.now-picture:not(.empty)::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(7 9 13 / 0.9), rgb(7 9 13 / 0.45)); }
+.now > :not(.now-picture) { position: relative; }
+.now-text { flex: 1; min-width: 0; }
+.now h2 { margin: 0; font-size: clamp(1.4rem, 3vw, 2.1rem); line-height: 1.15; letter-spacing: -0.02em; }
+.now p:empty { display: none; }
+.now p { margin: 5px 0 0; color: #cdd4de; }
+.k-btn.big { min-height: 48px; padding: 0 26px; font-size: 1.02rem; }
+
+.apps { display: flex; flex: none; gap: 8px; margin: 14px 0; overflow-x: auto; scrollbar-width: none; }
+.app { flex: none; min-height: 40px; padding: 0 18px; border: 0; border-radius: 9px; background: color-mix(in srgb, var(--color, #64748b) 28%, var(--k-surface)); font-size: 0.92rem; font-weight: 600; cursor: pointer; }
+.app:hover { background: color-mix(in srgb, var(--color, #64748b) 42%, var(--k-surface)); }
+#games { flex: 1; font-size: 16px; }
+.game:hover { transform: scale(1.03); }
+
+.settings, .captures { flex: 1; overflow-y: auto; padding: 8px 2px 60px; }
+.settings { width: min(900px, 100%); margin: 0 auto; }
+.settings section { display: flex; flex-direction: column; gap: 14px; padding: 22px 0; border-top: 1px solid var(--k-line); }
+.settings section:first-child { border-top: 0; }
+.settings h2 { margin: 0; font-size: 1.15rem; }
+.settings p { margin: 0; color: var(--k-muted); font-size: 0.93rem; }
+.settings .line .k-input { width: auto; min-width: 0; flex: 1; }
+#roms { flex: 1; padding-bottom: 20px; }
+
+.captures { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); align-content: start; gap: 22px; }
+.captures figure { margin: 0; }
+.captures img { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; background: var(--k-surface); object-fit: cover; }
+.captures figcaption { display: flex; align-items: center; gap: 8px; margin-top: 9px; }
+.captures figcaption span { flex: 1; min-width: 0; }
+.captures b, .captures i { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.captures i { color: var(--k-muted); font-size: 0.85rem; font-style: normal; }
+.empty { grid-column: 1 / -1; max-width: 420px; margin: 90px auto; color: var(--k-muted); text-align: center; }
+
+.details[open] { display: flex; gap: 26px; width: min(640px, calc(100vw - 24px)); }
+.details-cover { flex: none; width: 200px; aspect-ratio: 2 / 3; overflow: hidden; border-radius: 10px; background: var(--k-raised); }
+.details-cover img { width: 100%; height: 100%; object-fit: cover; }
+.details > div:last-child { flex: 1; min-width: 0; }
+.details h2 { font-size: 1.6rem; line-height: 1.2; }
+.details-actions { display: flex; flex-direction: column; gap: 9px; }
+
+#toast { position: fixed; left: 50%; bottom: 32px; z-index: 10; max-width: calc(100vw - 32px); padding: 12px 20px; transform: translateX(-50%); border-radius: 10px; background: #f3f5f8; color: #0a0d12; font-weight: 550; }
+
+@media (max-width: 760px) {
+    .lobby > header { flex-wrap: wrap; gap: 4px 16px; padding: 12px 0; }
+    .server { flex: 1; }
+    #tabs { order: 3; width: 100%; margin-left: -8px; overflow-x: auto; }
+    #tabs button { padding: 9px 12px; }
+    .now { flex-wrap: wrap; min-height: 0; padding: 18px; }
+    .now-text { flex: 1 0 100%; }
+    .now .k-btn { flex: 1; }
+    .details[open] { flex-direction: column; max-height: calc(100dvh - 24px); }
+    .details-cover { width: 120px; }
+    .settings .line { flex-wrap: wrap; }
+}
+
+/* A phone held sideways has little height: the games scroll with the rest. */
+@media (max-height: 480px) {
+    .lobby > header { min-height: 54px; }
+    .server p { display: none; }
+    .now { min-height: 0; padding: 14px 20px; }
+    #viewGames { display: block; overflow-y: auto; }
+    #games { height: calc(100dvh - 60px); }
+}
