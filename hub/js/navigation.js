@@ -157,7 +157,10 @@ let held = new Map();
 // A button held while the game was left must be released before it acts here.
 let armed = false;
 let active = () => true;
-let hadPad = false;
+// Chrome only shows a controller to the page with its first press. After this long, that press
+// is meant for the hub.
+const QUIET = 500;
+let quiet = null;
 
 function readPads() {
     const pressed = new Set();
@@ -170,7 +173,9 @@ function readPads() {
         }
     }
     if (document.hidden || !active() || !armed) {
-        armed = !document.hidden && active() && pressed.size === 0;
+        const calm = !document.hidden && active() && pressed.size === 0;
+        quiet = calm ? quiet ?? performance.now() : null;
+        armed = calm && ([...navigator.getGamepads()].some(Boolean) || performance.now() - quiet > QUIET);
         held.clear();
         return;
     }
@@ -194,7 +199,7 @@ function readPads() {
 export function start(isActive) {
     active = isActive;
     const frame = () => {
-        if (hadPad ||= [...navigator.getGamepads()].some(Boolean)) readPads();
+        readPads();
         requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
