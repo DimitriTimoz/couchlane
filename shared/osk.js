@@ -80,6 +80,8 @@
                 else if (document.activeElement !== field && event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.metaKey) {
                     event.preventDefault();
                     insert(event.key);
+                    // Enter then confirms, instead of pressing the key that had the focus.
+                    field.focus();
                 } else if (document.activeElement !== field && event.key === 'Backspace') erase();
             });
             /** Shortcuts of the controller, called by the page that reads it. */
