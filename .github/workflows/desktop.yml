@@ -72,7 +72,7 @@ jobs:
         run: |
           mkdir packages
           find desktop-client/src-tauri/target -path '*/release/bundle/*' -type f \
-            \( -name '*.dmg' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.msi' -o -name '*-setup.exe' \) \
+            ! -name 'linuxdeploy*' \( -name '*.dmg' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.msi' -o -name '*-setup.exe' \) \
             -exec cp {} packages/ \;
           ls -l packages
 
