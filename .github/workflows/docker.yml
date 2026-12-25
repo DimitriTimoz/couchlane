@@ -75,7 +75,10 @@ jobs:
       - uses: docker/metadata-action@v6
         id: meta
         with:
-          images: ghcr.io/${{ github.repository }}
+          # The second name is the one of the project before version 2.1. Servers that use it still get their updates.
+          images: |
+            ghcr.io/${{ github.repository }}
+            ghcr.io/${{ github.repository_owner }}/kyber-gaming
           tags: |
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' || github.ref_type == 'tag' }}
             type=semver,pattern={{version}}

@@ -6,7 +6,7 @@
 
 services:
   kyber-gaming:
-    image: ${KYBER_IMAGE:-ghcr.io/dimitritimoz/kyber-gaming:latest}
+    image: ${KYBER_IMAGE:-ghcr.io/dimitritimoz/couchlane:latest}
     # Only used by "docker compose build".
     build: .
     container_name: kyber-gaming

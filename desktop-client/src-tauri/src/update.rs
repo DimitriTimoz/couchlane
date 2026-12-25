@@ -8,7 +8,7 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 
 const RELEASES: &str = match option_env!("COUCHLANE_RELEASES") {
     Some(address) => address,
-    None => "https://github.com/DimitriTimoz/kyber-gaming/releases/download",
+    None => "https://github.com/DimitriTimoz/couchlane/releases/download",
 };
 
 type Version = (u32, u32, u32);

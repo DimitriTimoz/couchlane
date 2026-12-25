@@ -8,11 +8,11 @@
 
 Steam, Heroic and emulators on a Linux machine without a monitor, played from a browser or a desktop application.
 
-[![GitHub Release](https://img.shields.io/github/v/release/DimitriTimoz/kyber-gaming?style=for-the-badge&color=3b82f6)](https://github.com/DimitriTimoz/kyber-gaming/releases/latest)
-[![Docker Image](https://img.shields.io/badge/Docker-ghcr.io-2563eb?style=for-the-badge&logo=docker&logoColor=white)](https://github.com/DimitriTimoz/kyber-gaming/pkgs/container/kyber-gaming)
-[![Protocol](https://img.shields.io/badge/Protocol-WebTransport%20%2F%20QUIC-6366f1?style=for-the-badge)](https://github.com/DimitriTimoz/kyber-gaming)
-[![Client](https://img.shields.io/badge/Desktop%20Client-Tauri%20v2%20(Rust)-10b981?style=for-the-badge&logo=tauri&logoColor=white)](https://github.com/DimitriTimoz/kyber-gaming/releases/latest)
-[![GPU Support](https://img.shields.io/badge/GPU-NVIDIA%20%7C%20AMD%20%7C%20Intel-f59e0b?style=for-the-badge)](https://github.com/DimitriTimoz/kyber-gaming)
+[![GitHub Release](https://img.shields.io/github/v/release/DimitriTimoz/couchlane?style=for-the-badge&color=3b82f6)](https://github.com/DimitriTimoz/couchlane/releases/latest)
+[![Docker Image](https://img.shields.io/badge/Docker-ghcr.io-2563eb?style=for-the-badge&logo=docker&logoColor=white)](https://github.com/DimitriTimoz/couchlane/pkgs/container/couchlane)
+[![Protocol](https://img.shields.io/badge/Protocol-WebTransport%20%2F%20QUIC-6366f1?style=for-the-badge)](https://github.com/DimitriTimoz/couchlane)
+[![Client](https://img.shields.io/badge/Desktop%20Client-Tauri%20v2%20(Rust)-10b981?style=for-the-badge&logo=tauri&logoColor=white)](https://github.com/DimitriTimoz/couchlane/releases/latest)
+[![GPU Support](https://img.shields.io/badge/GPU-NVIDIA%20%7C%20AMD%20%7C%20Intel-f59e0b?style=for-the-badge)](https://github.com/DimitriTimoz/couchlane)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg?style=for-the-badge)](LICENSE)
 
 <br/>
@@ -62,8 +62,8 @@ You need a 64-bit Linux host with Docker Compose 2.24 or newer. NVIDIA cards als
 [NVIDIA Container Toolkit](docs/INSTALLATION.md#nvidia).
 
 ```bash
-git clone https://github.com/DimitriTimoz/kyber-gaming.git
-cd kyber-gaming
+git clone https://github.com/DimitriTimoz/couchlane.git
+cd couchlane
 cp .env.example .env
 docker compose up -d
 docker logs kyber-gaming
@@ -88,7 +88,7 @@ docker exec kyber-gaming kyber-gaming doctor
 Chrome, Edge and Brave give the best results.
 
 **With the desktop client**: download it from the
-[latest release](https://github.com/DimitriTimoz/kyber-gaming/releases/latest). It finds servers on
+[latest release](https://github.com/DimitriTimoz/couchlane/releases/latest). It finds servers on
 the local network by itself.
 
 | Platform | Package | Player |

@@ -30,8 +30,8 @@
 ## Install the server
 
 ```bash
-git clone https://github.com/DimitriTimoz/kyber-gaming.git
-cd kyber-gaming
+git clone https://github.com/DimitriTimoz/couchlane.git
+cd couchlane
 cp .env.example .env
 ```
 
@@ -265,6 +265,12 @@ for the password of the system. Version 2.0.0 has to be updated by hand one last
 Compare your `docker-compose.yml` with the new one if you changed it: the container does not need
 `privileged: true` anymore.
 
+### From 2.0
+
+The repository and the image are now called `couchlane`. The old addresses still work, and the image is published under
+both names. Stay in the folder you have: Docker Compose names the volumes after it, so a new folder would start without
+your games and settings. The container and its command are still called `kyber-gaming`.
+
 ### From 1.0
 
 - **Login**: the published default password `kybergaming` no longer works. Without `AUTH_PASSWORD`, one is generated:
@@ -272,8 +278,8 @@ Compare your `docker-compose.yml` with the new one if you changed it: the contai
 - **AMD and Intel**: instead of editing `docker-compose.yml`, set `COMPOSE_FILE` in `.env`.
 - **Caddy**: `docker-compose.caddy.yml` now completes `docker-compose.yml`. Set `COMPOSE_FILE` and `DOMAIN` in `.env`.
 - **Settings** written directly in `docker-compose.yml` move to `.env`.
-- **Name**: the project was called Kyber Gaming. The image, the container, the volumes and the settings keep their names, so
-  nothing has to be moved.
+- **Name**: the project was called Kyber Gaming. The container, the volumes and the settings keep their names, so nothing
+  has to be moved.
 - **Desktop client**: 1.0 clients cannot control a newer server. The new application is called Couchlane and is installed
   beside the old one, which can be removed. It keeps your servers.
 - **Shortcuts**: `F1`, `F11` and `Shift+Esc` belong to the games again. See the [new ones](../README.md#shortcuts).
