@@ -126,7 +126,7 @@ A moment is the state of a RetroArch game, its save file, a picture and the last
 - The key of a link is `<moment>.<secret>`, sent as `Authorization: Moment <key>`. It is in the fragment of the address,
   which browsers do not send to a server. `/api/shared` accepts it for this moment only, and failed attempts are limited
   like logins.
-- `POST /api/shared/play` starts the moment when nobody is connected, and answers with the token of an invitation (see
+- `POST /api/shared/play` starts the moment when nobody plays, and answers with the token of an invitation (see
   Guests). The session manager ends this invitation together with the moment.
 - A guest without a controller plays with the keyboard: the web client turns it into a controller, as the server drops
   every key of a guest.

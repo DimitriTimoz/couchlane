@@ -46,10 +46,16 @@ def is_current(name):
     return bool(current) and bool(name) and name == current[0]
 
 
+def players():
+    """How many hosts and guests see the stream. Each one has an input service of its own, while
+    a page that is only open has a connection to the same port."""
+    found = [name for name in map(processes.name, processes.snapshot()) if "kynputserver" in name]
+    visitors = sum("--guest" in name.split() for name in found)
+    return len(found) - visitors, visitors
+
+
 def playing():
-    """How many guests are there. Each one has an input service of its own."""
-    return sum("kynputserver" in name and "--guest" in name.split()
-               for name in map(processes.name, processes.snapshot()))
+    return players()[1]
 
 
 def invited():

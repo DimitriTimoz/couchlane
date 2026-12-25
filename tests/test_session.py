@@ -147,8 +147,10 @@ class WindowsTest(helpers.SandboxTest):
 
     def test_a_friend_does_not_keep_the_server(self):
         from couchlane import session
-        for connected, seconds in ((True, 3600), (False, 30)):
-            with self.subTest(connected=connected), patch.object(session.clients, "connected", return_value=int(connected)), \
+        for playing, seconds in ((1, 3600), (0, 30)):
+            # The page of the friend stays open in both cases, and is connected to the same port.
+            with self.subTest(playing=playing), patch.object(session.clients, "connected", return_value=1), \
+                    patch.object(session.guests, "players", return_value=(0, playing)), \
                     patch.object(session.guests, "end") as end, patch.object(session.processes, "terminate"):
                 self.manager.app = app = session.Session("moment-0123456789abcdef", session.Moment())
                 app.friend = True
@@ -172,10 +174,11 @@ class WindowsTest(helpers.SandboxTest):
         self.manager.app = None
         request = {"action": "play-moment", "id": "0123456789abcdef", "friend": True}
         with patch.object(session.moments, "command", return_value=["retroarch"]), patch.object(self.manager, "launch") as launch:
-            self.assertEqual(self.manager.handle(request)["status"], "error")
+            with patch.object(session.guests, "players", return_value=(1, 0)):
+                self.assertEqual(self.manager.handle(request)["status"], "error")
             launch.assert_not_called()
-            self.manager.present = False
-            self.manager.handle(request)
+            with patch.object(session.guests, "players", return_value=(0, 0)):
+                self.manager.handle(request)
             launch.assert_called_once()
 
     def test_the_next_window_of_a_launcher_comes_to_the_front(self):

@@ -364,6 +364,7 @@ class Session:
         self.snapshot = None
         # Started by somebody who has only the link of a moment.
         self.friend = False
+        self.visited = time.monotonic()
         # The moment that is played, for the pages.
         self.moment = moments.playing(app)
 
@@ -529,7 +530,7 @@ class Manager:
         except moments.MomentError as e:
             return {"status": "error", "error": str(e)}
         name = moments.PREFIX + moment
-        if friend and (self.app or self.next or self.present):
+        if friend and (self.app or self.next or guests.players()[0]):
             return {"status": "error", "error": "Somebody is using the server. Try again later"}
         result = self.request_launch(name, restart=True)
         if friend and self.app and self.app.app == name:
@@ -900,14 +901,16 @@ class Manager:
     def watch_clients(self):
         """Free the machine when nobody is connected, the way the player has chosen."""
         now = time.monotonic()
-        friend = self.app if self.app and self.app.friend and not self.app.stopping else None
-        if friend and (now - friend.started > FRIEND_SECONDS or not self.present and self.alone_since
-                       and now - max(self.alone_since, friend.started) > FRIEND_LEFT_SECONDS):
-            print("[session] The friend has left the moment.")
-            self.stop_app()
         if now - self.checked < 1:
             return
         self.checked = now
+        friend = self.app if self.app and self.app.friend and not self.app.stopping else None
+        if friend:
+            if any(guests.players()):
+                friend.visited = now
+            if now - friend.started > FRIEND_SECONDS or now - friend.visited > FRIEND_LEFT_SECONDS:
+                print("[session] The friend has left the moment.")
+                self.stop_app()
         # The health check connects for an instant. A player stays.
         self.seen_twice = self.seen_twice + 1 if clients.connected() != 0 else 0
         if self.seen_twice >= 2:

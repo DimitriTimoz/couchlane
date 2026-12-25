@@ -37,7 +37,7 @@ export async function shareMoment(host, item) {
             el('p', { text: 'Whoever opens the link sees it, and plays on from there in the browser. They need no account, and can do nothing else on your server. Your own progress stays as it is.' }),
             el('label', { class: 'k-field' }, 'Your message', message),
             link,
-            el('p', { text: 'It is played on this server for an hour at most, and only while nobody else is connected. The link uses the address you are connected to, so your friend must be able to reach that address too.' }),
+            el('p', { text: 'It is played on this server for an hour at most, and only while nobody else plays. The link uses the address you are connected to, so your friend must be able to reach that address too.' }),
             el('div', { class: 'k-dialog-buttons' },
                 button('Stop sharing', async () => { if (await send({ active: false })) { dialog.close(); toast('The link does not work anymore'); } }, 'k-btn danger'),
                 linkButton(link), button('Done', () => dialog.close())));

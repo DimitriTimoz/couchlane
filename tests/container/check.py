@@ -89,6 +89,17 @@ def client():
         thread.join()
 
 
+@contextlib.contextmanager
+def played_by(name):
+    """Stand in for the input service that Kyber starts for each player."""
+    process = subprocess.Popen(["bash", "-c", f"exec -a '{name}' sleep 600"])
+    try:
+        yield
+    finally:
+        process.kill()
+        process.wait()
+
+
 def windows(name):
     return [w for w in desktop.list() if name in w.wm_class]
 
@@ -690,18 +701,20 @@ def test_moments():
 
         key = api("/api/moments/share", {"id": made[0], "active": True})[1]["key"]
         assert shared("/api/shared", key)[1]["video"]
-        assert shared("/api/shared/play", key, {})[0] == 409, "A friend took the screen of the player"
-        connection.close()
-        until(lambda: not session_state()["connected"], "The player is still there", 30)
+        with played_by("kynputserver"):
+            assert shared("/api/shared/play", key, {})[0] == 409, "A friend took the screen of the player"
+        # An open page is connected too, and nobody plays in it.
+        assert session_state()["connected"]
         code, reply = shared("/api/shared/play", key, {})
         assert code == 200 and reply["token"], reply
         assert shared("/api/shared/play", key, {})[0] == 200, "The friend cannot come back"
         until(lambda: shared("/api/shared", key)[1]["ready"], "The moment is never ready", 60)
         invited, data = request(CONTROL + "/api/invited", None, authorization=f"Bearer {reply['token']}")
         assert invited == 200 and json.loads(data)["name"] == "Counter", data
-        connection.enter_context(client())
-        until(lambda: os.path.exists("/run/kyber/guest-play"), "The friend cannot play", 60)
-        connection.close()
+        with played_by("kynputserver --guest"):
+            until(lambda: os.path.exists("/run/kyber/guest-play"), "The friend cannot play", 60)
+            time.sleep(35)
+            assert state() == "running", "The moment ended while the friend played"
         until(lambda: state() == "idle", "The server waits for a friend who has left", 60)
         until(lambda: not os.path.exists("/run/kyber/invitation"), "The friend can still come back")
         assert files() == before, "A friend changed the files of the player"
