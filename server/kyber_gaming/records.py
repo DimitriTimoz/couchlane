@@ -1,4 +1,4 @@
-"""What the server remembers about the player: time played, favorites and preferences.
+"""What the server remembers about the player: time played, favorites, collections and preferences.
 
 The session manager is the only one that writes the activity, and the control service the
 only one that writes the preferences, so neither can overwrite the work of the other."""
@@ -14,6 +14,7 @@ NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,159}")
 # (0 keeps it), and whether it is frozen in the meantime. Saves are backed up after a game.
 DEFAULTS = {"idle_minutes": 0, "pause": False, "sounds": True, "backup": True}
 IDLE_CHOICES = (0, 5, 15, 30, 60, 120, 240)
+MAX_COLLECTIONS = 60
 _lock = threading.Lock()
 
 
@@ -49,17 +50,57 @@ def _preferences():
     return data if isinstance(data, dict) else {}
 
 
-def favorites():
-    found = _preferences().get("favorites")
+def _names(found):
     return [f for f in found if isinstance(f, str)] if isinstance(found, list) else []
 
 
-def set_favorite(app, wanted):
+def _change_list(key, app, wanted):
     with _lock:
-        data, found = _preferences(), [f for f in favorites() if f != app]
-        data["favorites"] = found + [app] if wanted else found
+        data = _preferences()
+        found = [f for f in _names(data.get(key)) if f != app]
+        data[key] = found + [app] if wanted else found
         config.write_json(_file("preferences.json"), data, 0o600)
-    return data["favorites"]
+    return data[key]
+
+
+def favorites():
+    return _names(_preferences().get("favorites"))
+
+
+def set_favorite(app, wanted):
+    return _change_list("favorites", app, wanted)
+
+
+def hidden():
+    return _names(_preferences().get("hidden"))
+
+
+def set_hidden(app, wanted):
+    return _change_list("hidden", app, wanted)
+
+
+def collections():
+    """{name: [ids]} of the lists made by the user."""
+    data = _preferences().get("collections")
+    return {name: _names(ids) for name, ids in data.items()} if isinstance(data, dict) else {}
+
+
+def set_in_collection(name, app, wanted):
+    """Add a game to a collection or remove it. An empty collection disappears."""
+    name = " ".join(name.split()) if isinstance(name, str) else ""
+    if not name or len(name) > 40 or not name.isprintable():
+        raise ValueError("The name of a collection has 1 to 40 characters")
+    with _lock:
+        data, found = _preferences(), collections()
+        # The same name in other capitals is the same collection.
+        name = next((known for known in found if known.casefold() == name.casefold()), name)
+        if name not in found and len(found) >= MAX_COLLECTIONS:
+            raise ValueError(f"There can be {MAX_COLLECTIONS} collections")
+        ids = [i for i in found.get(name, []) if i != app]
+        found[name] = ids + [app] if wanted else ids
+        data["collections"] = {key: ids for key, ids in found.items() if ids}
+        config.write_json(_file("preferences.json"), data, 0o600)
+    return data["collections"]
 
 
 def settings():

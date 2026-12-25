@@ -129,12 +129,15 @@ def read_volume():
 
 def games(h, _):
     """Installed games, with the time played through this server."""
-    played, favorites = records.activity(), records.favorites()
+    played, favorites, hidden = records.activity(), records.favorites(), records.hidden()
+    collections = records.collections()
     found = []
     for game in library.games():
         own = played.get(game["id"], {"last": 0, "seconds": 0})
         found.append({**game, "last_played": max(game["last_played"], own["last"]),
-                      "seconds": max(game["seconds"], own["seconds"]), "favorite": game["id"] in favorites})
+                      "seconds": max(game["seconds"], own["seconds"]), "favorite": game["id"] in favorites,
+                      "hidden": game["id"] in hidden,
+                      "collections": [name for name, ids in collections.items() if game["id"] in ids]})
     disk = shutil.disk_usage(config.GAMES_DIR)
     h.send_json({"games": found, "activity": played, "favorites": favorites,
                  "disk": {"free": disk.free, "total": disk.total}})
@@ -147,10 +150,28 @@ def artwork(h, query):
     h.send_picture(path)
 
 
-def favorite(h, body):
-    known = {i["id"] for i in (*launchers.load()["items"], *library.games())}
-    if body.get("id") not in known:
+def _known(body, *items):
+    if body.get("id") not in {item["id"] for item in (*items, *library.games())}:
         raise ApiError(404, "Unknown application")
+
+
+def hide(h, body):
+    _known(body)
+    records.set_hidden(body["id"], _flag(body, "hidden"))
+    h.send_json({"status": "ok"})
+
+
+def collect(h, body):
+    _known(body)
+    try:
+        found = records.set_in_collection(body.get("name"), body["id"], _flag(body, "member"))
+    except ValueError as e:
+        raise ApiError(400, str(e)) from None
+    h.send_json({"status": "ok", "collections": list(found)})
+
+
+def favorite(h, body):
+    _known(body, *launchers.load()["items"])
     h.send_json({"status": "ok", "favorites": records.set_favorite(body["id"], _flag(body, "favorite"))})
 
 
@@ -302,6 +323,8 @@ ROUTES = {
     ("GET", "/api/library"): (games, True),
     ("GET", "/api/library/art"): (artwork, True),
     ("POST", "/api/library/favorite"): (favorite, True),
+    ("POST", "/api/library/hidden"): (hide, True),
+    ("POST", "/api/library/collection"): (collect, True),
     ("GET", "/api/settings"): (settings, True),
     ("POST", "/api/settings"): (change_settings, True),
     ("GET", "/api/saves"): (list_saves, True),

@@ -138,6 +138,15 @@ class HttpTest(SandboxTest):
             body = self.call("GET", "/api/library", headers=BASIC)[1]
             self.assertEqual([(g["seconds"], g["last_played"], g["favorite"]) for g in body["games"]], [(120, 60, True)])
             self.assertGreater(body["disk"]["total"], 0)
+            self.assertEqual((body["games"][0]["hidden"], body["games"][0]["collections"]), (False, []))
+            self.assertEqual(self.call("POST", "/api/library/hidden", {"id": "steam-70", "hidden": True}, BASIC)[0], 200)
+            for name, code in (("  Co-op  nights ", 200), ("CO-OP NIGHTS", 200), ("", 400), ("x" * 41, 400), (["x"], 400), ("a\x00b", 400)):
+                self.assertEqual(self.call("POST", "/api/library/collection", {"id": "steam-70", "name": name, "member": True}, BASIC)[0], code)
+            game = self.call("GET", "/api/library", headers=BASIC)[1]["games"][0]
+            self.assertEqual((game["hidden"], game["collections"]), (True, ["Co-op nights"]))
+            self.call("POST", "/api/library/collection", {"id": "steam-70", "name": "Co-op nights", "member": False}, BASIC)
+            self.assertEqual(records.collections(), {})
+            self.assertEqual(self.call("POST", "/api/library/hidden", {"id": "steam-71", "hidden": True}, BASIC)[0], 404)
             code, data, headers = self.call("GET", "/api/library/art?id=steam-70&kind=cover", headers=BASIC)
             self.assertEqual((code, data, headers["Content-Type"]), (200, b"\xff\xd8picture", "image/jpeg"))
             again = {**BASIC, "If-None-Match": headers["ETag"]}
