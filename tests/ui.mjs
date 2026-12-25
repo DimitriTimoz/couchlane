@@ -405,8 +405,8 @@ tests['desktop: trust, library, play, settings and wake up'] = async () => {
     await page.until('[...document.querySelectorAll("#servers button")].some((b) => b.textContent === "Wake up" && !b.hidden)');
     await click(2, 'Wake up');
     await page.until('!document.querySelector("#lobby").hidden', 'a server that wakes up opens');
-    await page.eval('window.__TAURI__.core.invoke("api", { method: "POST", path: "/api/session", body: { action: "stop" } })');
     assert.deepEqual(page.errors, []);
+    await page.eval('window.__TAURI__.core.invoke("api", { method: "POST", path: "/api/session", body: { action: "stop" } })');
 };
 
 let failed = 0;
