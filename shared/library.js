@@ -71,6 +71,8 @@ export function lazyPictures(picture) {
     };
 }
 
+/** The choices of a frame limit, in frames per second. */
+export const FRAME_LIMITS = [[0, 'None'], ...[30, 40, 45, 60, 90, 120].map((fps) => [fps, String(fps)])];
 export const artwork = (id, kind) => `/api/library/art?id=${encodeURIComponent(id)}&kind=${kind}`;
 
 /** One game: its cover, or its name when there is none. */

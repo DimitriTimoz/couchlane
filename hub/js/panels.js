@@ -1,9 +1,9 @@
 /* What opens over the screens: options of a game, the quick menu and the opening screen. */
 
-import { collectionNames, storeName } from '/shared/library.js';
+import { collectionNames, FRAME_LIMITS, storeName } from '/shared/library.js';
 import { api, artwork, picture } from './api.js';
 import { close, focusFirst, isOpen, open } from './navigation.js';
-import { collect, find, isGame, isRunning, nameOf, play, running, send, state, stop, toggleFavorite, toggleHidden } from './state.js';
+import { collect, find, isGame, isRunning, nameOf, play, running, send, setSession, state, stop, toggleFavorite, toggleHidden, tune } from './state.js';
 import { $, ago, button, bytes, clock, el, icon, notify, played, sound } from './ui.js';
 import { volumeSlider } from './settings.js';
 
@@ -34,6 +34,7 @@ export function showOptions(item) {
             active && button('Close', act(stop)),
             button(item.favorite ? 'Remove from favorites' : 'Add to favorites', act(() => toggleFavorite(item))),
             isGame(item) && button('Collections', () => showCollections(item.id)),
+            item.performance && button('Performance', () => showPerformance(item.id)),
             isGame(item) && button(item.hidden ? 'Show in the library' : 'Hide from the library', act(() => toggleHidden(item))),
             launcher && button(`Open ${launcher.name}`, act(() => play(launcher)))));
     options.root.hidden = false;
@@ -63,6 +64,31 @@ function showCollections(id, focused) {
             }, { 'data-first': !names.includes(focused) }),
             button('Done', hideOptions)));
     focusFirst(sheet);
+}
+
+/** The frame limit, and the measurements over the game. ``done`` draws them again. */
+function performanceControls(id, { fps, overlay }, done) {
+    const set = async (values) => { await tune(id, values); done(); };
+    return [
+        el('h3', { text: 'Frame limit, in frames per second' }),
+        el('div', { class: 'keys', 'data-row': true }, ...FRAME_LIMITS.map(([value, label]) => button(
+            label, () => set({ fps: value }), { class: 'k-btn limit', 'aria-pressed': String(value === fps) }))),
+        button(overlay ? 'Hide the measurements' : 'Show the measurements over the game', () => set({ overlay: !overlay }),
+            { 'aria-pressed': String(overlay) }),
+    ];
+}
+
+function showPerformance(id) {
+    const item = find(id);
+    const sheet = options.root.firstElementChild;
+    const at = [...sheet.querySelectorAll('.performance button')].indexOf(document.activeElement);
+    sheet.replaceChildren(el('h2', { text: 'Performance' }), el('p', { text: item.name }),
+        el('div', { class: 'sheet-list performance' },
+            ...performanceControls(id, item.performance, () => { if (isOpen(options)) showPerformance(id); }),
+            el('p', { class: 'hint', text: 'A limit that the game always reaches feels smoother than a higher one that it misses. For Windows games and others that use Vulkan.' }),
+            button('Done', hideOptions)));
+    if (at >= 0) sheet.querySelectorAll('.performance button')[at].focus();
+    else focusFirst(sheet);
 }
 
 function hideOptions() {
@@ -97,9 +123,9 @@ async function record(enabled) {
 }
 
 function drawMenu() {
-    const { app, windows = [], seconds, preview, paused, mouse, video = {} } = state.session;
+    const { app, windows = [], seconds, preview, paused, mouse, video = {}, performance } = state.session;
     const item = find(app) || { id: app, name: app };
-    const signature = JSON.stringify([app, windows, preview, paused, mouse, video.recording, video.replay > 0, video.saving]);
+    const signature = JSON.stringify([app, windows, preview, paused, mouse, video.recording, video.replay > 0, video.saving, performance]);
     if (signature === drawnFor) return;
     drawnFor = signature;
     const panel = menu.root.lastElementChild;
@@ -117,6 +143,7 @@ function drawMenu() {
             button('Type text', type),
             button(mouse ? 'Stop using the controller as a mouse' : 'Use the controller as a mouse', () => send('mouse', { enabled: !mouse })),
             mouse && el('p', { class: 'hint', text: 'The left stick moves the pointer and the right one scrolls. A clicks, X right-clicks, B is Esc, Y is Enter.' })),
+        ...(performance ? performanceControls(app, performance, async () => setSession(await api('GET', '/api/session'))) : []),
         el('h3', { text: 'Press a key' }),
         el('div', { class: 'keys', 'data-row': true }, ...KEYS.map(([label, keys]) => button(label, () => run(() => api('POST', '/api/keys', { keys }))))),
         state.settings.volume !== null && state.settings.volume !== undefined && el('h3', { text: 'Volume' }),

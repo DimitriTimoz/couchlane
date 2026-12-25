@@ -127,6 +127,9 @@ const tests = {
         assert.equal(await page.eval('document.activeElement.textContent'), 'Resume');
         assert.equal(await page.eval('document.querySelectorAll("#menu .window").length'), 2);
         await page.shot('hub-menu');
+        const limit = (text) => `[...document.querySelectorAll("#menu button")].find((b) => b.textContent === "${text}")`;
+        await page.eval(`${limit('60')}.click()`);
+        await page.until(`${limit('60')}.getAttribute('aria-pressed') === 'true'`, 'the frame limit changes in the running game');
         const mouse = '[...document.querySelectorAll("#menu button")].find((b) => b.textContent.includes("as a mouse"))';
         assert.equal(await page.eval(`${mouse}.textContent`), 'Use the controller as a mouse');
         await page.eval(`${mouse}.click()`);
@@ -206,6 +209,15 @@ const tests = {
         await page.shot('hub-collections');
         await option('Done');
         assert.equal(await page.eval('document.querySelector("[data-collection=\\"own:Horror\\"] .library-number").textContent'), '1');
+        await page.eval('document.querySelector(".library-grid .game").focus()');
+        await page.key('F2');
+        await option('Performance');
+        await option('40');
+        await page.until('document.querySelector("#options .limit[aria-pressed=true]").textContent === "40"');
+        await page.shot('hub-performance');
+        await option('None');
+        await page.until('document.querySelector("#options .limit[aria-pressed=true]").textContent === "None"');
+        await option('Done');
         await page.eval('document.querySelector(".library-grid .game").focus()');
         await page.key('F2');
         await option('Hide from the library');

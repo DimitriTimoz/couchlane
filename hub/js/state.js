@@ -124,4 +124,7 @@ export const toggleFavorite = (item) => change('/api/library/favorite', { id: it
 export const toggleHidden = (item) => change('/api/library/hidden', { id: item.id, hidden: !item.hidden },
     item.hidden ? `${item.name} is back in the library` : `${item.name} is now in the Hidden collection`);
 
+/** Change the frame limit or the measurements. It works at once in a running game. */
+export const tune = (id, values) => change('/api/library/performance', { id, ...values });
+
 export const collect = (item, name, member) => change('/api/library/collection', { id: item.id, name, member });

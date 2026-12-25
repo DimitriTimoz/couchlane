@@ -19,7 +19,7 @@ import time
 from unittest.mock import patch
 
 from helpers import ROOT
-from kyber_gaming import auth, config, http_api, launchers, library, pictures, records, saves, telemetry, tls
+from kyber_gaming import auth, config, http_api, launchers, library, performance, pictures, records, saves, telemetry, tls
 
 CREDENTIALS = {"user": "gamer", "password": "test-password", "token_key": "ab" * 32, "kiosk_token": "kiosk"}
 
@@ -51,7 +51,8 @@ class FakeSession(socketserver.StreamRequestHandler):
         elif action in ("menu", "hub", "resume"):
             # The browser of the tests always shows the hub, as if the game was left at once.
             state.update(menu=action == "menu")
-        self.wfile.write(json.dumps({"status": "ok", **state}).encode() + b"\n")
+        tuned = performance.status(state["app"]) if state["app"] else None
+        self.wfile.write(json.dumps({"status": "ok", **state, "performance": tuned}).encode() + b"\n")
 
 
 NAMES = """Alan Wake 2|Animal Well|Astroneer|Baldur's Gate 3|Balatro|Brotato|Celeste|Citizen Sleeper|Control|Cuphead|
