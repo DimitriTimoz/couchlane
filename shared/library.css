@@ -83,6 +83,11 @@
 
 .library-letter.on { opacity: 1; }
 
+/* A collection that the game is in, or not */
+.member { justify-content: space-between !important; }
+.member::after { content: ""; width: 0.5em; height: 0.9em; margin-right: 0.3em; border: solid transparent; border-width: 0 0.17em 0.17em 0; transform: translateY(-0.12em) rotate(45deg); }
+.member[aria-pressed="true"]::after { border-color: currentColor; }
+
 /* One game, here and in the rows of the home screen */
 .game {
     position: relative;

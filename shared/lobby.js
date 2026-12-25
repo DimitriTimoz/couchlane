@@ -8,7 +8,7 @@
  * deviceSettings, an element for the settings screen, onSettings() and onSystem(info).
  */
 
-import { GameLibrary, artwork, storeName } from './library.js';
+import { GameLibrary, artwork, collectionNames, storeName } from './library.js';
 import { attempt, button, bytes, day, el, played, toast } from './page.js';
 
 const MARKUP = `
@@ -81,7 +81,7 @@ export function createLobby(root, host) {
     }
 
     /** The game played last, offered while nothing runs. */
-    const latest = () => state.games.filter((g) => g.installed && g.last_played).sort((a, b) => b.last_played - a.last_played)[0];
+    const latest = () => state.games.filter((g) => g.installed && g.last_played && !g.hidden).sort((a, b) => b.last_played - a.last_played)[0];
 
     function drawNow() {
         const app = running();
@@ -146,14 +146,41 @@ export function createLobby(root, host) {
             el('p', { text: [storeName(game.store), played(game.seconds), game.last_played ? `last played ${day(game.last_played)}` : 'not played yet', game.size && bytes(game.size)].filter(Boolean).join(', ') }),
             el('div', { class: 'details-actions' }, start,
                 active && button('Restart', act(() => play(game, true))),
-                button(game.favorite ? 'Remove from favorites' : 'Add to favorites', act(() => attempt(async () => {
-                    await api('POST', '/api/library/favorite', { id: game.id, favorite: !game.favorite });
-                    await refreshLibrary();
-                }))),
+                button(game.favorite ? 'Remove from favorites' : 'Add to favorites', act(() => change('favorite', { id: game.id, favorite: !game.favorite }))),
+                button('Collections', () => showCollections(game.id)),
+                button(game.hidden ? 'Show in the library' : 'Hide from the library', act(() => change('hidden', { id: game.id, hidden: !game.hidden }))),
                 find(game.launcher) && button(`Open ${nameOf(game.launcher)}`, act(() => play(find(game.launcher)))),
                 button('Back', () => dialog.close()))));
         dialog.showModal();
         start.focus();
+    }
+
+    const change = (what, values) => attempt(async () => {
+        await api('POST', `/api/library/${what}`, values);
+        await refreshLibrary();
+    });
+
+    /** Choose the collections of a game, or make a new one. */
+    function showCollections(id) {
+        const game = find(id);
+        const toggle = async (name, member) => {
+            await change('collection', { id, name, member });
+            if ($('details').open) showCollections(id);
+        };
+        $('details').replaceChildren(el('div', {},
+            el('h2', { text: 'Collections' }), el('p', { text: game.name }),
+            el('div', { class: 'details-actions' },
+                ...collectionNames(state.games).map((name) => {
+                    const member = game.collections.includes(name);
+                    const node = button(name, () => toggle(name, !member), 'k-btn member');
+                    node.setAttribute('aria-pressed', String(member));
+                    return node;
+                }),
+                button('New collection', async () => {
+                    const name = await window.kyberAsk({ title: 'Name of the collection', input: '', action: 'Create' });
+                    if (name) toggle(name, true);
+                }),
+                button('Done', () => $('details').close(), 'k-btn primary'))));
     }
 
     // --- Captures ------------------------------------------------------------------------

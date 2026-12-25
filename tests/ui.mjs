@@ -177,6 +177,30 @@ const tests = {
         await page.shot('hub-options');
         await page.eval('[...document.querySelectorAll("#options button")].find((b) => b.textContent === "Add to favorites").click()');
         await page.until('document.querySelector(".library-grid .game").classList.contains("favorite")');
+        const option = (label) => page.eval(`[...document.querySelectorAll('#options button')].find((b) => b.textContent === '${label}').click()`);
+        await page.eval('document.querySelector(".library-grid .game").focus()');
+        await page.key('F2');
+        await option('Collections');
+        await option('New collection');
+        await page.until('document.querySelector(".osk")');
+        for (const letter of 'Horror') await page.key(letter);
+        await page.key('Enter');
+        await page.until('document.querySelector("#options .member[aria-pressed=true]")?.textContent === "Horror"');
+        await page.shot('hub-collections');
+        await option('Done');
+        assert.equal(await page.eval('document.querySelector("[data-collection=\\"own:Horror\\"] .library-number").textContent'), '1');
+        await page.eval('document.querySelector(".library-grid .game").focus()');
+        await page.key('F2');
+        await option('Hide from the library');
+        await page.until('document.querySelector("[data-collection=hidden]")');
+        assert.equal(await shown(), all - 1);
+        await page.eval('document.querySelector("[data-collection=hidden]").click()');
+        assert.equal(await shown(), 1);
+        await page.eval('document.querySelector(".library-grid .game").focus()');
+        await page.key('F2');
+        await option('Show in the library');
+        await page.until('document.querySelector("[data-collection=hidden] .library-number").textContent === "0"');
+        await page.eval('document.querySelector("[data-collection=all]").click()');
         assert.deepEqual(page.errors, []);
     },
     async 'hub: controller, keyboard on screen, errors and files'() {

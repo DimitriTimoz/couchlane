@@ -102,12 +102,20 @@ export async function stop() {
     })) send('stop');
 }
 
-export async function toggleFavorite(item) {
+async function change(path, values, done) {
     try {
-        await api('POST', '/api/library/favorite', { id: item.id, favorite: !item.favorite });
+        await api('POST', path, values);
         await refreshLibrary();
-        notify(item.favorite ? `${item.name} is no longer a favorite` : `${item.name} is now a favorite`, 'done');
+        if (done) notify(done, 'done');
     } catch (error) {
         notify(error.message);
     }
 }
+
+export const toggleFavorite = (item) => change('/api/library/favorite', { id: item.id, favorite: !item.favorite },
+    item.favorite ? `${item.name} is no longer a favorite` : `${item.name} is now a favorite`);
+
+export const toggleHidden = (item) => change('/api/library/hidden', { id: item.id, hidden: !item.hidden },
+    item.hidden ? `${item.name} is back in the library` : `${item.name} is now in the Hidden collection`);
+
+export const collect = (item, name, member) => change('/api/library/collection', { id: item.id, name, member });

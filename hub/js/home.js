@@ -48,14 +48,15 @@ export class Home {
 
     lists() {
         const now = find(running());
-        const played = [...state.games, ...state.apps].filter((i) => i.last_played && i.id !== now?.id && (i.installed || isGame(i)))
+        const games = state.games.filter((g) => !g.hidden);
+        const played = [...games, ...state.apps].filter((i) => i.last_played && i.id !== now?.id && (i.installed || isGame(i)))
             .sort((a, b) => b.last_played - a.last_played).slice(0, RECENT);
         // A new server has games but no history yet.
-        const waiting = state.games.filter((g) => !g.last_played).slice(0, Math.max(0, 8 - played.length));
+        const waiting = games.filter((g) => !g.last_played).slice(0, Math.max(0, 8 - played.length));
         const recent = [...played, ...waiting];
         const rows = [];
-        if (now || recent.length) rows.push({ id: 'recent', title: now || played.length ? 'Jump back in' : 'Your games', now, items: recent, more: state.games.length > recent.length });
-        const favorites = [...state.games, ...state.apps].filter((i) => i.favorite);
+        if (now || recent.length) rows.push({ id: 'recent', title: now || played.length ? 'Jump back in' : 'Your games', now, items: recent, more: games.length > recent.length });
+        const favorites = [...games, ...state.apps].filter((i) => i.favorite);
         if (favorites.length) rows.push({ id: 'favorites', title: 'Favorites', items: favorites });
         for (const category of state.categories) {
             const found = state.apps.filter((app) => category.id !== 'all' && app.category === category.id);

@@ -1,9 +1,9 @@
 /* What opens over the screens: options of a game, the quick menu and the opening screen. */
 
-import { storeName } from '/shared/library.js';
+import { collectionNames, storeName } from '/shared/library.js';
 import { api, artwork, picture } from './api.js';
 import { close, focusFirst, isOpen, open } from './navigation.js';
-import { find, isGame, isRunning, nameOf, play, running, send, state, stop, toggleFavorite } from './state.js';
+import { collect, find, isGame, isRunning, nameOf, play, running, send, state, stop, toggleFavorite, toggleHidden } from './state.js';
 import { $, ago, button, bytes, clock, el, icon, notify, played, sound } from './ui.js';
 import { volumeSlider } from './settings.js';
 
@@ -33,10 +33,35 @@ export function showOptions(item) {
             active && button('Restart', act(() => play(item, true))),
             active && button('Close', act(stop)),
             button(item.favorite ? 'Remove from favorites' : 'Add to favorites', act(() => toggleFavorite(item))),
+            isGame(item) && button('Collections', () => showCollections(item.id)),
+            isGame(item) && button(item.hidden ? 'Show in the library' : 'Hide from the library', act(() => toggleHidden(item))),
             launcher && button(`Open ${launcher.name}`, act(() => play(launcher)))));
     options.root.hidden = false;
     sound('page');
     open(options);
+    focusFirst(sheet);
+}
+
+/** Choose the collections of a game, or make a new one. */
+function showCollections(id, focused) {
+    const item = find(id);
+    const sheet = options.root.firstElementChild;
+    const toggle = async (name, member) => {
+        await collect(item, name, member);
+        if (isOpen(options)) showCollections(id, name);
+    };
+    const names = collectionNames(state.games);
+    sheet.replaceChildren(el('h2', { text: 'Collections' }), el('p', { text: item.name }),
+        el('div', { class: 'sheet-list' },
+            ...names.map((name) => {
+                const member = item.collections.includes(name);
+                return button(name, () => toggle(name, !member), { class: 'k-btn member', 'aria-pressed': String(member), 'data-first': name === focused });
+            }),
+            button('New collection', async () => {
+                const name = await window.kyberType({ title: 'Name of the collection', action: 'Create' });
+                if (name?.trim()) toggle(name.trim(), true);
+            }, { 'data-first': !names.includes(focused) }),
+            button('Done', hideOptions)));
     focusFirst(sheet);
 }
 

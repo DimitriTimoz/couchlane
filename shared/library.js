@@ -33,6 +33,9 @@ const letterOf = (name) => {
 
 export const storeName = (store) => STORES[store] || store;
 
+/** The collections made by the user. */
+export const collectionNames = (games) => [...new Set(games.flatMap((game) => game.collections || []))].sort(COLLATOR.compare);
+
 function el(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -189,17 +192,21 @@ export class GameLibrary {
     }
 
     collections() {
-        const by = (test) => this.games.filter(test);
+        const visible = this.games.filter((g) => !g.hidden);
+        const by = (test) => visible.filter(test);
         const rows = [
-            ['all', 'All games', this.games],
+            ['all', 'All games', visible],
             ['favorites', 'Favorites', by((g) => g.favorite)],
+            ...collectionNames(this.games).map((name) => [`own:${name}`, name, by((g) => g.collections?.includes(name))]),
             ['played', 'Played', by((g) => g.last_played)],
             ['new', 'Not played yet', by((g) => !g.last_played && g.installed)],
             ['installing', 'Installing', by((g) => g.progress !== null && g.progress !== undefined)],
         ];
-        const stores = [...new Set(this.games.map((g) => g.store))].sort((a, b) => COLLATOR.compare(storeName(a), storeName(b)));
+        const stores = [...new Set(visible.map((g) => g.store))].sort((a, b) => COLLATOR.compare(storeName(a), storeName(b)));
         // One store alone is the same list as all games.
         if (stores.length > 1) for (const store of stores) rows.push([`store:${store}`, storeName(store), by((g) => g.store === store)]);
+        rows.push(['hidden', 'Hidden', this.games.filter((g) => g.hidden)]);
+        if (!rows.some(([id]) => id === this.collection)) this.collection = 'all';
         return rows.filter(([id, , games]) => id === 'all' || id === this.collection || games.length);
     }
 
@@ -238,7 +245,7 @@ export class GameLibrary {
                 node.addEventListener('click', () => this.choose(id));
                 return node;
             }));
-            if (focused) this.rail.querySelector(`[data-collection="${focused}"]`)?.focus();
+            if (focused) this.rail.querySelector(`[data-collection="${CSS.escape(focused)}"]`)?.focus();
         }
         const words = plain(this.query).split(/\s+/).filter(Boolean);
         const all = collections.find(([id]) => id === this.collection)[2];
