@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from . import (archives, auth, captures, config, discovery, display, gpu, ipc, keyboard, launchers,
-               library, records, saves, storage, telemetry, tls, uploads)
+               library, performance, records, saves, storage, telemetry, tls, uploads)
 
 MAX_BODY = 1024 * 1024
 MAX_PICTURE = 64 * 1024 * 1024
@@ -138,7 +138,7 @@ def games(h, _):
         own = played.get(game["id"], {"last": 0, "seconds": 0})
         found.append({**game, "last_played": max(game["last_played"], own["last"]),
                       "seconds": max(game["seconds"], own["seconds"]), "favorite": game["id"] in favorites,
-                      "hidden": game["id"] in hidden,
+                      "hidden": game["id"] in hidden, "performance": performance.status(game["id"]),
                       "collections": [name for name, ids in collections.items() if game["id"] in ids]})
     disk = shutil.disk_usage(config.GAMES_DIR)
     h.send_json({"games": found, "activity": played, "favorites": favorites,
@@ -170,6 +170,17 @@ def collect(h, body):
     except ValueError as e:
         raise ApiError(400, str(e)) from None
     h.send_json({"status": "ok", "collections": list(found)})
+
+
+def change_performance(h, body):
+    _known(body, *launchers.load()["items"])
+    if not performance.available(body["id"]):
+        raise ApiError(400, "This application has no frame limit")
+    try:
+        choice = records.set_performance(body["id"], body.get("fps"), body.get("overlay"))
+    except ValueError as e:
+        raise ApiError(400, str(e)) from None
+    h.send_json({"status": "ok", **choice})
 
 
 def favorite(h, body):
@@ -335,6 +346,7 @@ ROUTES = {
     ("POST", "/api/library/favorite"): (favorite, True),
     ("POST", "/api/library/hidden"): (hide, True),
     ("POST", "/api/library/collection"): (collect, True),
+    ("POST", "/api/library/performance"): (change_performance, True),
     ("GET", "/api/settings"): (settings, True),
     ("POST", "/api/settings"): (change_settings, True),
     ("GET", "/api/saves"): (list_saves, True),

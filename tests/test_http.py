@@ -148,6 +148,11 @@ class HttpTest(SandboxTest):
             self.call("POST", "/api/library/collection", {"id": "steam-70", "name": "Co-op nights", "member": False}, BASIC)
             self.assertEqual(records.collections(), {})
             self.assertEqual(self.call("POST", "/api/library/hidden", {"id": "steam-71", "hidden": True}, BASIC)[0], 404)
+            self.assertEqual(game["performance"], {"fps": 0, "overlay": False})
+            for values, code in (({"fps": 40}, 200), ({"overlay": True}, 200), ({"fps": 41}, 400), ({"fps": True}, 400),
+                                 ({"fps": "30"}, 400), ({"overlay": 1}, 400), ({"id": "steam-71"}, 404)):
+                self.assertEqual(self.call("POST", "/api/library/performance", {"id": "steam-70", **values}, BASIC)[0], code, values)
+            self.assertEqual(records.performance("steam-70"), {"fps": 40, "overlay": True})
             code, data, headers = self.call("GET", "/api/library/art?id=steam-70&kind=cover", headers=BASIC)
             self.assertEqual((code, data, headers["Content-Type"]), (200, b"\xff\xd8picture", "image/jpeg"))
             again = {**BASIC, "If-None-Match": headers["ETag"]}

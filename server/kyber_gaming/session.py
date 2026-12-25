@@ -16,7 +16,7 @@ import time
 import traceback
 import uuid
 
-from . import clients, config, gamepads, gpu, launchers, launchers_setup, library, pad_mouse, pictures, processes, records, recorder
+from . import clients, config, gamepads, gpu, launchers, launchers_setup, library, pad_mouse, performance, pictures, processes, records, recorder
 from .windows import CENTER, FILL, HUB_CLASS, SHELL_CLASSES, Desktop, arrange, inside
 
 HUB_URL = f"http://127.0.0.1:{config.CONTROL_PORT}/hub/"
@@ -308,6 +308,8 @@ class Session:
 
 class Manager:
     current = None
+    # The frame limit and the measurements in use.
+    tuned = None
 
     def __init__(self):
         Manager.current = self
@@ -338,12 +340,14 @@ class Manager:
 
     # --- Processes ----------------------------------------------------
 
-    def environment(self, session_id):
+    def environment(self, session_id, app):
         env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "AUTH_PASSWORD", "LD_LIBRARY_PATH")}
         env.update(gpu.session_env(gpu.load_report(), gpu.active_display()))
         env.update({
             processes.MARKER: session_id, "HOME": config.HOME, "USER": config.GAMER,
             "PATH": launchers.SEARCH_PATH, "XCURSOR_SIZE": "24", "XDG_CURRENT_DESKTOP": "openbox"})
+        if app != "hub":
+            env.update(performance.environment(app))
         return env
 
     def spawn(self, argv, session_id, log):
@@ -354,7 +358,7 @@ class Manager:
             out.write(f"\n--- {time.strftime('%F %T')} {argv[0]}\n".encode())
             out.flush()
             child = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
-                                     env=self.environment(session_id), cwd=config.HOME, start_new_session=True)
+                                     env=self.environment(session_id, log), cwd=config.HOME, start_new_session=True)
         processes.track(session_id, child.pid)
 
     # --- Hub ------------------------------------------------------------
@@ -444,7 +448,8 @@ class Manager:
             "menu": self.menu, "paused": bool(app and app.frozen), "connected": self.present,
             "mouse": self.uses_mouse(), "background": bool(app and app.parked), "preview": self.preview if app else None,
             "next": self.next, "seconds": round(time.monotonic() - app.started) if app else 0,
-            "video": self.recorder.status(), "error": self.error}
+            "video": self.recorder.status(), "error": self.error,
+            "performance": performance.status(app.app) if app else None}
 
     def request_launch(self, app, restart=False):
         argv = [] if app == "desktop" else launchers.command(app)
@@ -476,6 +481,7 @@ class Manager:
             profile.prepare(self)
         except Exception as e:
             print(f"[session] Preparing {app} failed: {type(e).__name__}: {e}")
+        self.tune(app)
         try:
             if app == "desktop":
                 self.spawn(["tint2"], self.app.id, "desktop")
@@ -506,6 +512,7 @@ class Manager:
         app.window_seen, app.windows, app.focus, app.windowless_since, app.mouse = False, [], None, None, None
         app.own_window = app.answered = False
         self.show_hub()
+        self.tune(name)
         self.spawn(profile.command(argv), app.id, name)
         return True
 
@@ -679,6 +686,19 @@ class Manager:
         finally:
             self.pad_mouse.enable(self.view == "app" and self.uses_mouse())
             self.record()
+            if self.app:
+                self.tune(self.app.app)
+
+    def tune(self, app):
+        """Give the running game its frame limit, when that has changed."""
+        wanted = performance.status(app)
+        if wanted is None or wanted == self.tuned:
+            return
+        self.tuned = wanted
+        try:
+            performance.apply(wanted)
+        except OSError as e:
+            print(f"[session] The frame limit was not changed: {e}")
 
     def record(self):
         app = self.app if self.app and self.app.app != "desktop" and not self.app.stopping else None

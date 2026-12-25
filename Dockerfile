@@ -242,13 +242,24 @@ RUN apt-get update && apt-get install -y --no-install-recommends libgtk-3-0t64 &
     chmod 755 /usr/local/bin/ludusavi && \
     rm -f /tmp/ludusavi.tar.gz
 
-# 10. The gamer user replaces the default user of the base image
+# 10. MangoHud limits the frames of a game and shows its measurements
+ARG MANGOHUD_VERSION=0.8.4
+ARG MANGOHUD_BUILD=r0.g992103e
+ARG MANGOHUD_SHA256=aa0b2a009552f5e7c50baabf361267a79ea5e5c0fea440786f3b202d51f57753
+RUN curl -fsSL --retry 3 -o /tmp/mangohud.tar.gz \
+        "https://github.com/flightlessmango/MangoHud/releases/download/v${MANGOHUD_VERSION}/MangoHud-${MANGOHUD_VERSION}.${MANGOHUD_BUILD}.tar.gz" && \
+    printf '%s  %s\n' "$MANGOHUD_SHA256" /tmp/mangohud.tar.gz | sha256sum -c - && \
+    tar -xzf /tmp/mangohud.tar.gz -O MangoHud/MangoHud-package.tar | \
+        tar -x --no-same-owner --no-overwrite-dir -C / ./usr/lib/mangohud ./usr/share/vulkan/implicit_layer.d && \
+    rm -f /tmp/mangohud.tar.gz
+
+# 11. The gamer user replaces the default user of the base image
 RUN userdel -r ubuntu 2>/dev/null || true; \
     groupadd -f render && groupadd -f input && \
     useradd -m -s /bin/bash -u 1000 -U gamer && \
     usermod -aG video,audio,input,render gamer
 
-# 11. Kyber and the project files
+# 12. Kyber and the project files
 COPY --from=kyber-builder /opt/kyber /opt/kyber
 
 COPY config/openbox/themes/ /usr/share/themes/

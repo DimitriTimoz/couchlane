@@ -8,6 +8,7 @@
     {"id": "broken", "name": "Broken", "command": "/bin/false"},
     {"id": "absent", "name": "Absent", "command": "no-such-program"},
     {"id": "wrapped", "name": "Wrapped", "command": "/opt/kyber-tests/wrapped.sh 1500"},
+    {"id": "cube", "name": "Cube", "command": "vkcube --present_mode 0"},
     {"id": "browser", "name": "Web", "command": "google-chrome-stable about:blank"},
     {"id": "retroarch", "name": "RetroArch", "command": "retroarch"},
     {"id": "desktop", "name": "Desktop", "command": "desktop"}

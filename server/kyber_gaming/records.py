@@ -16,6 +16,8 @@ NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,159}")
 DEFAULTS = {"idle_minutes": 0, "pause": False, "sounds": True, "backup": True, "replay": False}
 IDLE_CHOICES = (0, 5, 15, 30, 60, 120, 240)
 MAX_COLLECTIONS = 60
+# Frames per second that a game may be limited to. 0 is no limit.
+FRAME_LIMITS = (0, 30, 40, 45, 60, 90, 120)
 _lock = threading.Lock()
 
 
@@ -102,6 +104,33 @@ def set_in_collection(name, app, wanted):
         data["collections"] = {key: ids for key, ids in found.items() if ids}
         config.write_json(_file("preferences.json"), data, 0o600)
     return data["collections"]
+
+
+def performance(app):
+    """The frame limit of a game, and whether its measurements are shown."""
+    data = _preferences().get("performance")
+    data = data.get(app) if isinstance(data, dict) else None
+    data = data if isinstance(data, dict) else {}
+    fps = data.get("fps")
+    return {"fps": fps if _number(fps) in FRAME_LIMITS and _number(fps) else 0, "overlay": data.get("overlay") is True}
+
+
+def set_performance(app, fps=None, overlay=None):
+    if fps is not None and (isinstance(fps, bool) or fps not in FRAME_LIMITS):
+        raise ValueError(f"The frame limit is one of {', '.join(map(str, FRAME_LIMITS))}")
+    if overlay is not None and not isinstance(overlay, bool):
+        raise ValueError("'overlay' must be true or false")
+    choice = performance(app)
+    choice = {"fps": choice["fps"] if fps is None else fps, "overlay": choice["overlay"] if overlay is None else overlay}
+    with _lock:
+        data = _preferences()
+        found = data.get("performance")
+        found = {key: value for key, value in found.items() if key != app} if isinstance(found, dict) else {}
+        if any(choice.values()):
+            found[app] = choice
+        data["performance"] = found
+        config.write_json(_file("preferences.json"), data, 0o600)
+    return choice
 
 
 def settings():

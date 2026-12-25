@@ -371,6 +371,37 @@ def test_menu_text_and_screenshot():
     until(lambda: state() == "idle", "The application did not stop")
 
 
+def test_frame_limit():
+    def work():
+        """Processor time that the game uses in two seconds."""
+        def ticks():
+            with open(f"/proc/{pids('vkcube')[0]}/stat", encoding="utf-8") as f:
+                return sum(map(int, f.read().rpartition(")")[2].split()[11:13]))
+        before = ticks()
+        time.sleep(2)
+        return ticks() - before
+
+    def limit(**values):
+        code, reply = api("/api/library/performance", {"id": "cube", **values})
+        assert code == 200, reply
+        time.sleep(2.5)
+
+    session("launch", app="cube")
+    # Its window has no name to look for.
+    until(lambda: api("/api/session")[1]["view"] == "app", "The game is not shown")
+    time.sleep(1)
+    free = work()
+    limit(fps=30, overlay=True)
+    assert api("/api/session")[1]["performance"] == {"fps": 30, "overlay": True}
+    limited = work()
+    assert limited < free * 0.7, f"The frame limit changes nothing: {free}, then {limited}"
+    limit(fps=0, overlay=False)
+    assert work() > limited * 1.3, "The limit was not removed"
+    session("stop")
+    until(lambda: state() == "idle", "The game did not stop")
+    assert api("/api/library/performance", {"id": "retroarch", "fps": 30})[0] == 400
+
+
 def test_pause_without_a_client():
     def frozen():
         with open(f"/proc/{processes_of('one')[0]}/stat", encoding="ascii") as f:

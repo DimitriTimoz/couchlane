@@ -40,6 +40,7 @@ they are, and conflicts are kept in a separate folder.
 | `inputs` | Passes the keyboard and mouse of the client to the X server |
 | `session`, `windows`, `processes`, `gamepads` | Hub and applications, one at a time |
 | `recorder`, `captures` | Videos and screenshots, in `/games/captures`. The last minute is kept in `/dev/shm` |
+| `performance` | Frame limit and measurements of a game, made by MangoHud, which reads its file again while the game runs |
 | `pad_mouse` | Uses a controller as a mouse, and draws the pointer that the stream does not have |
 | `http_api`, `auth`, `ipc` | Control API, logins, link to the session manager |
 | `library`, `records`, `pictures` | Games of every store, favorites and time played, covers |
