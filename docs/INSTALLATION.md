@@ -264,6 +264,7 @@ docker exec kyber-gaming kyber-gaming doctor
 | The video never starts | Open 8080 UDP, or set Connection to WebSocket |
 | The picture stutters | Lower the bitrate, use a cable, show Statistics in the menu of the web client |
 | Controllers do nothing | `sudo modprobe uinput` on the host, then restart the container |
+| A launcher ignores the controller | Hold Guide, then choose "Use the controller as a mouse" |
 | Windows games of Steam do not start | Look at the `sandbox` line of `kyber-gaming doctor`. On Ubuntu 24.04 hosts, it says which setting to change |
 | Docker: `no such file /dev/uinput` | Load the `uinput` module, see [Requirements](#requirements) |
 | An application does not start | Its output is in `/tmp/kyber-logs` in the container |

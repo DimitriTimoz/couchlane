@@ -29,6 +29,7 @@ renders and encodes, and no monitor or dummy plug is needed.
 
 - **Made for large libraries**: the games of Steam, Epic, GOG, Amazon and your consoles in one place, with covers, your own collections, search, sorting and a jump to any letter. Choose a game and it starts, without passing through its store.
 - **One menu for everything**: Steam, Heroic, RetroArch, Eglantine (Nintendo Switch), a browser and a desktop. Hold the Guide button for the quick menu: windows of the game, screenshot, text, volume. Going back to the home screen leaves the game running.
+- **Only a controller in your hands**: it becomes a mouse when Steam asks a question, in the browser and on the desktop, and for the launcher of any publisher with one choice in the quick menu.
 - **Your saves are kept**: they are backed up after each game with [Ludusavi](https://github.com/mtkennerly/ludusavi), and any of the last five versions can be restored.
 - **Nobody is playing**: pause the game, or close it after a time you choose.
 - **NVIDIA, AMD, Intel or no GPU**: the encoder and the display driver are chosen at startup, with a fallback when one does not work.
