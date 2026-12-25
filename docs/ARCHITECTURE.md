@@ -6,7 +6,7 @@ One container runs the display, the applications and the stream. Two clients tal
  Browser: webclient/          Desktop client: desktop-client/
           |                             |
           |  8080 TCP and UDP: video, sound, inputs (Kyber)
-          |  8081 TCP: control API (sessions, resolution, ROM library)
+          |  8081 TCP: control API (sessions, games, saves, files)
           |  8082 UDP: discovery on the local network
           v                             v
  +---------------- container ------------------------------------+
@@ -40,6 +40,8 @@ they are, and conflicts are kept in a separate folder.
 | `inputs` | Passes the keyboard and mouse of the client to the X server |
 | `session`, `windows`, `processes`, `gamepads` | Hub and applications, one at a time |
 | `http_api`, `auth`, `ipc` | Control API, logins, link to the session manager |
+| `library`, `records`, `pictures` | Games of every store, favorites and time played, covers |
+| `saves`, `captures` | Backups made by Ludusavi, screenshots |
 | `storage`, `uploads`, `archives` | ROM library |
 | `setup`, `migrate`, `credentials`, `streamconf`, `tls`, `launchers_setup` | Startup |
 | `doctor`, `telemetry`, `discovery` | Diagnostics, statistics, local network |
@@ -58,6 +60,7 @@ The encoder is tested before it is used. `kyber-gaming doctor` shows what was ch
 
 ## Security
 
+- The container is not privileged. `docker-compose.yml` says what each of its permissions is for.
 - The login is `AUTH_USER` and `AUTH_PASSWORD`, or a generated password. It gives a token signed with
   a secret of this server, which both the control API and Kyber accept.
 - Kyber accepts tokens signed with a public development key unless another key is configured. The
@@ -70,4 +73,7 @@ The encoder is tested before it is used. `kyber-gaming doctor` shows what was ch
 
 Only one client shows the stream at a time. The desktop client starts the native Kyber player, or, when
 there is none or when the user prefers it, a browser window that contains only the stream: no login, no
-second lobby and no second settings page. `shared/` holds what the hub and both clients have in common.
+second lobby and no second settings page.
+
+`shared/` holds what they have in common: `library.js`, the games, is in the hub and in both clients, and
+`lobby.js`, the other screens of a server, is in both clients. Each page gives them a way to call the API.

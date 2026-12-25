@@ -89,6 +89,12 @@ def fake_library(root):
             "installed": i != 7, "progress": 42 if i == 7 else None, "cover": i % 6 != 5, "hero": i % 6 != 5,
             "launcher": "steam" if store == "steam" else "heroic"})
     by_id = {game["id"]: i for i, game in enumerate(found)}
+    # For the pictures of the documentation: a folder with cover0.png, hero0.png, cover1.png...
+    drawn = os.environ.get("KYBER_ART")
+    if drawn:
+        for game in found:
+            game.update(cover=True, hero=True)
+        return found, lambda game, kind: os.path.join(drawn, f"{kind}{by_id[game]}.png") if game in by_id else None
     return found, lambda game, kind: os.path.join(folder, f"{kind}{by_id[game] % 12}.png") if game in by_id else None
 
 

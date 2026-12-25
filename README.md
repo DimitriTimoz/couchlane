@@ -38,6 +38,10 @@ renders and encodes, and no monitor or dummy plug is needed.
 - **ROM library**: upload files of any size, continue after a network cut, extract archives, and get Switch keys and firmware put in the right place.
 - **Safe by default**: a password is generated when you do not choose one, every request needs a login, and the container is not privileged.
 
+| Library | Quick menu, over the game |
+| :---: | :---: |
+| ![Library](docs/images/library.png) | ![Quick menu](docs/images/quick_menu.png) |
+
 | Web client | Desktop client |
 | :---: | :---: |
 | ![Web client](docs/images/web_client.png) | ![Desktop client](docs/images/desktop_client.png) |
