@@ -28,7 +28,7 @@ export async function showInvitation(host) {
     const timer = setInterval(async () => {
         invitation = await host.api('GET', '/api/guests').catch(() => invitation);
         if (invitation.active) draw();
-        else dialog.close();
+        else { dialog.close(); toast('The invitation has ended'); }
     }, 3000);
     dialog.addEventListener('close', () => { clearInterval(timer); dialog.remove(); });
     document.body.append(dialog);
