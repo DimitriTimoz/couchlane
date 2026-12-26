@@ -37,6 +37,34 @@ class InvitationTest(SandboxTest):
         with patch.object(guests.time, "time", lambda: 4e9):
             self.assertFalse(guests.status(self.auth)["active"])
 
+    def test_a_link_that_nobody_opens_stops_working(self):
+        path = os.path.join(config.RUN_DIR, "invitation")
+        patcher = patch.object(guests, "playing", lambda: 0)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        start = guests.time.time()
+        guests.invite()
+        with patch.object(guests.time, "time", lambda: start + guests.OPEN_SECONDS - 60):
+            guests.sweep()
+            self.assertTrue(guests.status(self.auth)["active"])
+        with patch.object(guests.time, "time", lambda: start + guests.OPEN_SECONDS + 60):
+            self.assertFalse(guests.status(self.auth)["active"])
+            guests.sweep()
+            self.assertFalse(os.path.exists(path), "Kyber refuses the link as well")
+
+    def test_a_link_opened_in_time_keeps_working(self):
+        start = guests.time.time()
+        for follow in (guests.opened, guests.sweep):
+            with self.subTest(follow=follow.__name__):
+                guests.end()
+                guests.invite()
+                if follow is guests.opened:
+                    follow()
+                with patch.object(guests.time, "time", lambda: start + guests.OPEN_SECONDS + 60):
+                    # Without a call to opened(), the friend who is connected counts.
+                    guests.sweep()
+                    self.assertTrue(guests.status(self.auth)["active"])
+
     def test_the_login_of_a_guest_opens_nothing_else(self):
         guests.invite()
         token = guests.status(self.auth)["token"]

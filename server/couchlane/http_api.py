@@ -422,6 +422,8 @@ def _start_shared(h, moment):
     guests.end()
     # Invited first: the session manager ends the invitation together with the moment.
     guests.invite()
+    # The friend is here already, so the time to open a link does not apply.
+    guests.opened()
     token = guests.status(h.server.auth)["token"]
     result = {}
     try:
@@ -441,6 +443,7 @@ def _invited_game(h):
     if scheme.lower() != "bearer" or not guests.is_current(h.server.auth.guest(token.strip())):
         h.server.auth.limiter.fail(h.client_key)
         raise ApiError(401, "This invitation has ended")
+    guests.opened()
     app = ipc.status().get("app") or ""
     try:
         app = moments.source(app)

@@ -332,6 +332,9 @@ class HttpTest(SandboxTest):
                 with self.subTest(app=app), patch.object(ipc, "status", return_value={"app": app}):
                     self.assertEqual(self.call("GET", "/api/invited", headers=guest)[1]["name"], name)
                     self.assertEqual(self.call("GET", "/api/invited/picture", headers=guest)[0], code)
+        later = time.time() + http_api.guests.OPEN_SECONDS + 60
+        with patch.object(http_api.guests.time, "time", lambda: later), patch.object(ipc, "status", return_value={}):
+            self.assertEqual(self.call("GET", "/api/invited", headers=guest)[0], 200, "the link was opened in time")
         login = self.call("POST", "/api/auth/login", {"user": CREDENTIALS["user"], "password": CREDENTIALS["password"]})[1]["token"]
         self.assertEqual(self.call("GET", "/api/invited", headers={"Authorization": f"Bearer {login}"})[0], 401)
         self.call("POST", "/api/guests", {"active": False}, BASIC)

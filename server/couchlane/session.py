@@ -859,6 +859,7 @@ class Manager:
         finally:
             self.pad_mouse.enable(self.view == "app" and self.uses_mouse())
             self.guests.set(self.welcomes_guests())
+            guests.sweep()
             self.record()
             if self.app:
                 self.tune(self.app.app)

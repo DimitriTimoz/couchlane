@@ -105,6 +105,8 @@ this token is `guest:<invitation>`, and it opens the stream only:
 - The control API accepts no subject but the user, so a guest reaches no file, setting or command.
 - Kyber accepts it while `/run/kyber/invitation` names this invitation, for three guests at most. When the
   host ends it, or after 12 hours, Kyber disconnects them within seconds.
+- A link that nobody has opened within 30 minutes of its creation stops working: the session manager removes
+  the invitation. The page of the invitation marks it as opened with `GET /api/invited`.
 - The input service of a guest drops everything but the events of a controller, without the Guide button and
   without Select and Start together, which open the menus of the host.
 - These events count only while `/run/kyber/guest-play` exists. The session manager creates it when a game is

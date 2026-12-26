@@ -20,7 +20,7 @@ export async function showInvitation(host) {
         el('h2', { text: 'Play together' }),
         el('p', { text: 'Whoever opens this link sees your screen on the server. Their controller works while a game is in front, and they can do nothing else.' }),
         link, news,
-        el('p', { text: 'The link lasts 12 hours. It uses the address you are connected to, so your friend must be able to reach that address too.' }),
+        el('p', { text: 'Your friend has 30 minutes to open the link, and it then lasts until 12 hours after its creation. It uses the address you are connected to, so your friend must be able to reach that address too.' }),
         el('div', { class: 'k-dialog-buttons' },
             button('End the invitation', async () => { if (await change(false)) { dialog.close(); toast('The invitation has ended'); } }, 'k-btn danger'),
             copy, button('Done', () => dialog.close())));
