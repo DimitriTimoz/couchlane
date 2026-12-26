@@ -5,7 +5,7 @@ import re
 import threading
 import time
 
-from . import config, pictures
+from . import config, moments, pictures
 from .storage import StorageError
 
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,200}\.(?:png|mp4)")
@@ -31,6 +31,11 @@ def poster(name):
 
 
 def new_path(app, extension):
+    # What is taken in a moment belongs to its game.
+    try:
+        app = moments.source(app) if app else app
+    except moments.MomentError:
+        pass
     label = app if app and re.fullmatch(r"[A-Za-z0-9_.-]{1,140}", app) else "screen"
     base = f"{label.lstrip('_.-') or 'screen'}_{time.strftime('%Y-%m-%d_%H-%M-%S')}"
     os.makedirs(folder(), exist_ok=True)

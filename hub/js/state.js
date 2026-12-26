@@ -6,7 +6,7 @@ import { notify, sound } from './ui.js';
 export const state = {
     categories: [], apps: [], games: [], activity: {}, disk: null,
     session: { state: 'idle', view: 'hub', app: null, windows: [] },
-    settings: { sounds: true }, launching: null,
+    settings: { sounds: true }, launching: null, moment: null,
 };
 
 const listeners = new Set();
@@ -15,7 +15,14 @@ export const watch = (listener) => listeners.add(listener);
 export const changed = (what) => listeners.forEach((listener) => listener(what));
 
 export const items = () => [...state.games, ...state.apps];
-export const find = (id) => items().find((item) => item.id === id);
+/** A moment that is played or starts. It looks like its game. */
+function moment(id) {
+    const playing = state.session.moment?.playing;
+    const known = state.moment?.id === id ? state.moment : playing && `moment-${playing.id}` === id ? playing : null;
+    const game = known && items().find((item) => item.id === known.game);
+    return known && { icon: 'gamepad', ...game, id, game: known.game, name: known.name, moment: true, favorite: false, performance: null, last_played: 0 };
+}
+export const find = (id) => (id?.startsWith('moment-') ? moment(id) : items().find((item) => item.id === id));
 export const nameOf = (id) => find(id)?.name || id;
 export const isGame = (item) => Boolean(item?.store);
 export const running = () => (state.session.app && state.session.state !== 'idle' ? state.session.app : null);
@@ -40,6 +47,9 @@ export function setSession(session) {
         notify(find(app) ? session.error.replace(app, nameOf(app)) : session.error);
     }
     if (before.status && session.video?.error && session.video.error !== before.video?.error) notify(session.video.error);
+    const { moment: kept, app: playing } = session;
+    if (before.status && kept?.error && kept.error !== before.moment?.error) notify(kept.error);
+    if (before.status && playing && kept?.last && kept.last !== before.moment?.last) notify('The moment is kept', 'done');
     // These change all the time, and nothing has to be drawn again for them.
     const quiet = ({ seconds, video, ...rest }) => ({ ...rest, video: video && [video.recording, video.replay > 0, video.saving] });
     const [rest, old] = [quiet(session), quiet(before)];
@@ -83,18 +93,37 @@ export async function play(item, restart = false) {
         await send('resume');
         return;
     }
+    await start(item, () => send('launch', { app: item.id, restart }), restart);
+}
+
+/** Go on from a moment. */
+export async function playMoment({ id, app, title }) {
+    if (state.launching) return;
+    state.moment = { id: `moment-${id}`, game: app, name: title };
+    await start(state.moment, async () => {
+        try {
+            setSession(await api('POST', '/api/moments/play', { id }));
+            return true;
+        } catch (error) {
+            notify(error.message);
+            return false;
+        }
+    });
+}
+
+async function start(item, launch, restart = false) {
     const app = running();
     const related = isGame(item) && item.launcher && find(app)?.id === item.launcher;
     if (app && !related && !await window.couchlaneAsk({
-        title: `Close ${nameOf(app)}?`, danger: true,
+        title: `Close ${nameOf(app)}?`, danger: restart || !state.session.resumes,
         action: restart ? 'Restart' : `Close and play`,
-        text: restart ? 'Progress that is not saved will be lost.'
+        text: state.session.resumes && !restart ? `${nameOf(app)} goes on from here the next time.` : restart ? 'Progress that is not saved will be lost.'
             : `Only one game runs at a time. Progress that is not saved in ${nameOf(app)} will be lost.`,
     })) return;
     sound('accept');
     state.launching = item.id;
     changed('launch');
-    if (!await send('launch', { app: item.id, restart })) {
+    if (!await launch()) {
         state.launching = null;
         changed('launch');
     }
@@ -104,7 +133,7 @@ export async function stop() {
     const app = running();
     if (!app) return;
     if (await window.couchlaneAsk({
-        title: `Close ${nameOf(app)}?`, text: 'Progress that is not saved will be lost.', action: 'Close', danger: true,
+        title: `Close ${nameOf(app)}?`, text: state.session.resumes ? 'It goes on from here the next time.' : 'Progress that is not saved will be lost.', action: 'Close', danger: !state.session.resumes,
     })) send('stop');
 }
 

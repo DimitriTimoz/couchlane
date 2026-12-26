@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from . import (added, archives, auth, captures, config, discovery, display, gpu, guests, ipc, keyboard, launchers,
-               library, microphone, performance, records, saves, storage, telemetry, tls, uploads)
+               library, microphone, moments, performance, records, resume, saves, storage, telemetry, tls, uploads)
 
 MAX_BODY = 1024 * 1024
 MAX_PICTURE = 64 * 1024 * 1024
@@ -133,12 +133,14 @@ def games(h, _):
     """Installed games, with the time played through this server."""
     played, favorites, hidden = records.activity(), records.favorites(), records.hidden()
     collections = records.collections()
+    left = resume.games() if records.settings()["resume"] else ()
     found = []
     for game in library.games():
         own = played.get(game["id"], {"last": 0, "seconds": 0})
         found.append({**game, "last_played": max(game["last_played"], own["last"]),
                       "seconds": max(game["seconds"], own["seconds"]), "favorite": game["id"] in favorites,
                       "hidden": game["id"] in hidden, "performance": performance.status(game["id"]),
+                      "resumes": game["id"] in left,
                       "collections": [name for name, ids in collections.items() if game["id"] in ids]})
     waiting = added.installing()
     for game in found:
@@ -146,7 +148,7 @@ def games(h, _):
             game["progress"] = waiting.pop(game["id"])[1]
     found += [{"id": key, "store": "own", "name": name, "size": 0, "last_played": 0, "seconds": 0, "installed": False,
                "progress": progress, "cover": False, "hero": False, "launcher": None, "favorite": False, "hidden": False,
-               "performance": None, "collections": []} for key, (name, progress) in waiting.items()]
+               "performance": None, "resumes": False, "collections": []} for key, (name, progress) in waiting.items()]
     disk = shutil.disk_usage(config.GAMES_DIR)
     h.send_json({"games": found, "activity": played, "favorites": favorites,
                  "disk": {"free": disk.free, "total": disk.total}})
@@ -314,6 +316,155 @@ def capture_file(h, query):
         raise ApiError(404, "This video has no picture")
 
 
+# --- Moments ---------------------------------------------------------------------
+
+def save_moment(h, _):
+    result = ipc.request("save-moment")
+    h.send_json(result, 200 if result.get("status") == "ok" else 409)
+
+
+def play_moment(h, body):
+    result = ipc.request("play-moment", id=body.get("id"))
+    h.send_json(result, 200 if result.get("status") == "ok" else 409)
+
+
+def share_moment(h, body):
+    active = _flag(body, "active")
+    result = moments.share(body.get("id"), active, body.get("message"))
+    if not active:
+        _send_away(body["id"])
+    h.send_json(result)
+
+
+def _send_away(moment):
+    """The friend who plays this moment leaves with the link."""
+    if _played_by_friend(ipc.status()) == moment:
+        ipc.request("stop")
+
+
+def delete_moment(h, body):
+    result = moments.delete(body.get("id"))
+    _send_away(body["id"])
+    h.send_json(result)
+
+
+def _moment_file(h, moment, kind):
+    path = moments.file(moment, kind)
+    h.send_picture(path) if kind == "picture" else h.send_file(path)
+
+
+def moment_file(h, query):
+    _moment_file(h, query.get("id"), query.get("kind"))
+
+
+def _video(h, moment, kind="clip"):
+    """An address for the player of a browser, which cannot send a login."""
+    moments.file(moment, kind)
+    return f"/api/captures/download?ticket={h.server.auth.issue_download(f'moments:{moment}:{kind}')}"
+
+
+def moment_ticket(h, body):
+    h.send_json({"status": "ok", "url": _video(h, body.get("id"), "try" if body.get("try") else "clip")})
+
+
+def _opened(h):
+    """The moment of the link in the header. It opens this moment and nothing else."""
+    scheme, _, key = h.headers.get("Authorization", "").partition(" ")
+    h.check_rate()
+    moment = moments.opened(key.strip()) if scheme.lower() == "moment" else None
+    if not moment:
+        h.server.auth.limiter.fail(h.client_key)
+        raise ApiError(401, "This link does not work anymore")
+    return moment
+
+
+def shared_moment(h, _):
+    moment = _opened(h)
+    info = moments.shared(moment)
+    state = ipc.status()
+    ready = _played_by_friend(state) == moment and state.get("state") == "running" and state.get("view") == "app"
+    h.send_json({"status": "ok", **info, "video": _video(h, moment) if info["clip"] else None, "ready": ready})
+
+
+def shared_file(h, query):
+    moment, kind = _opened(h), query.get("kind")
+    if kind not in ("picture", "clip"):
+        raise ApiError(404, "There is no such file")
+    _moment_file(h, moment, kind)
+
+
+def _played_by_friend(state):
+    playing = (state.get("moment") or {}).get("playing") or {}
+    return playing.get("id") if playing.get("friend") else None
+
+
+_starting = threading.Lock()
+
+
+def play_shared(h, _):
+    """Start the moment, and let the friend join with a controller."""
+    moment = _opened(h)
+    # Two friends with the same link can click at the same time.
+    with _starting:
+        token = _start_shared(h, moment)
+    h.send_json({"status": "ok", "token": token})
+
+
+def _start_shared(h, moment):
+    current = guests.status(h.server.auth)
+    state = ipc.status()
+    if current["active"] and _played_by_friend(state) == moment:
+        # They come back after a lost connection, or bring somebody along.
+        return current["token"]
+    if state.get("state") != "idle" or any(guests.players()):
+        raise ApiError(409, "Somebody is playing. Try again later")
+    # An invitation that the host has forgotten. Its link must not open this moment.
+    guests.end()
+    # Invited first: the session manager ends the invitation together with the moment.
+    guests.invite()
+    # The friend is here already, so the time to open a link does not apply.
+    guests.opened()
+    token = guests.status(h.server.auth)["token"]
+    result = {}
+    try:
+        result = ipc.request("play-moment", id=moment, friend=True)
+    finally:
+        if result.get("status") != "ok" or result.get("state") == "idle":
+            guests.end()
+    if result.get("status") != "ok" or result.get("state") == "idle":
+        raise ApiError(409, result.get("error") or "The moment cannot be played now")
+    return token
+
+
+def _invited_game(h):
+    """The game that a guest is about to see: its name and its picture, and nothing else."""
+    scheme, _, token = h.headers.get("Authorization", "").partition(" ")
+    h.check_rate()
+    if scheme.lower() != "bearer" or not guests.is_current(h.server.auth.guest(token.strip())):
+        h.server.auth.limiter.fail(h.client_key)
+        raise ApiError(401, "This invitation has ended")
+    guests.opened()
+    app = ipc.status().get("app") or ""
+    try:
+        app = moments.source(app)
+    except moments.MomentError:
+        app = ""
+    return next((game for game in library.games() if game["id"] == app), None)
+
+
+def invited(h, _):
+    game = _invited_game(h)
+    h.send_json({"status": "ok", "name": game["name"] if game else None})
+
+
+def invited_picture(h, _):
+    game = _invited_game(h)
+    path = game and (library.artwork(game["id"], "hero") or library.artwork(game["id"], "cover"))
+    if not path:
+        raise ApiError(404, "There is no picture")
+    h.send_picture(path)
+
+
 def capture_ticket(h, body):
     captures.path(body.get("name"))
     ticket = h.server.auth.issue_download("captures:" + body["name"])
@@ -322,9 +473,9 @@ def capture_ticket(h, body):
 
 def capture_download(h, query):
     kind, _, name = (h.server.auth.download_path(query.get("ticket", "")) or "").partition(":")
-    if kind != "captures":
+    if kind not in ("captures", "moments"):
         raise ApiError(401, "This download link has expired")
-    h.send_file(captures.path(name))
+    h.send_file(captures.path(name) if kind == "captures" else moments.file(*name.split(":")))
 
 
 def download_ticket(h, body):
@@ -413,6 +564,19 @@ ROUTES = {
     ("GET", "/api/saves"): (list_saves, True),
     ("POST", "/api/saves/backup"): (back_up_saves, True),
     ("POST", "/api/saves/restore"): (restore_save, True),
+    ("GET", "/api/moments"): (_json(moments.listing), True),
+    ("POST", "/api/moments"): (save_moment, True),
+    ("POST", "/api/moments/play"): (play_moment, True),
+    ("POST", "/api/moments/share"): (share_moment, True),
+    ("POST", "/api/moments/ticket"): (moment_ticket, True),
+    ("POST", "/api/moments/delete"): (delete_moment, True),
+    ("GET", "/api/moments/file"): (moment_file, True),
+    # These check the secret of a link themselves.
+    ("GET", "/api/invited"): (invited, False),
+    ("GET", "/api/invited/picture"): (invited_picture, False),
+    ("GET", "/api/shared"): (shared_moment, False),
+    ("GET", "/api/shared/file"): (shared_file, False),
+    ("POST", "/api/shared/play"): (play_shared, False),
     ("GET", "/api/captures"): (_json(captures.listing), True),
     ("POST", "/api/captures"): (screenshot, True),
     ("GET", "/api/captures/file"): (capture_file, True),
@@ -510,7 +674,7 @@ class Handler(BaseHTTPRequestHandler):
         self.started = False
         try:
             self.dispatch()
-        except (ApiError, storage.StorageError, saves.SavesError) as e:
+        except (ApiError, storage.StorageError, saves.SavesError, moments.MomentError) as e:
             self.send_json({"status": "error", "error": str(e)}, e.code)
         except ipc.SessionUnavailable as e:
             self.send_json({"status": "error", "error": str(e)}, 503)

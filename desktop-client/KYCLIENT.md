@@ -15,7 +15,7 @@ The packages include the separate `kyclient` program and its libraries from
 
 The SDL 2 library is replaced by [sdl2-compat](https://github.com/libsdl-org/sdl2-compat) and
 [SDL 3](https://github.com/libsdl-org/SDL), built with [libusb](https://github.com/libusb/libusb), to support wired Xbox
-controllers. `scripts/build_sdl_macos.sh` contains the versions and the build steps. Their licenses are in
+controllers. It also gets controllers from `helper/controller.c`, which takes them back from other applications. `scripts/build_sdl_macos.sh` contains the versions and the build steps. Their licenses are in
 `SDL-LICENSES.txt`.
 
 ## License and sources

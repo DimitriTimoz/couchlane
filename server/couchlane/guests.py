@@ -12,10 +12,16 @@ import time
 from . import config, processes
 
 SECONDS = 12 * 3600
+# A link that nobody has opened by then stops working.
+OPEN_SECONDS = 30 * 60
 
 
 def _invitation_file():
     return os.path.join(config.RUN_DIR, "invitation")
+
+
+def _opened_file():
+    return os.path.join(config.RUN_DIR, "invitation-opened")
 
 
 def _play_file():
@@ -29,21 +35,61 @@ def _remove(path):
         pass
 
 
+def _read(path):
+    try:
+        with open(path, encoding="ascii") as f:
+            return f.read().strip()
+    except (OSError, ValueError):
+        return ""
+
+
 def _current():
     """Name and end of the invitation, or None."""
+    name = _read(_invitation_file())
     try:
-        with open(_invitation_file(), encoding="ascii") as f:
-            name = f.read().strip()
         expires = int(name.partition("-")[0])
-    except (OSError, ValueError):
+    except ValueError:
         return None
-    return (name, expires) if expires > time.time() else None
+    now = time.time()
+    lapsed = now >= expires - SECONDS + OPEN_SECONDS and _read(_opened_file()) != name
+    return (name, expires) if expires > now and not lapsed else None
+
+
+def opened():
+    """A friend has followed the link: it keeps working until the invitation ends."""
+    current = _current()
+    if current and _read(_opened_file()) != current[0]:
+        config.write_atomic(_opened_file(), f"{current[0]}\n", 0o600)
+
+
+def sweep():
+    """Remove an invitation that is over: Kyber accepts guests for as long as its file names one."""
+    name = _read(_invitation_file())
+    if not name or _current():
+        return
+    # A friend who is here has followed the link, even without having asked for the name of the game.
+    if playing():
+        config.write_atomic(_opened_file(), f"{name}\n", 0o600)
+    if not _current():
+        end()
+
+
+def is_current(name):
+    """Whether this invitation still counts."""
+    current = _current()
+    return bool(current) and bool(name) and name == current[0]
+
+
+def players():
+    """How many hosts and guests see the stream. Each one has an input service of its own, while
+    a page that is only open has a connection to the same port."""
+    found = [name for name in map(processes.name, processes.snapshot()) if "kynputserver" in name]
+    visitors = sum("--guest" in name.split() for name in found)
+    return len(found) - visitors, visitors
 
 
 def playing():
-    """How many guests are there. Each one has an input service of its own."""
-    return sum("kynputserver" in name and "--guest" in name.split()
-               for name in map(processes.name, processes.snapshot()))
+    return players()[1]
 
 
 def invited():

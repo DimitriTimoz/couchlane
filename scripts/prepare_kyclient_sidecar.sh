@@ -67,6 +67,10 @@ case "$1" in
         [ -s "$sdl/SDL-LICENSES.txt" ] || scripts/build_sdl_macos.sh "$sdl"
         cp "$sdl/libSDL3.dylib" "$sdl/libSDL2-2.0.0.dylib" "$frameworks/"
         cp "$sdl/SDL-LICENSES.txt" "$work/out/"
+        # Takes controllers back from other applications. The client offers to install it.
+        clang -Wall -Wextra -Werror -O2 -arch arm64 -mmacosx-version-min=13.0 -o "$work/out/couchlane-controller" \
+            desktop-client/helper/controller.c -framework IOKit -framework CoreFoundation
+        cp desktop-client/helper/install.sh "$work/out/install-controller.sh"
         notices="$work/out"
         ;;
     windows)

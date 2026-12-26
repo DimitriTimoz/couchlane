@@ -1,6 +1,7 @@
 //! Commands called by the interface (ui/app.js).
 
 mod config;
+mod controller;
 mod net;
 mod player;
 mod update;
@@ -295,6 +296,21 @@ fn fit(width: u32, height: u32, limit: u32) -> (u32, u32) {
     (even(width), even(height))
 }
 
+/// The other application that keeps the controller for itself, or None.
+#[tauri::command]
+async fn controller_blocked(app: AppHandle, state: State<'_, App>, id: String) -> Result<Option<controller::Blocked>, Failure> {
+    let settings = state.config.lock().unwrap().settings_of(&state.server(&id)?);
+    let resources = app.path().resource_dir().ok();
+    let native = settings.player == "native" && player::find_native(resources.clone()).is_some();
+    Ok(tauri::async_runtime::spawn_blocking(move || controller::blocked(resources, native)).await.ok().flatten())
+}
+
+#[tauri::command]
+async fn install_controller_helper(app: AppHandle) -> Result<bool, String> {
+    let resources = app.path().resource_dir().ok();
+    tauri::async_runtime::spawn_blocking(move || controller::install(resources)).await.map_err(|e| e.to_string())?
+}
+
 struct Playing<'a>(&'a AtomicBool);
 
 impl Drop for Playing<'_> {
@@ -367,7 +383,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(App { config: Mutex::new(config::load()), connections: Default::default(), playing: Default::default() })
         .invoke_handler(tauri::generate_handler![
-            overview, save_server, delete_server, save_settings, trust_certificate, ping, api, picture, send_chunk, download, scan, play, remember_card, wake, advice, update
+            overview, save_server, delete_server, save_settings, trust_certificate, ping, api, picture, send_chunk, download, scan, controller_blocked, install_controller_helper, play, remember_card, wake, advice, update
         ])
         .run(tauri::generate_context!())
         .expect("the application could not start");

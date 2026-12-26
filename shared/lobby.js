@@ -1,17 +1,19 @@
 /*
- * What the web client and the desktop client show of a server: its games, captures, files
+ * What the web client and the desktop client show of a server: its games, moments, files
  * and settings.
  *
  * The page provides: api(method, path, body), picture(path) -> Promise of an address,
- * sendChunk(query, blob, signal), downloadFile(path, name), downloadCapture(name), maybe
- * watch(name) for a video, guestLink(token) -> address for a friend, and connect(item, before),
- * which runs ``before`` and opens the stream. It may also provide
+ * sendChunk(query, blob, signal), downloadFile(path, name), download(item) for something that
+ * was kept, maybe address(path, body) -> address of a video, guestLink(token) and momentLink(key)
+ * -> address for a friend, and connect(item, before), which runs ``before`` and opens the stream. It may also provide
  * deviceSettings, an element for the settings screen, onSettings() and onSystem(info).
  */
 
-import { FRAME_LIMITS, GameLibrary, artwork, collectionNames, storeName } from './library.js';
+import { FRAME_LIMITS, GameLibrary, artwork, collectionNames, sameName, storeName } from './library.js';
 import { createAdded } from './added.js';
 import { showInvitation } from './invite.js';
+import { shareMoment } from './share.js';
+import { EMPTY, PROPOSAL, lacksVideos, loadTimeline, timeOf } from './timeline.js';
 import { attempt, button, bytes, day, el, played, toast } from './page.js';
 
 const MARKUP = `
@@ -34,7 +36,7 @@ const MARKUP = `
         <div id="games"></div>
     </div>
 
-    <div class="view" id="viewCaptures" hidden><div class="captures" id="captures"></div></div>
+    <div class="view" id="viewMoments" hidden><div class="moments" id="moments"></div></div>
     <div class="view" id="viewFiles" hidden><div id="roms"></div></div>
 
     <div class="view" id="viewSettings" hidden>
@@ -47,16 +49,17 @@ const MARKUP = `
                     </label>
                 </div>
                 <label class="check"><input id="pause" type="checkbox"> Pause the game until you are back</label>
+                <label class="check"><input id="resume" type="checkbox"> Console games go on where you closed them</label>
             </section>
             <section id="videoSettings">
                 <h2>Videos</h2>
-                <label class="check"><input id="replay" type="checkbox"> Keep the last minute of a game, ready to be saved in the menu</label>
+                <label class="check"><input id="replay" type="checkbox"> Keep the last minute of a game, for the videos of your moments</label>
             </section>
             <section id="saves" hidden>
                 <h2>Game saves</h2>
                 <label class="check"><input id="backup" type="checkbox"> Back up the saves after each game</label>
                 <p id="savesState"></p>
-                <div class="line"><select class="k-input" id="saveGame" aria-label="Game"></select><select class="k-input" id="saveVersion" aria-label="Version"></select><button class="k-btn" id="saveRestore" type="button">Restore</button></div>
+                <div class="line"><img class="save-cover" id="saveCover" alt="" hidden><select class="k-input" id="saveGame" aria-label="Game"></select><select class="k-input" id="saveVersion" aria-label="Version"></select><button class="k-btn" id="saveRestore" type="button">Restore</button></div>
                 <div class="line"><button class="k-btn" id="backupNow" type="button">Back up now</button></div>
             </section>
         </div>
@@ -70,7 +73,9 @@ export function createLobby(root, host) {
     const { api, picture } = host;
     const state = { apps: [], games: [], activity: {}, session: null };
     const find = (id) => [...state.games, ...state.apps].find((item) => item.id === id);
-    const nameOf = (id) => find(id)?.name || id;
+    /** The moment that is played. It has the name of its game. */
+    const moment = () => (state.session?.app?.startsWith('moment-') ? state.session.moment?.playing : null);
+    const nameOf = (id) => find(id)?.name || (id?.startsWith('moment-') && moment()?.name) || id;
     const running = () => (state.session?.app && state.session.state !== 'stopping' ? state.session.app : null);
 
     // --- Games ------------------------------------------------------------------------
@@ -106,7 +111,7 @@ export function createLobby(root, host) {
 
     function drawNow() {
         const app = running();
-        const item = app ? find(app) : latest();
+        const item = app ? find(moment()?.game || app) : latest();
         $('nowTitle').textContent = app ? nameOf(app) : item?.name || 'Ready to play';
         const status = state.session;
         $('nowText').textContent = !status ? 'The server does not answer.'
@@ -138,16 +143,21 @@ export function createLobby(root, host) {
         const app = running();
         if (item.progress !== null && item.progress !== undefined) { toast(`${item.name} is still being installed.`); return; }
         if (app === item.id && !restart) { host.connect(item); return; }
+        start(item, () => api('POST', '/api/session', { action: 'launch', app: item.id, restart }), restart);
+    }
+
+    async function start(item, before, restart = false) {
+        const app = running();
         if (app && item.launcher !== app && !await window.couchlaneAsk({
             title: `Close ${nameOf(app)}?`, action: restart ? 'Restart' : 'Close and play', danger: true,
-            text: 'Only one game runs at a time. Progress that is not saved will be lost.',
+            text: state.session.resumes && !restart ? `${nameOf(app)} goes on from here the next time.` : 'Only one game runs at a time. Progress that is not saved will be lost.',
         })) return;
-        host.connect(item, () => api('POST', '/api/session', { action: 'launch', app: item.id, restart }));
+        host.connect(item, before);
     }
 
     async function closeApp() {
         const app = running();
-        if (app && await window.couchlaneAsk({ title: `Close ${nameOf(app)}?`, text: 'Progress that is not saved will be lost.', action: 'Close', danger: true })) {
+        if (app && await window.couchlaneAsk({ title: `Close ${nameOf(app)}?`, text: state.session.resumes ? 'It goes on from here the next time.' : 'Progress that is not saved will be lost.', action: 'Close', danger: true })) {
             await attempt(() => api('POST', '/api/session', { action: 'stop' }));
             refreshSession();
         }
@@ -166,6 +176,7 @@ export function createLobby(root, host) {
             el('h2', { text: game.name }),
             el('p', { text: [storeName(game.store), played(game.seconds), game.last_played ? `last played ${day(game.last_played)}` : 'not played yet', game.size && bytes(game.size)].filter(Boolean).join(', ') }),
             el('div', { class: 'details-actions' }, start,
+                !active && game.resumes && button('Start from the beginning', act(() => play(game, true))),
                 active && button('Restart', act(() => play(game, true))),
                 button(game.favorite ? 'Remove from favorites' : 'Add to favorites', act(() => change('favorite', { id: game.id, favorite: !game.favorite }))),
                 button('Collections', () => showCollections(game.id)),
@@ -247,35 +258,79 @@ export function createLobby(root, host) {
                 button('Done', () => $('details').close(), 'k-btn primary'))));
     }
 
-    // --- Captures ------------------------------------------------------------------------
+    // --- Moments -------------------------------------------------------------------------
 
-    async function openCaptures() {
-        let captures = [];
-        await attempt(async () => { captures = (await api('GET', '/api/captures')).captures; });
-        const box = $('captures');
-        if (!captures.length) {
-            box.replaceChildren(el('p', { class: 'empty', text: 'No capture yet. Take a screenshot or record a video in the menu while you play: both are made on the server, in full quality.' }));
+    const openPictures = new IntersectionObserver((entries) => {
+        for (const { target, isIntersecting } of entries) {
+            if (!isIntersecting) continue;
+            openPictures.unobserve(target);
+            picture(target.dataset.path).then((url) => { target.src = url; }).catch(() => {});
+        }
+    }, { rootMargin: '300px' });
+
+    async function openMoments() {
+        let days = [];
+        await attempt(async () => { days = await loadTimeline(api, nameOf); });
+        if (!days.length) {
+            $('moments').replaceChildren(el('div', { class: 'empty' }, el('h2', { text: 'Nothing kept yet' }), el('p', { text: EMPTY })));
             return;
         }
-        const loader = new IntersectionObserver((entries) => {
-            for (const { target, isIntersecting } of entries) {
-                if (!isIntersecting) continue;
-                loader.unobserve(target);
-                picture(target.dataset.path).then((url) => { target.src = url; }).catch(() => {});
-            }
-        }, { rootMargin: '300px' });
-        box.replaceChildren(...captures.map((capture) => {
-            const image = el('img', { alt: `Capture of ${nameOf(capture.app)}`, 'data-path': `/api/captures/file?name=${encodeURIComponent(capture.name)}${capture.video ? '&poster=1' : ''}` });
-            loader.observe(image);
-            return el('figure', { class: capture.video ? 'video' : '' }, image, el('figcaption', {},
-                el('span', {}, el('b', { text: capture.app === 'screen' ? 'Home screen' : nameOf(capture.app) }), el('i', { text: day(capture.when) })),
-                capture.video && host.watch && button('Watch', () => attempt(() => host.watch(capture.name))),
-                button('Download', () => attempt(async () => { const saved = await host.downloadCapture(capture.name); if (saved) toast(saved); })),
-                button('Delete', async () => {
-                    if (!await window.couchlaneAsk({ title: 'Delete this capture?', text: 'It will be deleted for good.', action: 'Delete', danger: true })) return;
-                    if (await attempt(() => api('POST', '/api/captures/delete', { name: capture.name }))) openCaptures();
-                }, 'k-btn danger')));
+        openPictures.disconnect();
+        const settings = await api('GET', '/api/settings').catch(() => ({ replay: true }));
+        const proposal = lacksVideos(days, settings) && el('div', { class: 'proposal' }, el('p', { text: PROPOSAL }), button('Keep videos', async () => {
+            if (await attempt(() => api('POST', '/api/settings', { replay: true }), 'The next moments will have a video')) openMoments();
         }));
+        $('moments').replaceChildren(...(proposal ? [proposal] : []), ...days.flatMap(({ title, items }) => [el('h2', { text: title }), ...items.map((item) => {
+            const image = el('img', { alt: '', 'data-path': item.picture });
+            if (item.picture) openPictures.observe(image);
+            const badge = { moment: item.tried ? 'Played by a friend' : item.shared ? 'Playable, shared' : 'Playable', video: 'Video' }[item.kind];
+            return el('button', { type: 'button', class: `kept ${item.kind}`, onclick: () => showMoment(item) },
+                el('span', { class: 'kept-picture' }, image, badge && el('span', { class: 'badge', text: badge })),
+                el('span', { class: 'kept-text' }, el('b', { text: item.title }), el('i', { text: timeOf(item.when) })));
+        })]));
+    }
+
+    function playMoment(item) {
+        return start({ ...find(item.app), id: item.app, name: item.title }, () => api('POST', '/api/moments/play', { id: item.id }));
+    }
+
+    /** Changes between what the player did and what their friend made of it. */
+    function attemptButton(item, video) {
+        let theirs = false;
+        const node = button('See their try', () => attempt(async () => {
+            theirs = !theirs;
+            node.textContent = theirs && item.video ? 'See your video' : 'See their try';
+            if (!item.video) theirs = true;
+            video.src = await host.address('/api/moments/ticket', { id: item.id, try: theirs });
+        }));
+        return node;
+    }
+
+    async function showMoment(item) {
+        const dialog = el('dialog', { class: 'k-dialog watch' });
+        const still = el('img', { alt: `${item.title}, ${day(item.when)}` });
+        // The login is in the address, because a video cannot send it. It is loaded with CORS, as the
+        // web client only accepts what allows it.
+        const video = (item.video || item.tried) && host.address && el('video', { controls: true, autoplay: true, loop: true, playsinline: true, crossorigin: 'anonymous' });
+        if (item.picture) picture(item.picture).then((url) => { if (video) video.poster = url; else still.src = url; }).catch(() => {});
+        const act = (action) => () => { dialog.close(); return action(); };
+        const go = item.kind === 'moment' && button('Play from here', act(() => playMoment(item)), 'k-btn primary');
+        if (go) go.disabled = !item.installed;
+        dialog.append(video || still, el('div', { class: 'watch-bar' },
+            el('div', {}, el('h2', { text: item.title }), el('p', { text: go && !item.installed ? 'Its game is not installed anymore.' : day(item.when) })),
+            el('div', { class: 'k-dialog-buttons' },
+                button('Delete', async () => {
+                    if (!await window.couchlaneAsk({ title: `Delete this ${item.label}?`, text: 'It will be deleted for good.', action: 'Delete', danger: true })) return;
+                    if (await attempt(() => api('POST', ...item.remove))) { dialog.close(); openMoments(); }
+                }, 'k-btn danger'),
+                (item.kind !== 'moment' || item.video) && button('Download', () => attempt(async () => { const saved = await host.download(item); if (saved) toast(saved); })),
+                item.tried && host.address && video && attemptButton(item, video),
+                go && button('Share', act(async () => { await shareMoment(host, item); openMoments(); })),
+                button('Close', () => dialog.close()), go)));
+        dialog.addEventListener('close', () => { if (video) { video.removeAttribute('src'); video.load(); } dialog.remove(); });
+        document.body.append(dialog);
+        dialog.showModal();
+        if (video && item.video) attempt(async () => { video.src = await host.address(...item.ticket); });
     }
 
     // --- Files -----------------------------------------------------------------------------
@@ -293,7 +348,7 @@ export function createLobby(root, host) {
     // --- Settings ----------------------------------------------------------------------------
 
     function bindSettings() {
-        for (const [id, read] of [['idle_minutes', (n) => Number(n.value)], ['pause', (n) => n.checked], ['backup', (n) => n.checked], ['replay', (n) => n.checked]]) {
+        for (const [id, read] of [['idle_minutes', (n) => Number(n.value)], ['pause', (n) => n.checked], ['backup', (n) => n.checked], ['replay', (n) => n.checked], ['resume', (n) => n.checked]]) {
             $(id).addEventListener('change', () => attempt(() => api('POST', '/api/settings', { [id]: read($(id)) })));
         }
         $('backupNow').addEventListener('click', async () => {
@@ -311,6 +366,7 @@ export function createLobby(root, host) {
             $('pause').checked = values.pause;
             $('backup').checked = values.backup;
             $('replay').checked = values.replay;
+            $('resume').checked = values.resume;
             $('serverSettings').hidden = false;
         });
         drawSaves();
@@ -339,6 +395,13 @@ export function createLobby(root, host) {
 
     function drawVersions() {
         const entry = saves.find((s) => s.game === $('saveGame').value);
+        const game = entry && state.games.find((g) => g.cover && sameName(g.name, entry.game));
+        $('saveCover').hidden = true;
+        if (game) {
+            picture(artwork(game.id, 'cover')).then((url) => {
+                if ($('saveGame').value === entry.game) Object.assign($('saveCover'), { src: url, hidden: false });
+            }).catch(() => {});
+        }
         $('saveVersion').replaceChildren(...(entry?.backups || []).map((b) => el('option', { value: b.id, text: `${day(b.when)}, ${bytes(b.bytes)}` })));
     }
 
@@ -353,7 +416,7 @@ export function createLobby(root, host) {
 
     // --- Screens ---------------------------------------------------------------------------------
 
-    const VIEWS = { Games: null, Captures: openCaptures, Files: openFiles, Settings: openSettings };
+    const VIEWS = { Games: null, Moments: openMoments, Files: openFiles, Settings: openSettings };
     let view = 'Games';
 
     function show(name) {

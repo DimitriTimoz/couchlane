@@ -128,9 +128,18 @@ const tests = {
         assert.equal(await page.eval('document.activeElement.textContent'), 'Resume');
         assert.equal(await page.eval('document.querySelectorAll("#menu .window").length'), 2);
         await page.shot('hub-menu');
+        assert.ok(await page.eval('document.querySelector(".quick-panel").scrollHeight <= document.querySelector(".quick-panel").clientHeight'), 'the menu fits on the screen');
+        const press = (text) => page.eval(`[...document.querySelectorAll("#menu button")].find((b) => b.textContent === "${text}").click()`);
+        assert.ok(!/(null|false|undefined)/.test(await page.eval('document.querySelector("#menu").textContent')));
+        await press('Performance');
+        await page.shot('hub-menu-performance');
         const limit = (text) => `[...document.querySelectorAll("#menu button")].find((b) => b.textContent === "${text}")`;
         await page.eval(`${limit('60')}.click()`);
         await page.until(`${limit('60')}.getAttribute('aria-pressed') === 'true'`, 'the frame limit changes in the running game');
+        await page.key('Escape');
+        assert.equal(await page.eval('document.activeElement.textContent'), 'Resume', 'back to the menu, not to the game');
+        await press('Text, mouse and keys');
+        await page.shot('hub-menu-controls');
         const mouse = '[...document.querySelectorAll("#menu button")].find((b) => b.textContent.includes("as a mouse"))';
         assert.equal(await page.eval(`${mouse}.textContent`), 'Use the controller as a mouse');
         await page.eval(`${mouse}.click()`);
@@ -139,15 +148,14 @@ const tests = {
         await page.until('!document.querySelector("#menu").hidden');
         assert.equal(await page.eval(`${mouse}.textContent`), 'Stop using the controller as a mouse');
         await page.shot('hub-menu-mouse');
-        const press = (text) => page.eval(`[...document.querySelectorAll("#menu button")].find((b) => b.textContent === "${text}").click()`);
-        await press('Save the last minute');
-        await press('Record a video');
+        await press('Last minute');
+        await press('Record');
         await page.until('document.querySelector("#menu").hidden', 'the game comes back to be recorded');
         await page.eval(`fetch('/api/session', { method: 'POST', headers: { Authorization: 'Kiosk kiosk', 'Content-Type': 'application/json' }, body: '{"action":"menu"}' })`);
         await page.until('!document.querySelector("#menu").hidden');
         assert.match(await page.eval('document.querySelector("#menu p").textContent'), /recording/);
         await press('Stop recording');
-        await page.until('[...document.querySelectorAll("#menu button")].some((b) => b.textContent === "Record a video")');
+        await page.until('[...document.querySelectorAll("#menu button")].some((b) => b.textContent === "Record")');
         await page.key('Escape');
         await page.until('document.querySelector("#menu").hidden');
         await page.key('ArrowRight');
@@ -261,17 +269,32 @@ const tests = {
         assert.equal(await page.eval('document.querySelector(".files").hidden'), true);
         assert.deepEqual(page.errors, []);
     },
-    async 'hub: captures, settings and saves'() {
+    async 'hub: moments, settings and saves'() {
         const page = await open(info.hub, PAD);
         await page.until('document.querySelector(".home h1")?.textContent');
         await page.key('Tab');
         await page.key('Tab');
-        await page.until('document.querySelectorAll(".capture").length === 6');
-        await page.shot('hub-captures');
+        await page.until('document.querySelectorAll(".kept").length === 9');
+        assert.equal(await page.eval('document.querySelector(".moments-grid h2").textContent'), 'Today');
+        await page.shot('hub-moments');
         await page.key('Enter');
         await page.until('!document.querySelector("#viewer").hidden');
+        assert.equal(await page.eval('document.activeElement.textContent'), 'Play from here');
         await page.shot('hub-viewer');
-        await page.key('Escape');
+        await page.key('Enter');
+        await page.until('!document.querySelector("#launch").hidden', 'a moment starts');
+        const name = await page.eval('document.querySelector("#launchTitle").textContent');
+        await page.shot('hub-moment-launch');
+        await page.until('document.querySelector("#launch").hidden');
+        await page.eval(`fetch('/api/session', { method: 'POST', headers: { Authorization: 'Kiosk kiosk', 'Content-Type': 'application/json' }, body: '{"action":"menu"}' })`);
+        await page.until('!document.querySelector("#menu").hidden');
+        assert.equal(await page.eval('document.querySelector("#menu h2").textContent'), name, 'a moment has the name of its game');
+        assert.ok(await page.eval('document.querySelector(".quick-panel").scrollHeight <= document.querySelector(".quick-panel").clientHeight'), 'the menu fits on the screen');
+        await page.eval('[...document.querySelectorAll("#menu button")].find((b) => b.textContent === "Save this moment").click()');
+        await page.until('document.querySelector("#notice").textContent === "The moment is kept"');
+        await page.shot('hub-moment-menu');
+        await page.eval(`fetch('/api/session', { method: 'POST', headers: { Authorization: 'Kiosk kiosk', 'Content-Type': 'application/json' }, body: '{"action":"stop"}' })`);
+        await page.until('document.querySelector("#menu").hidden');
         await page.key('Tab');
         await page.key('Tab');
         await page.until('document.querySelectorAll(".setting").length >= 6');
@@ -309,17 +332,31 @@ const tests = {
         await page.shot('web-games');
         await page.eval('document.querySelector("#games .game").click()');
         await page.until('document.querySelector("#details").open');
+        const actions = 'document.querySelector("#details").textContent';
+        assert.ok(!(await page.eval(actions)).includes('from the beginning'));
         await page.shot('web-details');
+        await page.eval(`document.querySelector("#details").close(); document.querySelector('[data-id="steam-1000"]').click()`);
+        assert.ok((await page.eval(actions)).includes('Start from the beginning'));
         await page.eval('document.querySelector("#details").close()');
         const tab = (name) => page.eval(`[...document.querySelectorAll('#tabs button')].find((b) => b.textContent === '${name}').click()`);
-        await tab('Captures');
-        await page.until('document.querySelectorAll("#captures figure").length === 6');
-        await page.until('document.querySelector("#captures .video img").src', 'a video has a picture');
-        await page.shot('web-captures');
-        await page.eval('[...document.querySelectorAll("#captures .video button")].find((b) => b.textContent === "Watch").click()');
+        await tab('Moments');
+        await page.until('document.querySelectorAll("#moments .kept").length === 9');
+        await page.until('document.querySelector("#moments .video img").src', 'a video has a picture');
+        await page.shot('web-moments');
+        await page.eval('document.querySelector("#moments .proposal button").click()');
+        await page.until('document.querySelectorAll("#moments .kept").length === 9 && !document.querySelector("#moments .proposal")');
+        await page.eval('document.querySelector("#moments .moment").click()');
+        await page.until('document.querySelector(".watch video")?.src.includes("ticket=")');
+        await page.eval('window.first = document.querySelector(".watch video").src; [...document.querySelectorAll(".watch button")].find((b) => b.textContent === "See their try").click()');
+        await page.until('document.querySelector(".watch video").src !== window.first');
+        assert.equal(await page.eval('fetch(document.querySelector(".watch video").src).then((r) => r.headers.get("Content-Type"))'), 'video/mp4');
+        await page.shot('web-moment');
+        await page.eval('document.querySelector(".watch").close()');
+        await page.until('!document.querySelector(".watch")');
+        await page.eval('document.querySelector("#moments .video").click()');
         await page.until('document.querySelector(".watch video")?.src.includes("ticket=")');
         assert.equal(await page.eval('fetch(document.querySelector(".watch video").src).then((r) => r.headers.get("Content-Type"))'), 'video/mp4');
-        await page.eval('document.querySelector(".watch button").click()');
+        await page.eval('document.querySelector(".watch").close()');
         await page.until('!document.querySelector(".watch")');
         await tab('Settings');
         await page.until('!document.querySelector("#saves").hidden && !document.querySelector("#serverSettings").hidden');
@@ -442,11 +479,14 @@ const tests = {
         assert.match(link, /\/webclient\/#guest=[\w.-]+$/);
         await host.shot('web-invite');
 
-        const page = await open(link, PAD);
+        await host.eval(`fetch('http://127.0.0.1:${info.port}/api/session', { method: 'POST', headers: { Authorization: 'Kiosk kiosk', 'Content-Type': 'application/json' }, body: '{"action":"launch","app":"steam-1000"}' })`);
+        const page = await open(`${link}&${info.web.split('#')[1]}`, PAD);
         await page.until('!document.querySelector("#invited").hidden');
         assert.ok(await page.eval('document.querySelector("#login").hidden && document.querySelector("#lobby").hidden'));
         assert.equal(await page.eval('document.querySelector("#guestPads").textContent'), 'Your controller is ready.');
         assert.match(await page.eval('location.hash'), /^#guest=/, 'the page can be loaded again');
+        await page.until('!document.querySelector("#invitedPicture").hidden');
+        assert.equal(await page.eval('document.querySelector("#invitedName").textContent'), 'Alan Wake 2');
         await page.shot('web-guest');
         await page.eval('window.asked = []; const real = window.fetch; window.fetch = (url, ...rest) => { window.asked.push(String(url)); return real(url, ...rest); }; document.querySelector("#join").click()');
         await page.until('!document.querySelector("#stage").hidden');
@@ -462,6 +502,55 @@ const tests = {
         await host.eval('[...document.querySelectorAll("dialog.invite button")].find((b) => b.textContent === "End the invitation").click()');
         await host.until('!document.querySelector("dialog.invite")');
         assert.deepEqual(host.errors, []);
+        await host.eval(`fetch('http://127.0.0.1:${info.port}/api/session', { method: 'POST', headers: { Authorization: 'Kiosk kiosk', 'Content-Type': 'application/json' }, body: '{"action":"stop"}' })`);
+    },
+
+    async 'web: a moment is shared, and played by a friend'() {
+        const host = await open(info.web);
+        await host.until('!document.querySelector("#login").hidden || !document.querySelector("#lobby").hidden');
+        if (await host.eval('document.querySelector("#lobby").hidden')) {
+            await host.eval(`document.querySelector('#user').value = '${info.user}'; document.querySelector('#password').value = '${info.password}'; document.querySelector('#loginForm').requestSubmit()`);
+            await host.until('!document.querySelector("#lobby").hidden');
+        }
+        const press = (text) => host.eval(`[...document.querySelectorAll('dialog[open] button, #tabs button')].find((b) => b.textContent === '${text}').click()`);
+        await press('Moments');
+        await host.until('document.querySelectorAll("#moments .kept").length === 9');
+        await host.eval('document.querySelector("#moments .moment").click()');
+        await press('Share');
+        await host.until('document.querySelector("dialog.invite")?.open');
+        const link = await host.eval('document.querySelector("dialog.invite input[readonly]").value');
+        assert.match(link, /\/webclient\/#moment=[0-9a-f]{16}\.[\w-]+$/);
+        await host.shot('web-share');
+
+        // The port of these tests is only in the address.
+        const page = await open(`${link}&${info.web.split('#')[1]}`);
+        await page.until('document.querySelector("#momentPlay")?.disabled === false');
+        assert.ok(await page.eval('document.querySelector("#login").hidden && document.querySelector("#lobby").hidden'));
+        assert.equal(await page.eval('document.querySelector("#momentMessage").textContent'), 'Three hearts left. Can you do better?');
+        assert.match(await page.eval('document.querySelector("#momentPads").textContent'), /keyboard/);
+        await page.shot('web-friend');
+        await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+        await page.shot('phone-friend');
+        await page.send('Emulation.clearDeviceMetricsOverride');
+        await page.eval('document.querySelector("#momentPlay").click()');
+        await page.until('!document.querySelector("#stage").hidden');
+        const session = `fetch('http://127.0.0.1:${info.port}/api/session', { headers: { Authorization: 'Kiosk kiosk' } }).then((r) => r.json())`;
+        await page.until(`${session}.then((s) => s.moment.playing?.friend === true)`);
+        // Without a server for the stream, the page comes back and can try again.
+        await page.eval('document.querySelector("#coverCancel").click()');
+        await page.until('!document.querySelector("#moment").hidden && document.querySelector("#momentPlay").textContent === "Play again from here"');
+        await page.eval(`import('./gamepads.js').then((pads) => { pads.options.keyboard = true; pads.pressKey('KeyX', true); })`);
+        assert.equal(await page.eval('navigator.getGamepads()[0].buttons[1].pressed'), true, 'the keyboard is a controller');
+        await page.eval('window.dispatchEvent(new Event("blur"))');
+        assert.equal(await page.eval('navigator.getGamepads()[0].buttons[1].pressed'), false, 'no key stays pressed in another window');
+
+        await host.send('Page.bringToFront');
+        await press('Stop sharing');
+        await host.until('!document.querySelector("dialog.invite")');
+        await page.send('Page.reload');
+        await page.until('document.querySelector("#momentError")?.textContent.includes("does not work anymore")');
+        assert.deepEqual(host.errors, []);
+        await host.eval(`fetch('http://127.0.0.1:${info.port}/api/session', { method: 'POST', headers: { Authorization: 'Kiosk kiosk', 'Content-Type': 'application/json' }, body: '{"action":"stop"}' })`);
     },
 
     async 'hub: a game that comes from no store'() {
@@ -595,6 +684,8 @@ const tauri = (port, token) => `(() => {
             if (!args.own) window.common = args.settings;
             return null;
         }
+        if (command === 'controller_blocked') return window.blocked || null;
+        if (command === 'install_controller_helper') { window.blocked = null; return true; }
         if (command === 'scan') return [{ name: 'Attic', address: '192.0.2.9:8080' }];
         if (command === 'trust_certificate') { trusted = true; return null; }
         if (command === 'wake') { setTimeout(() => { awake = true; }, 500); return null; }
@@ -639,7 +730,13 @@ tests['desktop: trust, library, play, settings and wake up'] = async () => {
     await page.shot('desktop-games');
     await page.eval('document.querySelector("#games .game").click()');
     await page.until('document.querySelector("#details").open');
+    await page.eval('window.blocked = { owner: "Another App", helper: true }');
     await press('Play', '#details');
+    await page.until('document.querySelector("dialog[open] h2")?.textContent === "Another App is using your controller"');
+    await page.shot('desktop-controller');
+    assert.equal(await page.eval('calls.some(([c, a]) => c === "play" || a.path === "/api/session" && a.method === "POST")'), false, 'nothing starts before the answer');
+    await press('Take it back', 'dialog[open]');
+    await page.until('calls.some(([c]) => c === "install_controller_helper")');
     await page.until('!document.querySelector("#opening").hidden');
     await page.shot('desktop-opening');
     await page.until('document.querySelector("#opening").hidden');
@@ -660,9 +757,10 @@ tests['desktop: trust, library, play, settings and wake up'] = async () => {
     await page.eval('document.querySelector("#settingsCancel").click(); document.querySelector("#openSettings").click()');
     assert.deepEqual(await page.eval('[document.querySelector("#ownField").hidden, document.querySelector("#settingsForm").elements.rate.value]'), [true, '120']);
     await page.eval('document.querySelector("#settingsCancel").click()');
-    await press('Captures');
-    await page.until('document.querySelectorAll("#captures figure").length === 6');
-    await press('Download');
+    await press('Moments');
+    await page.until('document.querySelectorAll("#moments .kept").length === 9');
+    await page.eval('document.querySelector("#moments .moment").click()');
+    await press('Download', 'dialog[open]');
     await page.until('document.querySelector("#toast").textContent.startsWith("Saved as")');
     await press('Files');
     await page.until('document.querySelectorAll(".roms-row").length >= 3');
@@ -692,6 +790,28 @@ tests['desktop: follows the version of its server'] = async () => {
     await page.until('document.querySelector("#updating").hidden && document.querySelector("#toast").textContent === "The update failed: no space"');
     assert.equal(await page.eval('calls.filter(([c]) => c === "update").length'), 1, 'once');
     assert.deepEqual(page.errors, []);
+};
+
+tests['web: a key saves the moment'] = async () => {
+    const page = await open(info.web, `localStorage.setItem('kyber-settings', JSON.stringify({ resolution: 'server', shortcuts: { menu: { keys: 'F10', label: 'F10' }, moment: { keys: 'F9', label: 'F9' } } }))`);
+    await page.until('!document.querySelector("#login").hidden || !document.querySelector("#lobby").hidden');
+    if (await page.eval('document.querySelector("#lobby").hidden')) {
+        await page.eval(`document.querySelector('#user').value = '${info.user}'; document.querySelector('#password').value = '${info.password}'; document.querySelector('#loginForm').requestSubmit()`);
+    }
+    await page.until('document.querySelectorAll("#games .game").length');
+    const session = (body) => page.eval(`fetch('http://127.0.0.1:${info.port}/api/session', { method: 'POST', headers: { Authorization: 'Kiosk kiosk', 'Content-Type': 'application/json' }, body: '${JSON.stringify(body)}' }).then((r) => r.status)`);
+    // Asked for each time, as the page may still open the stream.
+    const press = async (text) => {
+        await page.eval('import("./stage.js").then((stage) => { if (!stage.playing()) stage.connect(); })');
+        await page.until('!document.querySelector("#stage").hidden');
+        await page.key('F9');
+        await page.until(`document.querySelector("#toast").textContent.includes(${JSON.stringify(text)})`);
+    };
+    assert.equal(await session({ action: 'launch', app: 'steam-1000' }), 200);
+    await press('only be saved in console games');
+    assert.equal(await session({ action: 'launch', app: 'snes-1006' }), 200);
+    await press('This moment is kept');
+    await session({ action: 'stop' });
 };
 
 tests['web: loads the new pages after an update of the server'] = async () => {

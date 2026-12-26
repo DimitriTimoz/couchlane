@@ -2,7 +2,10 @@
 
 const handed = new URLSearchParams(location.hash.slice(1));
 /** Invited by a link: "#guest=token". It stays in the address, so that the page can be loaded again. */
-export const guest = handed.has('guest');
+const momentKey = handed.get('moment');
+/** The link of a moment: "#moment=key". Whoever has it is a guest while the moment is played. */
+export const moment = handed.has('moment');
+export const guest = handed.has('guest') || moment;
 if (location.hash && !guest) history.replaceState(null, '', location.pathname);
 /** Opened by the desktop client as a bare player: "#player=1&token=..." */
 export const playerOnly = handed.get('player') === '1';
@@ -43,9 +46,17 @@ class ApiError extends Error {
     }
 }
 
-export async function request(method, path, { body, raw, signal } = {}) {
+/** Browsers accept a self-signed certificate for one port at a time. */
+function certificateLink() {
+    const link = document.createElement('a');
+    Object.assign(link, { href: `${apiBase}/api/health`, target: '_blank', rel: 'noopener', textContent: 'Open it once to accept its certificate' });
+    return link;
+}
+
+export async function request(method, path, { body, raw, signal, key } = {}) {
     const headers = {};
-    if (login?.token) headers.Authorization = `Bearer ${login.token}`;
+    if (key) headers.Authorization = `Moment ${key}`;
+    else if (login?.token) headers.Authorization = `Bearer ${login.token}`;
     if (body) headers['Content-Type'] = 'application/json';
     let response;
     try {
@@ -54,16 +65,19 @@ export async function request(method, path, { body, raw, signal } = {}) {
         });
     } catch (error) {
         if (signal?.aborted) throw error;
-        throw new ApiError('The control service of the server cannot be reached.', 0);
+        const failure = new ApiError('The control service of the server cannot be reached.', 0);
+        if (location.protocol === 'https:') failure.certificate = certificateLink();
+        throw failure;
     }
     const answer = await response.json().catch(() => ({}));
-    if (response.status === 401 && path !== '/api/auth/login') expired('Your session has expired. Log in again.');
+    if (response.status === 401 && path !== '/api/auth/login' && !guest) expired('Your session has expired. Log in again.');
     if (!response.ok) throw new ApiError(answer.error || `The server answered ${response.status}`, response.status);
     return answer;
 }
 
 /** The address of this page for a friend. */
 export const guestLink = (token) => `${location.origin}${location.pathname}#guest=${token}`;
+export const momentLink = (key) => `${location.origin}${location.pathname}#moment=${key}`;
 
 export const api = (method, path, body) => request(method, path, { body });
 
@@ -76,6 +90,19 @@ export async function download(ticketPath, body, name) {
     link.href = await address(ticketPath, body);
     link.download = name;
     link.click();
+}
+
+/** What the link of a moment opens. */
+export async function shared(method, path) {
+    const answer = await request(method, `/api/shared${path}`, { key: momentKey, body: method === 'POST' ? {} : undefined });
+    if (answer.video) answer.video = apiBase + answer.video;
+    return answer;
+}
+
+export async function sharedPicture(path) {
+    const response = await fetch(`${apiBase}/api/shared${path}`, { headers: { Authorization: `Moment ${momentKey}` } });
+    if (!response.ok) throw new Error('No picture');
+    return URL.createObjectURL(await response.blob());
 }
 
 // --- Pictures ----------------------------------------------------------------------

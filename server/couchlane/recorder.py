@@ -100,15 +100,40 @@ class Run:
             return []
 
 
-def join(runs, target, seconds=None):
-    """Make one video of the pieces of several runs. ``seconds`` keeps only the end."""
+def light(source, target):
+    """A smaller copy, for a friend on the other side of the internet."""
+    for before, video, _ in encoders(gpu.load_report()):
+        scale = r"scale=-2:min(720\,ih)"
+        video = list(video)
+        if "-vf" in video:
+            video[video.index("-vf") + 1] = f"{scale},{video[video.index('-vf') + 1]}"
+        else:
+            video = ["-vf", scale, *video]
+        if "-maxrate" in video:
+            video[video.index("-maxrate") + 1] = "6M"
+            video[video.index("-bufsize") + 1] = "12M"
+        elif "-crf" in video:
+            video += ["-maxrate", "6M", "-bufsize", "12M"]
+        try:
+            run_ffmpeg([*before, "-i", source, *video, "-c:a", "copy", "-movflags", "+faststart", "-f", "mp4", target])
+            return True
+        except OSError as e:
+            print(f"[recorder] No smaller copy: {e}")
+            if os.path.exists(target):
+                os.unlink(target)
+    return False
+
+
+def join(runs, target, seconds=None, poster=True):
+    """Make one video of the pieces of several runs. ``seconds`` keeps only the end. Without a
+    ``poster`` it belongs to a moment, and is made small enough to be sent."""
     pieces = [run.pieces() for run in runs]
     if seconds:
         left = -(-seconds // PIECE_SECONDS) + 1
         for i in range(len(pieces) - 1, -1, -1):
             pieces[i] = pieces[i][-left:] if left > 0 else []
             left -= len(pieces[i])
-    part = os.path.join(captures.folder(), f".{os.path.basename(target)}.part")
+    part = os.path.join(os.path.dirname(target), f".{os.path.basename(target)}.part")
     lists = os.path.join(runs[0].folder, "list.txt")
     joined = []
     try:
@@ -129,12 +154,15 @@ def join(runs, target, seconds=None):
             f.writelines(f"file '{name}'\n" for name in joined)
         run_ffmpeg(["-f", "concat", "-safe", "0", "-i", lists, "-c", "copy", "-bsf:a", "aac_adtstoasc",
                     "-movflags", "+faststart", "-f", "mp4", part])
-        poster = captures.poster(os.path.basename(target))
-        os.makedirs(os.path.dirname(poster), exist_ok=True)
-        try:
-            run_ffmpeg(["-sseof", "-1", "-i", part, "-frames:v", "1", "-vf", "scale=960:-2", "-f", "image2", poster])
-        except OSError as e:
-            print(f"[recorder] No picture for the video: {e}")
+        if poster:
+            picture = captures.poster(os.path.basename(target))
+            os.makedirs(os.path.dirname(picture), exist_ok=True)
+            try:
+                run_ffmpeg(["-sseof", "-1", "-i", part, "-frames:v", "1", "-vf", "scale=960:-2", "-f", "image2", picture])
+            except OSError as e:
+                print(f"[recorder] No picture for the video: {e}")
+        elif light(part, part + ".small"):
+            os.replace(part + ".small", part)
         os.replace(part, target)
     finally:
         if os.path.exists(part):
@@ -142,7 +170,8 @@ def join(runs, target, seconds=None):
 
 
 def run_ffmpeg(options):
-    done = subprocess.run([FFMPEG, "-nostdin", "-hide_banner", "-loglevel", "error", "-y", *options],
+    # The game that is played meanwhile comes first.
+    done = subprocess.run(["nice", "-n", "15", FFMPEG, "-nostdin", "-hide_banner", "-loglevel", "error", "-y", *options],
                           stdin=subprocess.DEVNULL, capture_output=True, text=True, env=environment(), check=False)
     # The session manager collects every child, so the status can be lost. The file tells.
     if not os.path.isfile(options[-1]) or not os.path.getsize(options[-1]):
@@ -195,6 +224,13 @@ class Recorder:
             return False
         self._save(REPLAY_SECONDS)
         return True
+
+    def save_clip(self, target, ready):
+        """Keep the last minute as a file of its own. ``ready`` is set when there is nothing left to wait for."""
+        if self.recording or not (self.runs or self.current) or shutil.disk_usage(config.GAMES_DIR).free < KEEP_FREE:
+            ready.set()
+        else:
+            self._save(REPLAY_SECONDS, target, ready)
 
     # --- Called regularly -----------------------------------------------------------
 
@@ -292,18 +328,23 @@ class Recorder:
             run.wait()
             shutil.rmtree(run.folder, ignore_errors=True)
 
-    def _save(self, seconds):
+    def _save(self, seconds, target=None, ready=None):
         runs, app = self._take(), self.app
         if runs:
             self.saving += 1
-            threading.Thread(target=self._write, args=(runs, app, seconds), daemon=True).start()
+            threading.Thread(target=self._write, args=(runs, app, seconds, target, ready), daemon=True).start()
+        elif ready:
+            ready.set()
 
-    def _write(self, runs, app, seconds):
+    def _write(self, runs, app, seconds, target=None, ready=None):
         try:
             for run in runs:
                 run.wait()
-            target = captures.new_path(app, "mp4")
-            join(runs, target, seconds)
+            if target:
+                join(runs, target, seconds, poster=False)
+            else:
+                target = captures.new_path(app, "mp4")
+                join(runs, target, seconds)
             print(f"[recorder] Saved {os.path.basename(target)}.")
         except Exception as e:
             print(f"[recorder] {type(e).__name__}: {e}")
@@ -311,6 +352,8 @@ class Recorder:
         finally:
             self._clean(runs)
             self.saving -= 1
+            if ready:
+                ready.set()
 
     def close(self):
         """Keep what is being recorded when the container stops."""

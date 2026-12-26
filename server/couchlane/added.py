@@ -37,7 +37,7 @@ COVERS = {b"\x89PNG": ".png", b"\xff\xd8\xff": ".jpg", b"RIFF": ".webp"}
 MAX_COVER = 12 * 1024 * 1024
 PARTIAL = (".crdownload", ".part", ".kyber-part", ".tmp")
 # Folders of /games that belong to something else.
-TAKEN = {"added", "downloads", "steam", "heroic", "roms", "bios", "saves", "retroarch", "captures", "lost+found"}
+TAKEN = {"added", "downloads", "steam", "heroic", "roms", "bios", "saves", "retroarch", "captures", "moments", "lost+found"}
 OTHER_VOLUME = re.compile(r"\.part0*([2-9]|[1-9]\d+)\.rar$|\.[rz]\d\d$|\.(7z|zip)\.(?!0*1$)\d+$|-\d+\.bin$", re.I)
 ATTEMPTS = 6
 _lock = threading.RLock()

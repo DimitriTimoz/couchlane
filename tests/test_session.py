@@ -106,6 +106,8 @@ class WindowsTest(helpers.SandboxTest):
                                  name=Mock(return_value="game"))
         patcher.start()
         self.addCleanup(patcher.stop)
+        self.players = patch.object(session.guests, "players", return_value=(1, 0)).start()
+        self.addCleanup(patch.stopall)
         self.now = 1000.0
         clock = patch.object(session.time, "monotonic", lambda: self.now)
         clock.start()
@@ -144,6 +146,43 @@ class WindowsTest(helpers.SandboxTest):
         self.assertEqual(self.manager.handle({"action": "resume"})["view"], "app")
         self.assertEqual(self.desktop.active, 2)
         self.assertFalse(self.manager.status()["background"])
+
+    def test_a_friend_does_not_keep_the_server(self):
+        from couchlane import session
+        for playing, seconds in ((1, 3600), (0, 30)):
+            # The page of the friend stays open in both cases, and is connected to the same port.
+            with self.subTest(playing=playing), patch.object(session.clients, "connected", return_value=1), \
+                    patch.object(session.guests, "players", return_value=(0, playing)), \
+                    patch.object(session.guests, "end") as end, patch.object(session.processes, "terminate"):
+                self.manager.app = app = session.Session("moment-0123456789abcdef", session.Moment())
+                app.friend = True
+                self.wait(seconds - 5)
+                self.assertFalse(app.stopping)
+                self.assertEqual(self.manager.handle({"action": "save-moment"})["status"], "error")
+                self.wait(10)
+                self.assertTrue(app.stopping)
+                self.manager.finish()
+                end.assert_called_once()
+
+    def test_a_friend_waits_while_somebody_plays(self):
+        from couchlane import session
+        with patch.object(session.moments, "command", return_value=["retroarch"]) as command:
+            reply = self.manager.handle({"action": "play-moment", "id": "0123456789abcdef", "friend": True})
+        command.assert_not_called()
+        self.assertEqual(reply["error"], "Somebody is using the server. Try again later")
+        self.assertEqual(self.manager.app.app, "game")
+
+    def test_a_friend_does_not_take_the_screen_of_somebody_in_the_hub(self):
+        from couchlane import session
+        self.manager.app = None
+        request = {"action": "play-moment", "id": "0123456789abcdef", "friend": True}
+        with patch.object(session.moments, "command", return_value=["retroarch"]), patch.object(self.manager, "launch") as launch:
+            with patch.object(session.guests, "players", return_value=(1, 0)):
+                self.assertEqual(self.manager.handle(request)["status"], "error")
+            launch.assert_not_called()
+            with patch.object(session.guests, "players", return_value=(0, 0)):
+                self.manager.handle(request)
+            launch.assert_called_once()
 
     def test_the_next_window_of_a_launcher_comes_to_the_front(self):
         launcher = self.open(2)
@@ -231,6 +270,21 @@ class WindowsTest(helpers.SandboxTest):
             connected.return_value = 0
             self.wait(400)
             self.assertEqual(self.manager.status()["state"], "stopping")
+
+    def test_an_open_page_is_not_a_player(self):
+        from couchlane import session
+        self.open(2)
+        with patch.object(session.clients, "connected", return_value=1):
+            self.wait(300)
+            self.assertTrue(self.manager.status()["connected"])
+            self.players.return_value = (0, 0)
+            self.wait(50)
+            self.assertTrue(self.manager.status()["connected"], "the page opens before the game")
+            self.wait(20)
+            self.assertFalse(self.manager.status()["connected"])
+            self.players.return_value = (0, 1)
+            self.wait(4)
+            self.assertTrue(self.manager.status()["connected"])
 
     def test_the_controller_is_a_mouse_where_it_is_needed(self):
         from couchlane import session

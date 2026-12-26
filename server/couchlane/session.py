@@ -12,11 +12,12 @@ import shutil
 import signal
 import socket
 import subprocess
+import threading
 import time
 import traceback
 import uuid
 
-from . import added, clients, config, gamepads, gpu, guests, launchers, launchers_setup, library, pad_mouse, performance, pictures, processes, records, recorder
+from . import added, clients, config, gamepads, gpu, guests, launchers, launchers_setup, library, moments, pad_mouse, performance, pictures, processes, records, recorder, resume
 from .windows import CENTER, FILL, HUB_CLASS, SHELL_CLASSES, Desktop, arrange, inside
 
 HUB_URL = f"http://127.0.0.1:{config.CONTROL_PORT}/hub/"
@@ -29,6 +30,11 @@ TITLE_BAR = 26
 # A lost connection comes back within seconds, so a game is not frozen at once.
 FREEZE_SECONDS = 45
 SAVE_SECONDS = 60
+# Less than this is no try.
+TRY_SECONDS = 8
+PAGE_SECONDS = 60
+# A friend who left does not keep the server, and neither does one who never leaves.
+FRIEND_LEFT_SECONDS, FRIEND_SECONDS = 30, 3600
 TICK = 0.25
 IDLE_TICK = 1.0
 
@@ -256,6 +262,10 @@ class Rom(Profile):
     fullscreen = True
 
 
+class Moment(Rom):
+    """A console game that continues from a moment."""
+
+
 class DesktopMode(Profile):
     windowless = None
 
@@ -301,6 +311,8 @@ def profile_of(app):
         return AddedGame(app)
     if app.startswith("rom-"):
         return Rom()
+    if app.startswith(moments.PREFIX):
+        return Moment()
     return PROFILES.get(app, Profile)()
 
 
@@ -349,6 +361,15 @@ class Session:
         self.answered = False
         self.unsaved = 0.0
         self.counted = time.monotonic()
+        # The standard input of an emulator that takes requests.
+        self.pipe = None
+        # What the game was like when the menu opened.
+        self.snapshot = None
+        # Started by somebody who has only the link of a moment.
+        self.friend = False
+        self.visited = time.monotonic()
+        # The moment that is played, for the pages.
+        self.moment = moments.playing(app)
 
 
 class Manager:
@@ -381,7 +402,10 @@ class Manager:
         self.seen_twice = 0
         self.alone_since = None
         self.checked = 0.0
+        self.page_since = None
         self.screen = None
+        self.moment = {"saving": False, "last": None, "error": None}
+        moments.clean()
         os.makedirs(LOG_DIR, exist_ok=True)
 
     # --- Processes ----------------------------------------------------
@@ -396,16 +420,17 @@ class Manager:
             env.update(performance.environment(app))
         return env
 
-    def spawn(self, argv, session_id, log):
+    def spawn(self, argv, session_id, log, listens=False):
         path = os.path.join(LOG_DIR, f"{log}.log")
         with open(path, "ab") as out:
             if out.tell() > 5_000_000:
                 out.truncate(0)
             out.write(f"\n--- {time.strftime('%F %T')} {argv[0]}\n".encode())
             out.flush()
-            child = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+            child = subprocess.Popen(argv, stdin=subprocess.PIPE if listens else subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
                                      env=self.environment(session_id, log), cwd=config.HOME, start_new_session=True)
         processes.track(session_id, child.pid)
+        return child.stdin
 
     # --- Hub ------------------------------------------------------------
 
@@ -444,6 +469,10 @@ class Manager:
             return self.status()
         if action == "launch":
             return self.request_launch(request.get("app"), bool(request.get("restart")))
+        if action == "play-moment":
+            return self.play_moment(request.get("id"), bool(request.get("friend")))
+        if action == "save-moment":
+            return self.save_moment()
         if action == "hub":
             self.menu = False
             self.show_hub()
@@ -495,10 +524,67 @@ class Manager:
             "mouse": self.uses_mouse(), "background": bool(app and app.parked), "preview": self.preview if app else None,
             "next": self.next, "seconds": round(time.monotonic() - app.started) if app else 0,
             "video": self.recorder.status(), "error": self.error,
-            "performance": performance.status(app.app) if app else None, "guests": guests.invited()}
+            "performance": performance.status(app.app) if app else None, "guests": guests.invited(),
+            "resumes": bool(app and app.pipe and not app.moment and records.settings()["resume"]),
+            "moment": {**self.moment, "available": bool(app and app.pipe and not app.friend),
+                       "playing": {**app.moment, "friend": app.friend} if app and app.moment else None}}
+
+    def play_moment(self, moment, friend):
+        # Before anything else: the command prepares the folder that a running moment uses.
+        if friend and (self.app or self.next or guests.players()[0]):
+            return {"status": "error", "error": "Somebody is using the server. Try again later"}
+        try:
+            moments.command(moment)
+        except moments.MomentError as e:
+            return {"status": "error", "error": str(e)}
+        name = moments.PREFIX + moment
+        result = self.request_launch(name, restart=True)
+        if friend and self.app and self.app.app == name:
+            self.app.friend = True
+        return result
+
+    def save_moment(self):
+        app = self.app
+        if not app or app.stopping or not app.window_seen or not app.pipe or app.friend:
+            return {"status": "error", "error": "This game cannot be continued from a moment"}
+        if self.moment["saving"]:
+            return {"status": "error", "error": "A moment is already being saved"}
+        snapshot = app.snapshot if self.menu else None
+        snapshot = snapshot or moments.Snapshot(app.app, app.pipe)
+        app.snapshot = None
+        self.moment = {"saving": True, "last": None, "error": None}
+        picture = None
+        try:
+            if self.view == "app":
+                picture = pictures.png(*self.desktop.picture(960), level=1)
+            elif self.preview:
+                with open(config.PREVIEW_FILE, "rb") as f:
+                    picture = f.read()
+        except Exception as e:
+            print(f"[session] The moment has no picture: {type(e).__name__}: {e}")
+        try:
+            moment = moments.reserve()
+        except OSError as e:
+            self.moment = {"saving": False, "last": None, "error": f"The moment was not saved: {e.strerror}"}
+            return {"status": "error", "error": self.moment["error"]}
+        ready = threading.Event()
+        self.recorder.save_clip(os.path.join(moments.folder(), moment, moments.FILES["clip"]), ready)
+
+        def finish():
+            error = None
+            try:
+                moments.store(moment, snapshot, picture)
+                # The video ends a moment later than the state, which is enough to play it.
+                ready.wait(120)
+            except Exception as e:
+                print(f"[session] The moment was not saved: {type(e).__name__}: {e}")
+                error = f"The moment was not saved: {e}"
+            self.moment = {"saving": False, "last": None if error else moment, "error": error}
+        threading.Thread(target=finish, daemon=True, name="moment").start()
+        return {"status": "ok", **self.status()}
 
     def request_launch(self, app, restart=False):
-        argv = [] if app == "desktop" else launchers.command(app)
+        argv = self.command_of(app)
         if argv is None:
             return {"status": "error", "error": f"'{app}' is unknown or not installed"}
         self.error = None
@@ -509,16 +595,27 @@ class Manager:
                 return {"status": "ok", **self.status()}
             if self.hand_over(app):
                 return {"status": "ok", **self.status()}
-            self.next = app
+            self.next, self.next_fresh = app, restart
             self.show_hub()
             self.stop_app()
         elif self.app:
-            self.next = app
+            self.next, self.next_fresh = app, restart
         else:
-            self.launch(app)
+            self.launch(app, restart)
         return {"status": "ok", **self.status()}
 
-    def launch(self, app):
+    @staticmethod
+    def command_of(app):
+        if app == "desktop":
+            return []
+        if isinstance(app, str) and app.startswith(moments.PREFIX):
+            try:
+                return moments.command(app[len(moments.PREFIX):])
+            except moments.MomentError:
+                return None
+        return launchers.command(app)
+
+    def launch(self, app, fresh=False):
         profile = profile_of(app)
         self.app = Session(app, profile)
         self.placed.clear()
@@ -535,7 +632,13 @@ class Manager:
                 self.app.window_seen = True
                 self.show_app()
             else:
-                self.spawn(profile.command(launchers.command(app)), self.app.id, app)
+                argv = self.command_of(app)
+                if argv is None:
+                    raise OSError("it is not installed anymore")
+                if app.startswith("rom-") and moments.available(app):
+                    argv = moments.listening(argv, resume.settings(app, records.settings()["resume"], fresh))
+                listens = "--appendconfig" in argv
+                self.app.pipe = self.spawn(profile.command(argv), self.app.id, app, listens)
         except OSError as e:
             self.finish(f"{app} could not be started: {e}")
 
@@ -577,6 +680,7 @@ class Manager:
         if not app or app.stopping:
             return
         self.wake()
+        self.keep_try(app)
         print(f"[session] Stopping {app.app}.")
         app.stopping = time.monotonic()
         command = app.profile.stop_command()
@@ -594,11 +698,22 @@ class Manager:
         self.error = error
         if self.app:
             self.save_activity(self.app)
+            if self.app.pipe and not self.app.moment:
+                self.remember_state(self.app)
+            if self.app.friend:
+                self.keep_try(self.app)
+                # The link was for this moment, not for what is played next.
+                guests.end()
+            if self.app.pipe:
+                try:
+                    self.app.pipe.close()
+                except OSError:
+                    pass
         self.app = self.preview = None
         self.menu = False
         upcoming, self.next = self.next, None
         if upcoming:
-            self.launch(upcoming)
+            self.launch(upcoming, self.next_fresh)
         else:
             self.show_hub()
 
@@ -631,6 +746,10 @@ class Manager:
                 self.desktop.set_state(window, True, "FULLSCREEN")
 
     def open_menu(self):
+        app = self.app
+        if app.pipe and self.view == "app" and not app.friend:
+            # The game goes on behind the menu. A moment is what the player saw before it.
+            app.snapshot = moments.Snapshot(app.app, app.pipe)
         self.show_hub()
         self.menu = True
 
@@ -740,6 +859,7 @@ class Manager:
         finally:
             self.pad_mouse.enable(self.view == "app" and self.uses_mouse())
             self.guests.set(self.welcomes_guests())
+            guests.sweep()
             self.record()
             if self.app:
                 self.tune(self.app.app)
@@ -760,7 +880,11 @@ class Manager:
         if self.recorder.recording and not self.present:
             self.recorder.finish()
         playing = bool(app and app.window_seen and self.view == "app" and app.blank_since is None and self.present)
-        self.recorder.update(app.app if app else None, playing, records.settings()["replay"], self.desktop.size())
+        friend = bool(app and app.friend)
+        if friend:
+            # Nobody sees what happens after they left.
+            playing = playing and not app.stopping and app.visited == self.checked
+        self.recorder.update(app.app if app else None, playing, friend or records.settings()["replay"], self.desktop.size())
 
     def update(self):
         processes.reap()
@@ -795,8 +919,15 @@ class Manager:
         if now - self.checked < 1:
             return
         self.checked = now
+        friend = self.app if self.app and self.app.friend and not self.app.stopping else None
+        if friend:
+            if any(guests.players()):
+                friend.visited = now
+            if now - friend.started > FRIEND_SECONDS or now - friend.visited > FRIEND_LEFT_SECONDS:
+                print("[session] The friend has left the moment.")
+                self.stop_app()
         # The health check connects for an instant. A player stays.
-        self.seen_twice = self.seen_twice + 1 if clients.connected() != 0 else 0
+        self.seen_twice = self.seen_twice + 1 if self.somebody(now) else 0
         if self.seen_twice >= 2:
             self.present, self.alone_since = True, None
             self.wake()
@@ -825,6 +956,19 @@ class Manager:
                 app.frozen = alive
                 processes.freeze(alive)
 
+    def somebody(self, now):
+        """Whether there is a player. A page that is only open, such as the list of the games, is
+        connected to the same port, and counts for a minute: a player opens it first."""
+        connected = clients.connected()
+        if connected == 0:
+            self.page_since = None
+            return False
+        if connected is None or any(guests.players()):
+            self.page_since = now
+            return True
+        self.page_since = self.page_since or now
+        return now - self.page_since < PAGE_SECONDS
+
     def wake(self):
         if self.app and self.app.frozen:
             print(f"[session] Continuing {self.app.app}.")
@@ -838,9 +982,25 @@ class Manager:
             if app.unsaved >= SAVE_SECONDS:
                 self.save_activity(app)
 
+    def keep_try(self, app):
+        """The end of what a friend has played, for the player who has sent the moment."""
+        if not app.friend or not app.moment or self.recorder.status()["replay"] < TRY_SECONDS:
+            return
+        folder = os.path.join(moments.folder(), app.moment["id"])
+        # It was perhaps deleted meanwhile.
+        if os.path.isdir(folder):
+            self.recorder.save_clip(os.path.join(folder, moments.FILES["try"]), threading.Event())
+
+    @staticmethod
+    def remember_state(app):
+        try:
+            resume.closed(app.app, time.monotonic() - app.started, bool(app.stopping))
+        except OSError as e:
+            print(f"[session] Where the game was left is not known: {e}")
+
     @staticmethod
     def save_activity(app):
-        if not app.window_seen:
+        if not app.window_seen or app.app.startswith(moments.PREFIX):
             return
         try:
             records.add_activity(app.app, time.time(), round(app.unsaved))

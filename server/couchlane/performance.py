@@ -11,7 +11,7 @@ from . import config, records
 
 CONFIG_FILE = os.path.join(config.HOME, ".config/kyber-gaming/mangohud.conf")
 # Emulators need the speed of their console, and the rest are not games.
-WITHOUT = re.compile(r"rom-.*|retroarch|eglantine|browser|desktop|rom-manager")
+WITHOUT = re.compile(r"rom-.*|moment-.*|retroarch|eglantine|browser|desktop|rom-manager")
 MEASUREMENTS = ("fps", "frametime", "frame_timing", "gpu_stats", "gpu_temp", "vram", "cpu_stats", "ram")
 
 

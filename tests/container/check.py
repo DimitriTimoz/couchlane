@@ -19,6 +19,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import zlib
 
 sys.path.insert(0, "/opt/kyber/server")
 from couchlane import config  # noqa: E402
@@ -86,6 +87,17 @@ def client():
     finally:
         over.set()
         thread.join()
+
+
+@contextlib.contextmanager
+def played_by(name):
+    """Stand in for the input service that Kyber starts for each player."""
+    process = subprocess.Popen(["bash", "-c", f"exec -a '{name}' sleep 600"])
+    try:
+        yield
+    finally:
+        process.kill()
+        process.wait()
 
 
 def windows(name):
@@ -598,6 +610,141 @@ def test_console_game():
         session("stop")
         until(lambda: state() == "idle" and in_front(HUB_CLASS), "The game did not stop")
     finally:
+        os.unlink(path)
+
+
+# Another one, which counts its pictures at 0x10 in memory. It keeps a copy in the save of the cartridge.
+COUNTER_GAME = (
+    b"NES\x1a\x01\x01\x02" + bytes(9)
+    + (bytes.fromhex("78d8a2ff9a 2c022010fb 2c022010fb 2c022010fb e610d002e611 a5108d0060 a5118d0160 4c0fc0")
+       .ljust(0x3FFA, b"\xea") + bytes.fromhex("00c000c000c0"))
+    + bytes(0x2000))
+
+
+def test_moments():
+    """A moment continues from its exact picture, and the player keeps their progress."""
+    path = os.path.join(config.ROMS_DIR, "nes/Counter (World).nes")
+    player = [os.path.join(config.GAMES_DIR, "retroarch", name) for name in ("states", "saves", "config/retroarch.cfg")]
+    with open(path, "wb") as f:
+        f.write(COUNTER_GAME)
+
+    def files():
+        """States, saves, and the settings that matter here."""
+        found = {}
+        for base in player:
+            for full in [base] if os.path.isfile(base) else [os.path.join(r, n) for r, _, names in os.walk(base) for n in names]:
+                if full.endswith(".cfg") or "Counter" in full:
+                    with open(full, "rb") as f:
+                        found[full] = f.read()
+        return found
+
+    def save():
+        code, reply = api("/api/moments", {})
+        assert code == 200, reply
+        until(lambda: not session_state()["moment"]["saving"], "The moment is not saved", 30)
+        assert session_state()["moment"]["last"], session_state()["moment"]
+        return session_state()["moment"]["last"]
+
+    def session_state():
+        return api("/api/session")[1]
+
+    def pictures(moment):
+        with open(os.path.join(config.GAMES_DIR, "moments", moment, "state"), "rb") as f:
+            data = f.read()
+        if data.startswith(b"#RZIPv"):
+            # Pieces compressed one by one, each after its size.
+            data, packed = b"", data[20:]
+            while packed:
+                size = int.from_bytes(packed[:4], "little")
+                data, packed = data + zlib.decompress(packed[4:4 + size]), packed[4 + size:]
+        start = data.index(b"RAM\0") + 9 + 0x10
+        return int.from_bytes(data[start:start + 2], "little")
+
+    def shared(address, key, body=None):
+        code, data = request(CONTROL + address, body, authorization=f"Moment {key}")
+        return code, json.loads(data)
+    made = []
+    api("/api/settings", {"replay": True})
+    # The video is only kept while somebody is connected.
+    connection = contextlib.ExitStack()
+    connection.enter_context(client())
+    try:
+        until(lambda: [g for g in api("/api/library")[1]["games"] if g["name"] == "Counter"], "The game is not in the library")
+        game = next(g for g in api("/api/library")[1]["games"] if g["name"] == "Counter")
+        session("launch", app=game["id"])
+        until(lambda: windows("retroarch") and hub_minimized(), "The game did not start", 60)
+        time.sleep(8)
+        made.append(save())
+        assert pictures(made[0]) > 200, pictures(made[0])
+        # A moment taken in the menu is what was on the screen before it.
+        session("menu")
+        time.sleep(6)
+        made.append(save())
+        assert pictures(made[1]) - pictures(made[0]) < 60 * 5, [pictures(m) for m in made]
+        clip = next(m for m in api("/api/moments")[1]["moments"] if m["id"] == made[0])
+        assert clip["clip"] and clip["picture"], clip
+        video = os.path.join(config.GAMES_DIR, "moments", made[0], "clip.mp4")
+        with open(video, "rb") as f:
+            # The height, in the header of the track: 16.16, after the width.
+            data = f.read()
+        track = data.index(b"tkhd") + 4
+        assert int.from_bytes(data[track + 80:track + 82], "big") == 720, "The video of a moment is not small"
+        session("stop")
+        until(lambda: state() == "idle", "The game did not stop")
+        before = files()
+        assert b"notification_show_save_state = \"false\"" not in b"".join(before.values())
+        assert any(name.endswith(".srm") for name in before) and not any(name.endswith(".state") for name in before), list(before)
+        begin = time.monotonic()
+        assert api("/api/moments/play", {"id": made[0]})[0] == 200
+        until(lambda: windows("retroarch") and hub_minimized(), "The moment did not start", 60)
+        time.sleep(2)
+        made.append(save())
+        passed = pictures(made[2]) - pictures(made[0])
+        assert 0 < passed < 62 * (time.monotonic() - begin), passed
+        session("stop")
+        until(lambda: state() == "idle", "The moment did not stop")
+        assert files() == before, "Playing a moment changed the files of the player"
+
+        # The game goes on where it was closed, and starts again when it is asked to.
+        assert next(g for g in api("/api/library")[1]["games"] if g["id"] == game["id"])["resumes"]
+        for restart in (False, True):
+            session("launch", app=game["id"], restart=restart)
+            until(lambda: windows("retroarch") and hub_minimized(), "The game did not start again", 60)
+            time.sleep(1)
+            made.append(save())
+            assert (pictures(made[-1]) > pictures(made[1])) != restart, [restart, *map(pictures, made)]
+            session("stop")
+            until(lambda: state() == "idle", "The game did not stop")
+        before = files()
+
+        key = api("/api/moments/share", {"id": made[0], "active": True})[1]["key"]
+        assert shared("/api/shared", key)[1]["video"]
+        # Forgotten since another evening, it does not keep a friend away.
+        api("/api/guests", {"active": True})
+        with played_by("kynputserver"):
+            assert shared("/api/shared/play", key, {})[0] == 409, "A friend took the screen of the player"
+        # An open page is connected too, and nobody plays in it.
+        assert session_state()["connected"]
+        code, reply = shared("/api/shared/play", key, {})
+        assert code == 200 and reply["token"], reply
+        assert shared("/api/shared/play", key, {})[0] == 200, "The friend cannot come back"
+        until(lambda: shared("/api/shared", key)[1]["ready"], "The moment is never ready", 60)
+        invited, data = request(CONTROL + "/api/invited", None, authorization=f"Bearer {reply['token']}")
+        assert invited == 200 and json.loads(data)["name"] == "Counter", data
+        with played_by("kynputserver --guest"):
+            until(lambda: os.path.exists("/run/kyber/guest-play"), "The friend cannot play", 60)
+            time.sleep(35)
+            assert state() == "running", "The moment ended while the friend played"
+        until(lambda: state() == "idle", "The server waits for a friend who has left", 60)
+        until(lambda: not os.path.exists("/run/kyber/invitation"), "The friend can still come back")
+        assert files() == before, "A friend changed the files of the player"
+        until(lambda: next(m for m in api("/api/moments")[1]["moments"] if m["id"] == made[0])["tried"], "The try of the friend is lost", 60)
+    finally:
+        session("stop")
+        connection.close()
+        for moment in made:
+            api("/api/moments/delete", {"id": moment})
+        api("/api/settings", {"replay": False})
         os.unlink(path)
 
 
