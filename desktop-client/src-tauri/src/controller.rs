@@ -112,11 +112,4 @@ mod tests {
         }
         assert_eq!(owner_in(""), None);
     }
-
-    #[test]
-    #[ignore = "needs a controller that another application uses"]
-    fn finds_the_real_one() {
-        println!("{:?}", owner());
-        assert!(owner().is_some());
-    }
 }
